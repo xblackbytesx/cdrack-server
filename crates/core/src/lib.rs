@@ -6,11 +6,15 @@
 //! - `model`: the effective track built from the bags (+ overlay).
 //! - `album`: grouping into albums and discs, with issues for the owner.
 //! - `identity`: audio identity and the scanner's ladder.
+//! - `stream`: exact sample counts (FLAC STREAMINFO, MP3 LAME header).
+//! - `accent`: the accent color of a cover.
 //! - `normalize`, `genres`: comparison forms, positions, dates, ID3 genres.
 
+pub mod accent;
 pub mod album;
 pub mod genres;
 pub mod identity;
 pub mod model;
 pub mod normalize;
+pub mod stream;
 pub mod tags;

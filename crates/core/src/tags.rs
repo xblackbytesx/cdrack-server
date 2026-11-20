@@ -21,7 +21,7 @@
 //!   the library so far, decision 22).
 
 /// Which kind of tag block a bag came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TagFormat {
     Vorbis,
     /// ID3v2 with its minor version (3 or 4), kept so writes keep it.
@@ -38,7 +38,7 @@ impl TagFormat {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Entry {
     pub key: String,
     pub value: String,
@@ -46,7 +46,7 @@ pub struct Entry {
 
 /// An embedded picture, described (the bytes stay in the file; the scanner
 /// extracts the one it uses into the cache).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Picture {
     /// The APIC / FLAC picture type (3 = front cover).
     pub kind: u8,
@@ -54,7 +54,7 @@ pub struct Picture {
     pub len: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TagBag {
     pub format: TagFormat,
     pub entries: Vec<Entry>,

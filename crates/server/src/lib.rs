@@ -1,7 +1,13 @@
 //! CDRack server library: the router and stores, split from `main` so
 //! integration tests drive the real app.
 
+pub mod art;
+pub mod cli;
 pub mod config;
+pub mod probe;
+pub mod report;
+pub mod scan;
+pub mod walk;
 
 use axum::Router;
 use axum::extract::State;

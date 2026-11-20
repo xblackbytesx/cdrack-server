@@ -13,6 +13,7 @@
 #   make test          full test suite (core + Postgres integration)
 #   make lint          rustfmt --check + clippy -D warnings (same gate as CI)
 #   make fmt           rustfmt
+#   make report        structure-only report of CDRACK_MUSIC_DIR (absolute path), read-only
 #
 # Local production-image smoke test (reads ./.env)
 #   make image         build cdrack-server:local from docker/Dockerfile
@@ -23,7 +24,7 @@ DEV_COMPOSE   = docker compose -f docker/docker-compose-dev.yml
 LOCAL_COMPOSE = docker compose --env-file .env -f docker/docker-compose-build.yml
 DEV_RUN       = $(DEV_COMPOSE) run --rm --build cdrack-server
 
-.PHONY: dev reset test lint fmt image up down logs
+.PHONY: dev reset test lint fmt report image up down logs
 
 dev:
 	$(DEV_COMPOSE) up --build
@@ -41,6 +42,10 @@ lint:
 
 fmt:
 	$(DEV_RUN) cargo fmt --all
+
+report:
+	@[ -n "$(CDRACK_MUSIC_DIR)" ] || { echo "usage: make report CDRACK_MUSIC_DIR=/absolute/path/to/music"; exit 1; }
+	CDRACK_MUSIC_DIR=$(CDRACK_MUSIC_DIR) $(DEV_RUN) cargo run --release -q -p cdrack-server -- report /music
 
 image:
 	$(LOCAL_COMPOSE) build

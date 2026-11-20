@@ -1,8 +1,10 @@
 use std::io::IsTerminal;
+use std::path::Path;
 
 use anyhow::{Result, bail};
 use cdrack_server::config::{self, Config};
-use cdrack_server::{AppState, MIGRATOR, router};
+use cdrack_server::scan::{self, Settings};
+use cdrack_server::{AppState, MIGRATOR, cli, report, router};
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -14,12 +16,28 @@ async fn main() -> Result<()> {
         .with_ansi(std::io::stdout().is_terminal())
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
         .init();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+
+    // The report needs no database and no configuration.
+    if let ["report", folder] = args.as_slice() {
+        let folder = Path::new(folder).to_path_buf();
+        let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+        let text = tokio::task::spawn_blocking(move || report::report(&folder, workers)).await??;
+        println!("{text}");
+        return Ok(());
+    }
+    if matches!(args.as_slice(), ["help" | "--help" | "-h"]) {
+        println!("{}", cli::USAGE);
+        return Ok(());
+    }
+
     let cfg = Config::from_env()?;
     let pool = PgPoolOptions::new().max_connections(10).connect(&cfg.database_url).await?;
     MIGRATOR.run(&pool).await?;
+    let settings = Settings { cache_dir: cfg.cache_dir.clone(), workers: cfg.scan_workers };
 
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args.as_slice() {
         [] | ["serve"] => {
             config::check_cache_dir(&cfg.cache_dir)?;
             tracing::info!(
@@ -27,19 +45,44 @@ async fn main() -> Result<()> {
                 "writing to library files is {}",
                 if cfg.allow_file_writes { "allowed (CDRACK_ALLOW_FILE_WRITES)" } else { "off" }
             );
+            let stale = scan::mark_interrupted(&pool).await?;
+            if stale > 0 {
+                tracing::warn!(count = stale, "scans interrupted by the last shutdown; the next scan picks up");
+            }
+            match cfg.scan_interval {
+                Some(every) => {
+                    tracing::info!(every = ?every, "scheduled scans on");
+                    let (pool, settings) = (pool.clone(), settings.clone());
+                    tokio::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+                        loop {
+                            if let Err(e) = scan::scan_all(&pool, &settings).await {
+                                tracing::warn!(error = %format!("{e:#}"), "scheduled scan failed");
+                            }
+                            tokio::time::sleep(every).await;
+                        }
+                    });
+                }
+                None => tracing::info!("scheduled scans off (CDRACK_SCAN_INTERVAL=off)"),
+            }
             let app = router(AppState::new(pool));
             let listener = tokio::net::TcpListener::bind(&cfg.bind).await?;
             tracing::info!(bind = %cfg.bind, "listening");
             axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
         }
-        other => bail!("unknown command {other:?}; commands: serve"),
+        ["report", ..] => bail!("usage: report <folder>"),
+        command => {
+            config::check_cache_dir(&cfg.cache_dir)?;
+            println!("{}", cli::run(&pool, &settings, command).await?);
+        }
     }
     Ok(())
 }
 
 /// SIGTERM (`docker compose down`) or Ctrl-C. Without SIGTERM the server,
 /// PID 1 in its container, would ignore the stop and be killed after the
-/// grace period.
+/// grace period. A scan cut off here is marked interrupted at the next
+/// start; the next scan converges.
 async fn shutdown() {
     let term = async {
         match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {

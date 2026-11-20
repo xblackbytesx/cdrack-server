@@ -25,7 +25,11 @@ answers `/healthz`, runs migrations, checks that the cache dir takes a
 write; Makefile, docker, deploy example, CI and release workflows. Step 2
 (core) built: tag bag, effective track, album grouping with discs and
 issues, audio identity and the scanner's ladder (decisions 26 to 28).
-Next: step 3 (scanner and catalog).
+Step 3 (scanner and catalog) built: catalog schema, polled scans with
+the ladder, album regrouping, artists, covers with accents, the
+`library`, `scan` and `report` commands (decision 29). Waiting on the
+owner: run `report` on the real library. Next: step 4 (accounts,
+libraries, admin pages).
 
 ## Architecture (planned)
 
@@ -47,12 +51,13 @@ Next: step 3 (scanner and catalog).
 - `cdrack-core`: pure, no IO. Built: `tags` (raw tag bag), `model`
   (effective track, overlay hook), `album` (grouping, discs, issues),
   `identity` (audio identity over a `Source` trait, the ladder),
-  `normalize`, `genres`. Planned: the overlay merge itself (phase 2),
+  `stream` (exact sample counts), `accent`, `normalize`, `genres`. Planned: the overlay merge itself (phase 2),
   smart playlist rules, quality selection. Shared with Android through
   ffi.
 - `cdrack-server`: storage (sqlx, Postgres), scanner, jobs, streaming and
   transcoding, auth, the web app (askama templates + HTMX), the API. The
-  binary.
+  binary. Built: `probe` (lofty reader), `walk`, `scan`, `art`, `report`,
+  `cli`, `config`.
 - `cdrack-client` (phase 4): the phone's store, sync, download and cache
   bookkeeping, offline listen queue (SQLite).
 - `cdrack-ffi` (phase 4): UniFFI bindings over client and core.
@@ -72,7 +77,9 @@ CSP violations, no script errors, no page wider than the viewport.
 
 Runtime: `DATABASE_URL`, `CDRACK_BIND` (`0.0.0.0:8080`), `CDRACK_CACHE_DIR`
 (`/cache`, must take a write or the server refuses to start),
-`CDRACK_ALLOW_FILE_WRITES` (off). The library is mounted read-only at
+`CDRACK_ALLOW_FILE_WRITES` (off), `CDRACK_SCAN_INTERVAL` (`1h`, or `off`),
+`CDRACK_SCAN_WORKERS` (4). Commands: `serve` (default), `library add`,
+`library list`, `scan [<library>]`, `report <folder>` (no database). The library is mounted read-only at
 `/music`. Traefik's gzip middleware is left off in `deploy/`: audio must
 not be recompressed. The server's own `CompressionLayer` will be scoped to
 pages in step 7 for the same reason.
@@ -309,6 +316,47 @@ Settled 2026-11-20 in step 2 (core):
     new track and the old one goes missing, relinkable by hand, as decision
     5 says. A randomized test checks that every found file lands exactly
     once and no present track vanishes.
+
+Settled 2026-11-20 in step 3 (scanner and catalog):
+
+29. **How scans behave.**
+    - Walk: audio by extension (`flac`, `mp3`, `m4a`, `mp4`, `aac`, `ogg`,
+      `oga`, `opus`; the container is still sniffed), cover images by name.
+      Hidden entries, `@eaDir`, `#recycle`, `#snapshot`, `$RECYCLE.BIN` and
+      `lost+found` are skipped; symlinks are not followed.
+    - Safety first: a folder that cannot be read fails the scan, and so
+      does a root that comes back empty while the catalog has tracks there
+      (a missing mount is not a deleted library). An unreadable file
+      leaves its track as it was. Nothing is marked missing on doubt.
+    - One scan per library at a time (a Postgres advisory lock); scheduled
+      every `CDRACK_SCAN_INTERVAL`, first 10 s after start; on demand with
+      `scan`. Progress and results go to the `scans` table; scans cut off
+      by a restart are marked interrupted.
+    - Writes in one transaction: moved tracks first get a placeholder path
+      so swaps never collide; then the whole library is regrouped (albums,
+      discs, positions, artist links). Albums are matched across scans by
+      their grouping key; "recently added" is the earliest track's arrival,
+      so it survives a regrouping.
+    - Artists are keyed by folded name and shared across libraries; a
+      MusicBrainz id is stored but is not the key (partly tagged libraries
+      would otherwise split one artist in two).
+    - Covers: a `cover`, `folder`, `front` or `album` image (in that order,
+      the album folder before disc folders), else the first embedded front
+      cover, else any embedded picture. Content-addressed by SHA-256 in
+      `<cache>/art`, JPEG thumbnails at 256, 512 and 1024 px (never
+      upscaled), redone only when the source changes. Sources over 50 MB
+      or 12000 px are refused.
+    - Exact lengths: FLAC from STREAMINFO; MP3 from the LAME header as
+      `frames * 1152 - delay - padding`, which matched the sample count
+      exactly for a real libmp3lame encode (test) and FFmpeg's decoder
+      (sandbox check). Gapless playback itself is still step 7's to verify.
+    - Libraries are declared with the CLI until the admin pages (step 4):
+      folders absolute, existing, readable, and apart from the cache and
+      from each other.
+    - The report prints counts and allowlisted field names only; ID3
+      descriptions (`COMM`, `USLT`) are dropped and anything outside the
+      allowlist shows as `<other>`. A test asserts no title, name or path
+      appears.
 
 ## Roadmap
 

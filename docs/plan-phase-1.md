@@ -114,6 +114,16 @@ headers; the ladder by example and over 2000 random rescans.
   albums the grouping rules split or merge oddly), no titles or names.
   The owner runs it on the real library before step 3 is called done.
 
+**Built 2026-11-20** (decision 29); done when the owner's report is in.
+80 tests: core units, scanner units, and end to end over real FLAC and
+LAME MP3 files (first scan, rescan reads nothing, move and retag keep ids,
+missing and back, unreadable file, vanished mount, lock, folder checks,
+the report leaks nothing). Scan progress is in the `scans` table; the
+admin page that shows it is step 4. To do for the owner:
+`make report CDRACK_MUSIC_DIR=/absolute/path/to/music` (the dev
+container, music mounted read-only; no database used) and paste the
+output.
+
 ## Step 4: accounts, libraries, admin
 
 - Argon2id passphrases, sessions, CSRF, first admin from the CLI.

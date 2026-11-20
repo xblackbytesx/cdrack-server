@@ -15,11 +15,22 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "tim
 tower-http = { version = "0.7", features = ["compression-gzip", "trace"] }
 # Pinned to 0.8.x: sqlx 0.9 needs rustc >= 1.94. Runtime queries only (no
 # compile-time query macros), so builds never need a live database.
-sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "migrate", "macros"] }
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "migrate", "macros", "json"] }
 uuid = { version = "1", features = ["v4"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+serde.workspace = true
+serde_json.workspace = true
+# Tags are read only through the format types without implicit
+# conversions (decision 23).
+lofty = "0.25"
+# Cover thumbnails: decode JPEG/PNG/WebP, encode JPEG. No other formats.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+sha2 = "0.10"
 
 [dev-dependencies]
+# Synthetic audio for the scanner tests (no personal files in the repo).
+flacenc = "0.5"
+mp3lame-encoder = "0.3"
 http-body-util = "0.1"
 tower = { version = "0.5", features = ["util"] }

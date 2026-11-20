@@ -2,7 +2,8 @@
 
 `docker-compose.yml` here runs the released image from ghcr.io behind
 Traefik, with Postgres next to it. Phase 1 is in progress: the server
-answers `/healthz` and runs its migrations; the rest arrives step by step
+answers `/healthz`, runs its migrations and scans libraries; the rest
+arrives step by step
 (`docs/plan-phase-1.md`). Step 9 completes this guide.
 
 ## Files
@@ -37,10 +38,30 @@ not watched.
 | `CDRACK_BIND` | `0.0.0.0:8080` | listen address |
 | `CDRACK_CACHE_DIR` | `/cache` | derived files; must be writable or the server refuses to start |
 | `CDRACK_ALLOW_FILE_WRITES` | `false` | allow writing tags back to files (phase 2); also needs a read-write mount |
+| `CDRACK_SCAN_INTERVAL` | `1h` | how often every library is scanned: `30m`, `6h`, `1d` or `off` |
+| `CDRACK_SCAN_WORKERS` | `4` | files read in parallel while scanning (1 to 64) |
 | `RUST_LOG` | `info` | log level |
 
 Switches accept `on/off`, `true/false`, `1/0`, `yes/no`; anything else
 stops the server with an error.
+
+## Libraries and scans
+
+Until the admin pages exist, declare libraries from the command line,
+with folders as seen inside the container:
+
+```sh
+docker compose exec cdrack-server-app cdrack-server library add Music /music
+docker compose exec cdrack-server-app cdrack-server scan Music      # or wait for the schedule
+docker compose exec cdrack-server-app cdrack-server library list
+```
+
+A folder must exist, be readable, and not overlap the cache or another
+library. A scan that finds a library folder empty while the catalog has
+tracks there stops with an error instead of marking them missing (check
+the mount). `cdrack-server report /music` prints a structure-only summary
+of a folder (counts and field names, no titles or names); it needs no
+database.
 
 ## DNS and ports
 

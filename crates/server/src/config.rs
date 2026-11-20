@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 
@@ -14,6 +15,11 @@ pub struct Config {
     /// (decision 8) is refused unless the operator turns this on and mounts
     /// the library read-write. Declared, never inferred from the mount.
     pub allow_file_writes: bool,
+    /// `CDRACK_SCAN_INTERVAL`, default `1h`: how often every library is
+    /// scanned (decision 20); `off` leaves scans to the CLI and admin.
+    pub scan_interval: Option<Duration>,
+    /// `CDRACK_SCAN_WORKERS`, default 4: files read in parallel.
+    pub scan_workers: usize,
 }
 
 impl Config {
@@ -23,6 +29,15 @@ impl Config {
             bind: var("CDRACK_BIND").unwrap_or_else(|| "0.0.0.0:8080".into()),
             cache_dir: var("CDRACK_CACHE_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/cache")),
             allow_file_writes: switch("CDRACK_ALLOW_FILE_WRITES", var("CDRACK_ALLOW_FILE_WRITES").as_deref(), false)?,
+            scan_interval: interval("CDRACK_SCAN_INTERVAL", var("CDRACK_SCAN_INTERVAL").as_deref().unwrap_or("1h"))?,
+            scan_workers: match var("CDRACK_SCAN_WORKERS") {
+                None => 4,
+                Some(v) => v
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (1..=64).contains(n))
+                    .with_context(|| format!("CDRACK_SCAN_WORKERS must be 1 to 64, not {v:?}"))?,
+            },
         })
     }
 }
@@ -50,6 +65,28 @@ pub fn switch(name: &str, v: Option<&str>, default: bool) -> Result<bool> {
     }
 }
 
+/// `off`, or a number with `s`, `m`, `h` or `d` (`30m`, `6h`). At least a
+/// minute.
+pub fn interval(name: &str, v: &str) -> Result<Option<Duration>> {
+    if v.eq_ignore_ascii_case("off") {
+        return Ok(None);
+    }
+    let (num, unit) = v.split_at(v.len().saturating_sub(1));
+    let secs = match unit {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86_400,
+        _ => bail!("{name} must be off or like 30m, 6h, 1d, not {v:?}"),
+    };
+    let n: u64 = num.parse().with_context(|| format!("{name} must be off or like 30m, 6h, 1d, not {v:?}"))?;
+    let d = Duration::from_secs(n * secs);
+    if d < Duration::from_secs(60) {
+        bail!("{name} must be at least a minute");
+    }
+    Ok(Some(d))
+}
+
 /// Trimmed; empty means unset.
 fn var(name: &str) -> Option<String> {
     std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
@@ -66,6 +103,18 @@ mod tests {
         assert!(switch("X", Some("TRUE"), false).unwrap());
         assert!(!switch("X", Some("off"), true).unwrap());
         assert!(switch("X", Some("of"), true).is_err());
+    }
+
+    #[test]
+    fn intervals() {
+        assert_eq!(interval("X", "off").unwrap(), None);
+        assert_eq!(interval("X", "30m").unwrap(), Some(Duration::from_secs(1800)));
+        assert_eq!(interval("X", "6h").unwrap(), Some(Duration::from_secs(21_600)));
+        assert_eq!(interval("X", "1d").unwrap(), Some(Duration::from_secs(86_400)));
+        assert!(interval("X", "30s").is_err(), "too often");
+        assert!(interval("X", "6").is_err());
+        assert!(interval("X", "h").is_err());
+        assert!(interval("X", "1w").is_err());
     }
 
     #[test]

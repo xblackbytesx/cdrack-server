@@ -35,6 +35,9 @@ pub struct Album {
     /// Stable while the tags and folders stay the same; the catalog uses it
     /// to recognize an album across scans.
     pub key: String,
+    /// The album folder (rule 1), relative to the library root; may be a
+    /// folder that does not exist when discs sit in sibling folders.
+    pub family: String,
     /// As tagged, disc suffix removed. None when no track has an album tag.
     pub title: Option<String>,
     pub artist: AlbumArtist,
@@ -66,7 +69,7 @@ pub struct Disc {
 }
 
 /// Things the owner may want to fix; information, never a forced choice.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Issue {
     /// Disc numbers between 1 and the total that have no tracks.
     MissingDiscs(Vec<u32>),
@@ -368,6 +371,7 @@ fn build(key: &Key, idx: &[usize], tracks: &[Placed], preps: &[Prep]) -> Album {
 
     Album {
         key: key.string(),
+        family: key.family().to_string(),
         title,
         artist,
         release: match key {

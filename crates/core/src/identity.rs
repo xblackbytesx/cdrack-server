@@ -189,6 +189,25 @@ fn sha256_range<S: Source>(src: &mut S, start: u64, end: u64) -> io::Result<[u8;
     Ok(h.finalize().into())
 }
 
+/// The container, from the first bytes after any ID3v2 tags; reads only
+/// the headers.
+pub fn sniff<S: Source>(src: &mut S) -> io::Result<Container> {
+    let pos = skip_id3v2(src, 0)?;
+    let mut m = [0u8; 8];
+    let have4 = try_read(src, pos, &mut m[..4])?;
+    Ok(if have4 && &m[..4] == b"fLaC" {
+        Container::Flac
+    } else if have4 && m[0] == 0xFF && m[1] & 0xE0 == 0xE0 {
+        Container::Mpeg
+    } else if have4 && &m[..4] == b"OggS" {
+        Container::Ogg
+    } else if try_read(src, pos, &mut m)? && &m[4..8] == b"ftyp" {
+        Container::Mp4
+    } else {
+        Container::Unknown
+    })
+}
+
 /// Sniff the container and compute the identity. Reads only the headers
 /// for a FLAC with an MD5; the whole payload otherwise.
 pub fn identify<S: Source>(src: &mut S) -> io::Result<(Container, Identity)> {
@@ -568,6 +587,9 @@ mod tests {
         assert_eq!(id(&mp4).0, Container::Mp4);
         assert_eq!(id(b"hello").0, Container::Unknown);
         assert_eq!(id(b"").0, Container::Unknown);
+        for bytes in [&ogg[..], &mp4[..], b"hello", b"", &frames(1, 10)[..]] {
+            assert_eq!(sniff(&mut &bytes[..]).unwrap(), id(bytes).0);
+        }
     }
 
     #[test]
