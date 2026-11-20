@@ -1,0 +1,2 @@
+{% if let Some(m) = notice %}<p class="notice" role="status">{{ m }}</p>{% endif %}
+{% if let Some(e) = error %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endif %}

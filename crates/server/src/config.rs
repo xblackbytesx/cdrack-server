@@ -20,6 +20,13 @@ pub struct Config {
     pub scan_interval: Option<Duration>,
     /// `CDRACK_SCAN_WORKERS`, default 4: files read in parallel.
     pub scan_workers: usize,
+    /// `CDRACK_COOKIE_SECURE`, default on: the session cookie's `Secure`
+    /// flag. Off only for plain http on a LAN, or browsers drop the cookie.
+    pub cookie_secure: bool,
+    /// `CDRACK_BEHIND_PROXY`, default off: trust the right-most
+    /// `X-Forwarded-For` entry as the client (login throttling). Declared,
+    /// never guessed: anyone can send the header.
+    pub behind_proxy: bool,
 }
 
 impl Config {
@@ -29,6 +36,8 @@ impl Config {
             bind: var("CDRACK_BIND").unwrap_or_else(|| "0.0.0.0:8080".into()),
             cache_dir: var("CDRACK_CACHE_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/cache")),
             allow_file_writes: switch("CDRACK_ALLOW_FILE_WRITES", var("CDRACK_ALLOW_FILE_WRITES").as_deref(), false)?,
+            cookie_secure: switch("CDRACK_COOKIE_SECURE", var("CDRACK_COOKIE_SECURE").as_deref(), true)?,
+            behind_proxy: switch("CDRACK_BEHIND_PROXY", var("CDRACK_BEHIND_PROXY").as_deref(), false)?,
             scan_interval: interval("CDRACK_SCAN_INTERVAL", var("CDRACK_SCAN_INTERVAL").as_deref().unwrap_or("1h"))?,
             scan_workers: match var("CDRACK_SCAN_WORKERS") {
                 None => 4,

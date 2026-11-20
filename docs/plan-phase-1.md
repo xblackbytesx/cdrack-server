@@ -131,6 +131,13 @@ output.
   read grants), scans, duplicates and missing tracks (view only in this
   phase).
 
+**Done 2026-11-20** (decision 30). 94 tests, 8 of them through the router:
+sign-in and out, cross-site writes refused, throttling, admin-only pages,
+accounts from the admin pages (create, reset, disable, last-admin guard,
+escaping), passphrase change ending other sessions, owners and readers,
+the library page following a background scan and showing missing tracks.
+Pages checked in headless Chromium at 360 and 1280 px.
+
 ## Step 5: design system and shell
 
 - Tokens (color roles, type scale, radii, spacing, motion durations and

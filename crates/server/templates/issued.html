@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Passphrase · CDRack{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>{% if created %}Account created{% else %}New passphrase{% endif %}</h1>
+  <p>Give this passphrase to <strong>{{ name }}</strong>. It is shown only now; they can change it under Settings.</p>
+  <p class="secret"><code>{{ passphrase }}</code></p>
+  {% if !created %}<p class="hint">Every session of this account has ended.</p>{% endif %}
+  <p><a href="/admin/users">Back to accounts</a></p>
+</section>
+{% endblock %}

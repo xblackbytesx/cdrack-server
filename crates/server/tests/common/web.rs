@@ -1,0 +1,105 @@
+//! A tiny browser for the router: keeps the session cookie, sends forms
+//! with a same-origin `Origin` like a real browser.
+#![allow(dead_code)]
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use http_body_util::BodyExt as _;
+use tower::ServiceExt as _;
+
+pub const HOST: &str = "music.test";
+
+pub struct Reply {
+    pub status: StatusCode,
+    pub headers: axum::http::HeaderMap,
+    pub body: String,
+}
+
+impl Reply {
+    pub fn header(&self, name: &str) -> Option<String> {
+        self.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string)
+    }
+
+    pub fn location(&self) -> Option<String> {
+        self.header("location")
+    }
+
+    /// The text of the first `<code>` element (an issued passphrase).
+    pub fn code(&self) -> Option<String> {
+        let start = self.body.find("<code>")? + 6;
+        let end = self.body[start..].find("</code>")? + start;
+        Some(self.body[start..end].to_string())
+    }
+}
+
+pub fn form(pairs: &[(&str, &str)]) -> String {
+    let enc = |s: &str| {
+        s.bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+                b' ' => "+".into(),
+                _ => format!("%{b:02X}"),
+            })
+            .collect::<String>()
+    };
+    pairs.iter().map(|(k, v)| format!("{}={}", enc(k), enc(v))).collect::<Vec<_>>().join("&")
+}
+
+pub struct Browser {
+    pub app: Router,
+    pub cookie: Option<String>,
+}
+
+impl Browser {
+    pub fn new(app: Router) -> Self {
+        Browser { app, cookie: None }
+    }
+
+    async fn send(&mut self, req: Request<Body>) -> Reply {
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        if let Some(set) = headers.get("set-cookie").and_then(|v| v.to_str().ok()) {
+            let pair = set.split(';').next().unwrap_or("");
+            self.cookie = match pair.split_once('=') {
+                Some((_, "")) | None => None,
+                Some(_) => Some(pair.to_string()),
+            };
+        }
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        Reply { status, headers, body: String::from_utf8_lossy(&body).into_owned() }
+    }
+
+    fn builder(&self, method: &str, path: &str) -> axum::http::request::Builder {
+        let mut b = Request::builder().method(method).uri(path).header("host", HOST);
+        if let Some(c) = &self.cookie {
+            b = b.header("cookie", c);
+        }
+        b
+    }
+
+    pub async fn get(&mut self, path: &str) -> Reply {
+        let req = self.builder("GET", path).body(Body::empty()).unwrap();
+        self.send(req).await
+    }
+
+    /// A form post from our own page.
+    pub async fn post(&mut self, path: &str, pairs: &[(&str, &str)]) -> Reply {
+        self.post_from(path, pairs, Some(&format!("https://{HOST}"))).await
+    }
+
+    /// A form post with a chosen `Origin` (None: no Origin header at all).
+    pub async fn post_from(&mut self, path: &str, pairs: &[(&str, &str)], origin: Option<&str>) -> Reply {
+        let mut b = self.builder("POST", path).header("content-type", "application/x-www-form-urlencoded");
+        if let Some(o) = origin {
+            b = b.header("origin", o);
+        }
+        let req = b.body(Body::from(form(pairs))).unwrap();
+        self.send(req).await
+    }
+
+    pub async fn sign_in(&mut self, name: &str, passphrase: &str) -> Reply {
+        self.post("/login", &[("name", name), ("passphrase", passphrase)]).await
+    }
+}

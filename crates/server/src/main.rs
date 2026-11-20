@@ -65,10 +65,24 @@ async fn main() -> Result<()> {
                 }
                 None => tracing::info!("scheduled scans off (CDRACK_SCAN_INTERVAL=off)"),
             }
-            let app = router(AppState::new(pool));
+            let state = AppState {
+                cookie_secure: cfg.cookie_secure,
+                behind_proxy: cfg.behind_proxy,
+                ..AppState::new(pool.clone(), settings.clone())
+            };
+            if !cfg.cookie_secure {
+                tracing::warn!("CDRACK_COOKIE_SECURE=off: session cookies also travel over plain http");
+            }
+            let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users").fetch_one(&pool).await?;
+            if users == 0 {
+                tracing::warn!("no accounts yet; create the first admin with: cdrack-server user add <name> --admin");
+            }
+            let app = router(state);
             let listener = tokio::net::TcpListener::bind(&cfg.bind).await?;
             tracing::info!(bind = %cfg.bind, "listening");
-            axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
+            axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
+                .with_graceful_shutdown(shutdown())
+                .await?;
         }
         ["report", ..] => bail!("usage: report <folder>"),
         command => {

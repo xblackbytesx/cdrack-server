@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block head %}{% if d.summary.scanning %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block title %}{{ d.summary.name }} · CDRack{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="/admin">Libraries</a></p>
+<h1>{{ d.summary.name }}</h1>
+{% include "_messages.html" %}
+<p>{{ d.summary.albums }} albums, {{ d.summary.tracks }} tracks, {{ d.summary.missing }} missing.</p>
+
+<section class="panel">
+  <h2>Scans</h2>
+  <form method="post" action="/admin/libraries/{{ d.summary.id }}/scan" class="inline-form">
+    <button type="submit" class="primary-button"{% if d.summary.scanning %} disabled{% endif %}>{% if d.summary.scanning %}Scanning…{% else %}Scan now{% endif %}</button>
+  </form>
+  {% if d.scans.is_empty() %}<p class="empty-state">Never scanned.</p>{% else %}
+  <table class="data-table">
+    <thead><tr><th>Started</th><th>State</th><th>Files</th><th>Read</th><th>New</th><th>Retagged</th><th>Moved</th><th>Back</th><th>Missing</th><th>Unreadable</th><th>Albums</th></tr></thead>
+    <tbody>
+    {% for s in d.scans %}
+    <tr>
+      <td>{{ s.started }}{% if let Some(f) = s.finished %} to {{ f }}{% endif %}</td>
+      <td>{{ s.state }}{% if let Some(e) = s.error %}: {{ e }}{% endif %}</td>
+      <td>{{ s.files_seen }}</td><td>{{ s.identified }}</td><td>{{ s.new_tracks }}</td><td>{{ s.retagged }}</td>
+      <td>{{ s.moved }}</td><td>{{ s.returned }}</td><td>{{ s.went_missing }}</td><td>{{ s.unreadable }}</td><td>{{ s.albums }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Owner and readers</h2>
+  <p class="hint">The owner edits this library's metadata (phase 2). Readers browse and play it.</p>
+  <form method="post" action="/admin/libraries/{{ d.summary.id }}/owner" class="inline-form">
+    <label>Owner
+      <select name="owner">
+        <option value=""{% if d.summary.owner_id.is_none() %} selected{% endif %}>nobody</option>
+        {% for u in users %}<option value="{{ u.id }}"{% if self.is_owner(u.id) %} selected{% endif %}>{{ u.display_name }} ({{ u.name }})</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Save owner</button>
+  </form>
+  {% if d.grantees.is_empty() %}<p class="empty-state">No readers besides the owner.</p>{% else %}
+  <ul class="plain-list">
+    {% for g in d.grantees %}
+    <li>{{ g.display_name }} ({{ g.name }})
+      <form method="post" action="/admin/libraries/{{ d.summary.id }}/grants/{{ g.id }}/revoke" class="inline-form"><button type="submit">Remove</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% let candidates = self.grantable() %}
+  {% if !candidates.is_empty() %}
+  <form method="post" action="/admin/libraries/{{ d.summary.id }}/grants" class="inline-form">
+    <label>Add reader
+      <select name="user">{% for u in candidates %}<option value="{{ u.id }}">{{ u.display_name }} ({{ u.name }})</option>{% endfor %}</select>
+    </label>
+    <button type="submit">Add</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Folders</h2>
+  <ul class="plain-list">{% for f in d.summary.folders %}<li><code>{{ f }}</code></li>{% endfor %}</ul>
+  <form method="post" action="/admin/libraries/{{ d.summary.id }}/folders" class="inline-form">
+    <label>Add folder <input name="folder" placeholder="/music/more" required></label>
+    <button type="submit">Add</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Albums to look at ({{ d.issues.len() }})</h2>
+  <p class="hint">Found by the grouping rules; information only. The metadata editor (phase 2) fixes them.</p>
+  {% if d.issues.is_empty() %}<p class="empty-state">Nothing to report.</p>{% else %}
+  <table class="data-table">
+    <thead><tr><th>Album</th><th>What</th></tr></thead>
+    <tbody>{% for i in d.issues %}<tr><td>{{ i.album }}</td><td>{{ i.issues }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Missing tracks ({{ d.missing.len() }})</h2>
+  <p class="hint">Their files are gone; their history is kept. They come back by themselves when the file reappears.</p>
+  {% if d.missing.is_empty() %}<p class="empty-state">None.</p>{% else %}
+  <table class="data-table">
+    <thead><tr><th>Was at</th><th>Title</th><th>Artist</th><th>Missing since</th></tr></thead>
+    <tbody>
+    {% for m in d.missing %}
+    <tr><td><code>{{ m.path }}</code></td><td>{% if let Some(t) = m.title %}{{ t }}{% endif %}</td><td>{% if let Some(a) = m.artist %}{{ a }}{% endif %}</td><td>{{ m.since }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Same audio at several paths ({{ d.same_audio.len() }})</h2>
+  <p class="hint">Each is its own track (an album and a compilation may share a master). Information only.</p>
+  {% if d.same_audio.is_empty() %}<p class="empty-state">None.</p>{% else %}
+  <ul class="plain-list">{% for group in d.same_audio %}<li>{% for p in group %}<code>{{ p }}</code>{% if !loop.last %}<br>{% endif %}{% endfor %}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,99 @@
+/* CDRack, interim stylesheet (phase 1 step 4). Semantic classes only; the
+   design system of decision 18 replaces this file in step 5 and keeps the
+   class names that still fit. */
+
+:root {
+  --surface: #121212;
+  --surface-raised: #1d1d1f;
+  --surface-sunken: #0b0b0c;
+  --text: #f2f2f2;
+  --text-muted: #a7a7ad;
+  --accent: #1ed760;
+  --accent-text: #0b0b0c;
+  --danger: #ff6b6b;
+  --line: #2c2c30;
+  --radius: 10px;
+  --space: 1rem;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+a { color: var(--accent); }
+
+code { font-size: 0.9em; overflow-wrap: anywhere; }
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem var(--space);
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand { color: var(--text); font-weight: 700; text-decoration: none; }
+
+.site-nav { display: flex; flex-wrap: wrap; gap: var(--space); align-items: center; }
+.site-nav a { color: var(--text-muted); text-decoration: none; }
+.site-nav a:hover { color: var(--text); }
+
+.page { width: 100%; max-width: 72rem; margin: 0 auto; padding: var(--space); }
+
+.panel {
+  background: var(--surface-raised);
+  border-radius: var(--radius);
+  padding: var(--space);
+  margin-block: var(--space);
+}
+
+.sign-in { max-width: 24rem; margin: 10vh auto; }
+
+.stacked-form { display: grid; gap: 0.75rem; max-width: 32rem; }
+.stacked-form label { display: grid; gap: 0.25rem; }
+.stacked-form .check { display: flex; gap: 0.5rem; align-items: center; }
+.inline-form { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.25rem 0.5rem 0.25rem 0; }
+
+input, select, textarea, button {
+  font: inherit;
+  color: inherit;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  max-width: 100%;
+}
+
+button { cursor: pointer; }
+button:disabled { opacity: 0.6; cursor: default; }
+.primary-button { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+.link-button { background: none; border: none; padding: 0; color: var(--text-muted); }
+.link-button:hover { color: var(--text); }
+
+.notice { border-left: 4px solid var(--accent); background: var(--surface-sunken); padding: 0.5rem 0.75rem; border-radius: 6px; }
+.notice-error { border-left-color: var(--danger); }
+.hint, .empty-state, .breadcrumb { color: var(--text-muted); }
+.secret code { font-size: 1.4rem; letter-spacing: 0.05em; }
+
+.data-table { width: 100%; border-collapse: collapse; display: block; overflow-x: auto; }
+.data-table th, .data-table td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.data-table th { color: var(--text-muted); font-weight: 500; }
+.is-disabled { opacity: 0.6; }
+.row-actions { white-space: nowrap; }
+
+.plain-list { list-style: none; padding: 0; }
+.plain-list li { padding-block: 0.25rem; }
+
+.library-list { list-style: none; padding: 0; display: grid; gap: var(--space); grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+.library-card { background: var(--surface-raised); border-radius: var(--radius); padding: var(--space); }
+.library-card h2 { margin: 0 0 0.25rem; font-size: 1.1rem; }
+.library-card p { margin: 0; color: var(--text-muted); }

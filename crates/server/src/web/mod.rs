@@ -1,0 +1,188 @@
+//! The web app. Step 4: sign-in, settings, the admin pages, and a home page
+//! listing the libraries you read. The design system and the shell with the
+//! player arrive in step 5; until then the pages use a small semantic
+//! stylesheet.
+//!
+//! Security: strict CSP (nothing external, no inline script or style),
+//! cross-site writes refused, `HttpOnly` `SameSite=Strict` session cookies.
+
+mod admin;
+mod auth;
+pub mod session;
+
+use std::net::SocketAddr;
+use std::sync::LazyLock;
+
+use askama::Template;
+use axum::Router;
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, HOST, IF_NONE_MATCH, ORIGIN};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post};
+use sha2::{Digest, Sha256};
+
+use crate::AppState;
+
+pub fn routes(state: &AppState) -> Router<AppState> {
+    Router::new()
+        .route("/", get(auth::home))
+        .route("/login", get(auth::login_page).post(auth::login))
+        .route("/logout", post(auth::logout))
+        .route("/settings", get(auth::settings_page).post(auth::change_passphrase))
+        .route("/admin", get(admin::libraries_page).post(admin::create_library))
+        .route("/admin/libraries/{id}", get(admin::library_page))
+        .route("/admin/libraries/{id}/owner", post(admin::set_owner))
+        .route("/admin/libraries/{id}/grants", post(admin::grant))
+        .route("/admin/libraries/{id}/grants/{user}/revoke", post(admin::revoke))
+        .route("/admin/libraries/{id}/folders", post(admin::add_folder))
+        .route("/admin/libraries/{id}/scan", post(admin::scan_now))
+        .route("/admin/users", get(admin::users_page).post(admin::create_user))
+        .route("/admin/users/{id}/reset", post(admin::reset_user))
+        .route("/admin/users/{id}/admin", post(admin::set_admin))
+        .route("/admin/users/{id}/disabled", post(admin::set_disabled))
+        .route("/static/app.css", get(|h: HeaderMap| asset(h, &CSS, "text/css; charset=utf-8")))
+        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
+        .layer(middleware::from_fn_with_state(state.clone(), guard))
+}
+
+/// An embedded static file with its ETag, computed once.
+pub struct Asset {
+    body: &'static [u8],
+    etag: String,
+}
+
+fn embed(body: &'static [u8]) -> Asset {
+    let hex: String = Sha256::digest(body).iter().take(8).map(|b| format!("{b:02x}")).collect();
+    Asset { body, etag: format!("\"{hex}\"") }
+}
+
+static CSS: LazyLock<Asset> = LazyLock::new(|| embed(include_bytes!("../../static/app.css")));
+
+/// `no-cache` + ETag: a deploy is picked up on the next page view, every
+/// other view is a 304.
+async fn asset(headers: HeaderMap, a: &Asset, content_type: &'static str) -> Response {
+    let etag = HeaderValue::from_str(&a.etag).expect("hex etag");
+    let common = [(CACHE_CONTROL, HeaderValue::from_static("no-cache")), (ETAG, etag)];
+    if headers.get(IF_NONE_MATCH).is_some_and(|v| v.as_bytes() == a.etag.as_bytes()) {
+        return (StatusCode::NOT_MODIFIED, common).into_response();
+    }
+    (common, [(CONTENT_TYPE, HeaderValue::from_static(content_type))], a.body).into_response()
+}
+
+/// Nothing external: every byte the pages use comes from this server.
+pub const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
+     media-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+
+/// Whether a write comes from our own pages: the `Origin` must name this
+/// host; without an `Origin`, `Sec-Fetch-Site` must say same-origin. A
+/// request with neither is refused (every browser sends one of them).
+fn same_origin(headers: &HeaderMap) -> bool {
+    if let Some(origin) = headers.get(ORIGIN).and_then(|v| v.to_str().ok()) {
+        let host = headers.get(HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+        return !host.is_empty() && origin.split_once("://").map(|(_, h)| h) == Some(host);
+    }
+    matches!(headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()), Some("same-origin" | "none"))
+}
+
+/// Refuses cross-site writes (`SameSite=Strict` already stops most CSRF;
+/// this is the second lock) and sets the security headers.
+async fn guard(State(_): State<AppState>, req: Request, next: Next) -> Response {
+    if !matches!(*req.method(), Method::GET | Method::HEAD) && !same_origin(req.headers()) {
+        return (StatusCode::FORBIDDEN, "cross-site request refused").into_response();
+    }
+    let mut resp = next.run(req).await;
+    let h = resp.headers_mut();
+    h.insert("content-security-policy", HeaderValue::from_static(CSP));
+    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    // Not `no-referrer`: under it browsers send `Origin: null` on form
+    // posts, which the check above refuses.
+    h.insert("referrer-policy", HeaderValue::from_static("same-origin"));
+    h.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    resp
+}
+
+/// Render a page; a template failure is a logged 500, never a leak.
+pub fn render<T: Template>(t: &T) -> Response {
+    match t.render() {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => {
+            tracing::error!(error = %e, "template");
+            (StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong.").into_response()
+        }
+    }
+}
+
+/// Render with a status (a refused form).
+pub fn render_status<T: Template>(status: StatusCode, t: &T) -> Response {
+    let mut r = render(t);
+    if r.status() == StatusCode::OK {
+        *r.status_mut() = status;
+    }
+    r
+}
+
+/// Pages that show a secret once (an issued passphrase): never cached.
+pub fn no_store(mut r: Response) -> Response {
+    r.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}
+
+/// An internal failure: logged, and a plain message for the person.
+pub fn internal(e: impl std::fmt::Display) -> Response {
+    tracing::error!(error = %e, "web");
+    (StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong. Try again in a moment.").into_response()
+}
+
+/// The client's address for login throttling: the connection's peer, or
+/// with `CDRACK_BEHIND_PROXY` the right-most `X-Forwarded-For` entry.
+pub fn client_addr(st: &AppState, headers: &HeaderMap, extensions: &axum::http::Extensions) -> String {
+    if st.behind_proxy
+        && let Some(ip) = headers
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.rsplit(',').next())
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+    {
+        return ip.to_string();
+    }
+    extensions.get::<ConnectInfo<SocketAddr>>().map_or_else(|| "unknown".into(), |c| c.0.ip().to_string())
+}
+
+/// What the navigation shows.
+pub struct Nav {
+    pub display_name: String,
+    pub is_admin: bool,
+}
+
+impl Nav {
+    pub fn of(u: &crate::accounts::User) -> Option<Nav> {
+        Some(Nav { display_name: u.display_name.clone(), is_admin: u.is_admin })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn h(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+        let mut m = HeaderMap::new();
+        for (k, v) in pairs {
+            m.insert(*k, HeaderValue::from_static(v));
+        }
+        m
+    }
+
+    #[test]
+    fn origin_rules() {
+        assert!(same_origin(&h(&[("host", "music.example"), ("origin", "https://music.example")])));
+        assert!(!same_origin(&h(&[("host", "music.example"), ("origin", "https://evil.example")])));
+        assert!(!same_origin(&h(&[("host", "music.example"), ("origin", "null")])));
+        assert!(same_origin(&h(&[("host", "music.example"), ("sec-fetch-site", "same-origin")])));
+        assert!(!same_origin(&h(&[("host", "music.example"), ("sec-fetch-site", "cross-site")])));
+        assert!(!same_origin(&h(&[("host", "music.example")])), "neither header: refused");
+        assert!(!same_origin(&h(&[("origin", "https://")])));
+    }
+}

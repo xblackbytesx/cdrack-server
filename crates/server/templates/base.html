@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+{% block head %}{% endblock %}
+<title>{% block title %}CDRack{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+{% if let Some(n) = nav %}
+<header class="site-header">
+  <a class="brand" href="/">CDRack</a>
+  <nav class="site-nav" aria-label="Main">
+    <a href="/">Home</a>
+    {% if n.is_admin %}<a href="/admin">Libraries</a><a href="/admin/users">Accounts</a>{% endif %}
+    <a href="/settings">{{ n.display_name }}</a>
+    <form method="post" action="/logout" class="inline-form"><button type="submit" class="link-button">Sign out</button></form>
+  </nav>
+</header>
+{% endif %}
+<main id="main" class="page">
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

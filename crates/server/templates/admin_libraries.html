@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Libraries · CDRack{% endblock %}
+{% block content %}
+<h1>Libraries</h1>
+{% include "_messages.html" %}
+{% if libraries.is_empty() %}
+<p class="empty-state">No libraries yet. Add the folder your music is mounted at below.</p>
+{% else %}
+<table class="data-table">
+  <thead><tr><th>Library</th><th>Owner</th><th>Albums</th><th>Tracks</th><th>Missing</th><th>Last scan</th></tr></thead>
+  <tbody>
+  {% for l in libraries %}
+  <tr>
+    <td><a href="/admin/libraries/{{ l.id }}">{{ l.name }}</a></td>
+    <td>{% if let Some(o) = l.owner %}{{ o }}{% else %}none{% endif %}</td>
+    <td>{{ l.albums }}</td>
+    <td>{{ l.tracks }}</td>
+    <td>{{ l.missing }}</td>
+    <td>{% if l.scanning %}scanning now{% else %}{% if let Some(s) = l.last_scan %}{{ s }}{% else %}never{% endif %}{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<section class="panel">
+  <h2>New library</h2>
+  <p class="hint">Folders as the server sees them (inside the container), one per line. They must exist, be readable and not overlap the cache or another library.</p>
+  <form method="post" action="/admin" class="stacked-form">
+    <label>Name <input name="name" value="{{ name }}" maxlength="64" required></label>
+    <label>Folders <textarea name="folders" rows="3" required>{{ folders }}</textarea></label>
+    <button type="submit" class="primary-button">Create library</button>
+  </form>
+</section>
+{% endblock %}

@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod audio;
+pub mod web;
 
 use axum::Router;
 use axum::body::Body;
@@ -36,8 +37,17 @@ impl Db {
         Some(Db { pool, admin, name })
     }
 
+    pub fn state(&self) -> AppState {
+        let cache = std::env::temp_dir().join(format!("cdrack-test-cache-{}", self.name));
+        std::fs::create_dir_all(&cache).unwrap();
+        AppState {
+            cookie_secure: false,
+            ..AppState::new(self.pool.clone(), cdrack_server::scan::Settings { cache_dir: cache, workers: 2 })
+        }
+    }
+
     pub fn app(&self) -> Router {
-        router(AppState::new(self.pool.clone()))
+        router(self.state())
     }
 
     /// Drop the database. Call at the end of every test.

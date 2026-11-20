@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Your libraries</h1>
+{% if libraries.is_empty() %}
+<p class="empty-state">No library is shared with you yet. Ask an admin to add you as a reader.</p>
+{% else %}
+<ul class="library-list">
+  {% for l in libraries %}
+  <li class="library-card">
+    <h2>{{ l.name }}</h2>
+    <p>{{ l.albums }} albums, {{ l.tracks }} tracks</p>
+  </li>
+  {% endfor %}
+</ul>
+<p class="hint">Browsing and playing arrive in the next steps.</p>
+{% endif %}
+{% endblock %}

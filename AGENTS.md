@@ -28,8 +28,8 @@ issues, audio identity and the scanner's ladder (decisions 26 to 28).
 Step 3 (scanner and catalog) built: catalog schema, polled scans with
 the ladder, album regrouping, artists, covers with accents, the
 `library`, `scan` and `report` commands (decision 29). Waiting on the
-owner: run `report` on the real library. Next: step 4 (accounts,
-libraries, admin pages).
+owner: run `report` on the real library. Step 4 (accounts, libraries,
+admin pages) built (decision 30). Next: step 5 (design system and shell).
 
 ## Architecture (planned)
 
@@ -57,7 +57,9 @@ libraries, admin pages).
 - `cdrack-server`: storage (sqlx, Postgres), scanner, jobs, streaming and
   transcoding, auth, the web app (askama templates + HTMX), the API. The
   binary. Built: `probe` (lofty reader), `walk`, `scan`, `art`, `report`,
-  `cli`, `config`.
+  `accounts`, `libraries`, `throttle`, `web` (sign-in, settings, admin
+  pages; askama templates in `templates/`, embedded `static/`), `cli`,
+  `config`.
 - `cdrack-client` (phase 4): the phone's store, sync, download and cache
   bookkeeping, offline listen queue (SQLite).
 - `cdrack-ffi` (phase 4): UniFFI bindings over client and core.
@@ -78,8 +80,10 @@ CSP violations, no script errors, no page wider than the viewport.
 Runtime: `DATABASE_URL`, `CDRACK_BIND` (`0.0.0.0:8080`), `CDRACK_CACHE_DIR`
 (`/cache`, must take a write or the server refuses to start),
 `CDRACK_ALLOW_FILE_WRITES` (off), `CDRACK_SCAN_INTERVAL` (`1h`, or `off`),
-`CDRACK_SCAN_WORKERS` (4). Commands: `serve` (default), `library add`,
-`library list`, `scan [<library>]`, `report <folder>` (no database). The library is mounted read-only at
+`CDRACK_SCAN_WORKERS` (4), `CDRACK_COOKIE_SECURE` (on),
+`CDRACK_BEHIND_PROXY` (off). Commands: `serve` (default), `user add <name>
+[--admin]`, `user reset`, `user list`, `library add`, `library list`,
+`scan [<library>]`, `report <folder>` (no database). The library is mounted read-only at
 `/music`. Traefik's gzip middleware is left off in `deploy/`: audio must
 not be recompressed. The server's own `CompressionLayer` will be scoped to
 pages in step 7 for the same reason.
@@ -357,6 +361,46 @@ Settled 2026-11-20 in step 3 (scanner and catalog):
       descriptions (`COMM`, `USLT`) are dropped and anything outside the
       allowlist shows as `<other>`. A test asserts no title, name or path
       appears.
+
+Settled 2026-11-20 in step 4 (accounts and admin):
+
+30. **Accounts, sessions and the admin pages.**
+    - The first admin comes from the CLI (`user add <name> --admin`); after
+      that admins create accounts in the web app. Passphrases are
+      generated (20 characters without look-alikes, about 99 bits) and
+      shown once on a `no-store` page; people change theirs under Settings
+      (at least 12 characters), which ends their other sessions. An admin
+      reset or disabling an account ends all its sessions. The last enabled
+      admin cannot lose admin rights or be disabled; nobody disables or
+      demotes themselves.
+    - Argon2id with the crate defaults (19 MiB, 2 passes); unknown names
+      pay one verification against a dummy hash. Failed sign-ins are
+      throttled in memory: 10 per account and 20 per address per 15
+      minutes; the address is the peer, or the right-most `X-Forwarded-For`
+      entry only with `CDRACK_BEHIND_PROXY=on`.
+    - Sessions: 256 random bits in an `HttpOnly`, `SameSite=Strict` cookie
+      (`Secure` unless `CDRACK_COOKIE_SECURE=off`), 30 days, stored only
+      as SHA-256.
+    - Every write needs a same-origin `Origin`, or `Sec-Fetch-Site:
+      same-origin` when no Origin is sent; anything else is refused. CSP
+      `default-src 'none'` with only `'self'` sources, `nosniff`,
+      `frame-ancestors 'none'`, `referrer-policy: same-origin` (not
+      `no-referrer`, which would make browsers send `Origin: null`).
+    - Who reads a library: its owner and the accounts with a grant
+      (`libraries::readable`, the filter for browsing, search and streaming
+      in steps 6 and 7). Admins manage libraries but read only what they
+      own or are granted. Making a reader the owner drops their grant.
+    - Admin pages: libraries (create with folders, add a folder, owner,
+      readers, scan now with the page refreshing while it runs, the last
+      10 scans, albums with issues in words, missing tracks, same-audio
+      groups; all read-only views) and accounts. Removing a folder is not
+      offered: its tracks carry history; that comes with the explicit
+      purge (decision 5). Forms that fail re-render with the reason;
+      successful ones redirect with a fixed notice key, so no free text
+      travels in URLs.
+    - The pages use an interim semantic stylesheet until step 5; checked in
+      headless Chromium at 360 and 1280 px (no overflow, no console errors,
+      no CSP violations).
 
 ## Roadmap
 

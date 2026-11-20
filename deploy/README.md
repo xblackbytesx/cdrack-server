@@ -40,20 +40,31 @@ not watched.
 | `CDRACK_ALLOW_FILE_WRITES` | `false` | allow writing tags back to files (phase 2); also needs a read-write mount |
 | `CDRACK_SCAN_INTERVAL` | `1h` | how often every library is scanned: `30m`, `6h`, `1d` or `off` |
 | `CDRACK_SCAN_WORKERS` | `4` | files read in parallel while scanning (1 to 64) |
+| `CDRACK_COOKIE_SECURE` | `on` | `Secure` session cookie; `off` only for plain http on a LAN |
+| `CDRACK_BEHIND_PROXY` | `off` | trust the right-most `X-Forwarded-For` (login throttling); `on` behind Traefik |
 | `RUST_LOG` | `info` | log level |
 
 Switches accept `on/off`, `true/false`, `1/0`, `yes/no`; anything else
 stops the server with an error.
 
-## Libraries and scans
+## First admin, libraries and scans
 
-Until the admin pages exist, declare libraries from the command line,
-with folders as seen inside the container:
+Create the first admin once; it prints a passphrase to sign in with
+(change it under Settings):
+
+```sh
+docker compose exec cdrack-server-app cdrack-server user add yourname --admin
+```
+
+Then, in the web app under Libraries, create a library from the folder
+your music is mounted at (`/music`), choose its owner and readers, and
+press Scan now (or wait for the schedule). Accounts are made under
+Accounts. The same works from the command line:
 
 ```sh
 docker compose exec cdrack-server-app cdrack-server library add Music /music
-docker compose exec cdrack-server-app cdrack-server scan Music      # or wait for the schedule
-docker compose exec cdrack-server-app cdrack-server library list
+docker compose exec cdrack-server-app cdrack-server scan Music
+docker compose exec cdrack-server-app cdrack-server user reset someone   # a new passphrase
 ```
 
 A folder must exist, be readable, and not overlap the cache or another

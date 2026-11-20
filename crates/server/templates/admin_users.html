@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Accounts · CDRack{% endblock %}
+{% block content %}
+<h1>Accounts</h1>
+{% include "_messages.html" %}
+<table class="data-table">
+  <thead><tr><th>Login</th><th>Name</th><th>Role</th><th>Last sign-in</th><th>Actions</th></tr></thead>
+  <tbody>
+  {% for u in users %}
+  <tr{% if u.disabled %} class="is-disabled"{% endif %}>
+    <td>{{ u.name }}</td>
+    <td>{{ u.display_name }}</td>
+    <td>{% if u.is_admin %}admin{% else %}listener{% endif %}{% if u.disabled %}, disabled{% endif %}</td>
+    <td>{% if let Some(t) = u.last_login %}{{ t }}{% else %}never{% endif %}</td>
+    <td class="row-actions">
+      <form method="post" action="/admin/users/{{ u.id }}/reset" class="inline-form"><button type="submit">New passphrase</button></form>
+      {% if u.id != me %}
+      <form method="post" action="/admin/users/{{ u.id }}/admin" class="inline-form">
+        <input type="hidden" name="value" value="{% if u.is_admin %}off{% else %}on{% endif %}">
+        <button type="submit">{% if u.is_admin %}Remove admin{% else %}Make admin{% endif %}</button>
+      </form>
+      <form method="post" action="/admin/users/{{ u.id }}/disabled" class="inline-form">
+        <input type="hidden" name="value" value="{% if u.disabled %}off{% else %}on{% endif %}">
+        <button type="submit">{% if u.disabled %}Enable{% else %}Disable{% endif %}</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<section class="panel">
+  <h2>New account</h2>
+  <form method="post" action="/admin/users" class="stacked-form">
+    <label>Login name <input name="name" value="{{ name }}" autocapitalize="none" pattern="[a-zA-Z0-9._\-]{1,32}" required></label>
+    <label>Display name <input name="display_name" value="{{ display_name }}" maxlength="64"></label>
+    <label class="check"><input type="checkbox" name="admin"> Admin (manages libraries and accounts)</label>
+    <button type="submit" class="primary-button">Create and show passphrase</button>
+  </form>
+</section>
+{% endblock %}

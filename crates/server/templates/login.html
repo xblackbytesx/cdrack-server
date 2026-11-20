@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Sign in · CDRack{% endblock %}
+{% block content %}
+<section class="panel sign-in">
+  <h1>CDRack</h1>
+  {% if let Some(e) = error %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endif %}
+  <form method="post" action="/login" class="stacked-form">
+    <label>Login name <input name="name" value="{{ name }}" autocomplete="username" autocapitalize="none" required autofocus></label>
+    <label>Passphrase <input name="passphrase" type="password" autocomplete="current-password" required></label>
+    <button type="submit" class="primary-button">Sign in</button>
+  </form>
+  <p class="hint">No account? Ask whoever runs this server.</p>
+</section>
+{% endblock %}

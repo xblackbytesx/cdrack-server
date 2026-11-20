@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Settings · CDRack{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<section class="panel">
+  <h2>Passphrase</h2>
+  <p class="hint">Signed in as {{ name }}. Changing the passphrase signs you out everywhere else.</p>
+  {% if done %}<p class="notice" role="status">Passphrase changed.</p>{% endif %}
+  {% if let Some(e) = error %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endif %}
+  <form method="post" action="/settings" class="stacked-form">
+    <label>Current passphrase <input name="current" type="password" autocomplete="current-password" required></label>
+    <label>New passphrase <input name="new" type="password" autocomplete="new-password" minlength="12" required></label>
+    <label>New passphrase again <input name="confirm" type="password" autocomplete="new-password" minlength="12" required></label>
+    <button type="submit" class="primary-button">Change passphrase</button>
+  </form>
+</section>
+{% endblock %}

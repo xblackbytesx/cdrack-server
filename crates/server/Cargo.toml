@@ -27,6 +27,12 @@ lofty = "0.25"
 # Cover thumbnails: decode JPEG/PNG/WebP, encode JPEG. No other formats.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 sha2 = "0.10"
+# Accounts (decision 16): Argon2id passphrases, random session tokens.
+argon2 = { version = "0.5", features = ["std"] }
+getrandom = "0.3"
+base64 = "0.22"
+# Server-rendered pages, escaped by default.
+askama = "0.16"
 
 [dev-dependencies]
 # Synthetic audio for the scanner tests (no personal files in the repo).
