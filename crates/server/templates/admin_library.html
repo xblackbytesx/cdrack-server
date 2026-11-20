@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% block head %}{% if d.summary.scanning %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block head %}{% if d.summary.scanning %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}{% endblock %}
 {% block title %}{{ d.summary.name }} · CDRack{% endblock %}
 {% block content %}
 <p class="breadcrumb"><a href="/admin">Libraries</a></p>
 <h1>{{ d.summary.name }}</h1>
 {% include "_messages.html" %}
 <p>{{ d.summary.albums }} albums, {{ d.summary.tracks }} tracks, {{ d.summary.missing }} missing.</p>
+{% if d.summary.scanning %}<div hidden hx-get="/admin/libraries/{{ d.summary.id }}" hx-trigger="every 3s"></div>{% endif %}
 
 <section class="panel">
   <h2>Scans</h2>

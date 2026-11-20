@@ -31,6 +31,8 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/login", get(auth::login_page).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/settings", get(auth::settings_page).post(auth::change_passphrase))
+        .route("/settings/theme", post(auth::set_theme))
+        .route("/design", get(auth::design))
         .route("/admin", get(admin::libraries_page).post(admin::create_library))
         .route("/admin/libraries/{id}", get(admin::library_page))
         .route("/admin/libraries/{id}/owner", post(admin::set_owner))
@@ -43,6 +45,10 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/admin/users/{id}/admin", post(admin::set_admin))
         .route("/admin/users/{id}/disabled", post(admin::set_disabled))
         .route("/static/app.css", get(|h: HeaderMap| asset(h, &CSS, "text/css; charset=utf-8")))
+        .route("/static/icon.svg", get(|h: HeaderMap| asset(h, &ICON, "image/svg+xml")))
+        .route("/static/app.js", get(|h: HeaderMap| asset(h, &JS, "text/javascript; charset=utf-8")))
+        .route("/static/htmx.min.js", get(|h: HeaderMap| asset(h, &HTMX, "text/javascript; charset=utf-8")))
+        .fallback(not_found)
         .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), guard))
 }
@@ -59,6 +65,15 @@ fn embed(body: &'static [u8]) -> Asset {
 }
 
 static CSS: LazyLock<Asset> = LazyLock::new(|| embed(include_bytes!("../../static/app.css")));
+static ICON: LazyLock<Asset> = LazyLock::new(|| embed(include_bytes!("../../static/icon.svg")));
+static JS: LazyLock<Asset> = LazyLock::new(|| embed(include_bytes!("../../static/app.js")));
+/// htmx 2.0.11, vendored; sha256 in AGENTS.md (decision 31).
+static HTMX: LazyLock<Asset> = LazyLock::new(|| embed(include_bytes!("../../static/htmx.min.js")));
+
+async fn not_found(user: Option<session::WebUser>) -> Response {
+    let nav = user.as_ref().and_then(|u| Nav::of(&u.user));
+    error_page(StatusCode::NOT_FOUND, nav, "Not here", "There is no page at this address.")
+}
 
 /// `no-cache` + ETag: a deploy is picked up on the next page view, every
 /// other view is a 304.
@@ -132,7 +147,7 @@ pub fn no_store(mut r: Response) -> Response {
 /// An internal failure: logged, and a plain message for the person.
 pub fn internal(e: impl std::fmt::Display) -> Response {
     tracing::error!(error = %e, "web");
-    (StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong. Try again in a moment.").into_response()
+    error_page(StatusCode::INTERNAL_SERVER_ERROR, None, "Something went wrong", "Try again in a moment.")
 }
 
 /// The client's address for login throttling: the connection's peer, or
@@ -155,12 +170,31 @@ pub fn client_addr(st: &AppState, headers: &HeaderMap, extensions: &axum::http::
 pub struct Nav {
     pub display_name: String,
     pub is_admin: bool,
+    /// `dark` or `light` when the person chose one; None follows the system.
+    pub theme: Option<String>,
 }
 
 impl Nav {
     pub fn of(u: &crate::accounts::User) -> Option<Nav> {
-        Some(Nav { display_name: u.display_name.clone(), is_admin: u.is_admin })
+        Some(Nav {
+            display_name: u.display_name.clone(),
+            is_admin: u.is_admin,
+            theme: (u.theme != "system").then(|| u.theme.clone()),
+        })
     }
+}
+
+#[derive(Template)]
+#[template(path = "error.html")]
+struct ErrorPage<'a> {
+    nav: Option<Nav>,
+    title: &'a str,
+    message: &'a str,
+}
+
+/// A full page for an error, so a boosted swap always finds `#main`.
+pub fn error_page(status: StatusCode, nav: Option<Nav>, title: &str, message: &str) -> Response {
+    render_status(status, &ErrorPage { nav, title, message })
 }
 
 #[cfg(test)]

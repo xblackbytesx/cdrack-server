@@ -29,7 +29,8 @@ Step 3 (scanner and catalog) built: catalog schema, polled scans with
 the ladder, album regrouping, artists, covers with accents, the
 `library`, `scan` and `report` commands (decision 29). Waiting on the
 owner: run `report` on the real library. Step 4 (accounts, libraries,
-admin pages) built (decision 30). Next: step 5 (design system and shell).
+admin pages) built (decision 30). Step 5 (design system and shell) built
+(decision 31). Next: step 6 (browse and search).
 
 ## Architecture (planned)
 
@@ -74,8 +75,11 @@ and drop their own database under `CDRACK_TEST_DATABASE_URL` and SKIP when
 it is unset; CI runs them against Postgres 17 (an embedded Postgres 17 in
 the sandbox). `docker/Dockerfile` must COPY every workspace member's
 manifest; CI checks it. The production and dev images carry ffmpeg. UI
-(from step 5) is verified with headless Chromium at 360 and 1280+ px: no
-CSP violations, no script errors, no page wider than the viewport.
+is verified with headless Chromium at 360 and 1280+ px in both themes: no
+CSP violations, no script errors, no page wider than the viewport, the
+player node kept across boosted navigation (the sandbox script lives in
+the scratchpad; the rules it checks are decision 31). `tests/ui_rules.rs`
+checks the templates and stylesheet without a browser.
 
 Runtime: `DATABASE_URL`, `CDRACK_BIND` (`0.0.0.0:8080`), `CDRACK_CACHE_DIR`
 (`/cache`, must take a write or the server refuses to start),
@@ -401,6 +405,48 @@ Settled 2026-11-20 in step 4 (accounts and admin):
     - The pages use an interim semantic stylesheet until step 5; checked in
       headless Chromium at 360 and 1280 px (no overflow, no console errors,
       no CSP violations).
+
+Settled 2026-11-20 in step 5 (design system and shell):
+
+31. **The design system and the shell, as built.**
+    - One stylesheet in cascade layers: tokens < base < layout < components
+      < pages. Tokens: color roles (canvas, surface, raised, sunken, text,
+      muted, faint, line, focus, positive, danger, warning, brand), a fluid
+      type scale (steps -1 to 5), space, radii, shadows, motion (instant,
+      quick, moderate, slow; standard, emphasized with a small overshoot,
+      exit) and shell sizes. System fonts only; nothing external.
+    - Themes redefine roles only. Dark is the default; light exists twice
+      (chosen, and following the system), kept identical by a test that
+      also checks every role is redefined. Each person picks system, dark
+      or light under Settings (`users.theme`); the server writes
+      `data-theme`, so no script or flash is involved.
+    - The accent: `--accent-source` is a registered custom property
+      (`@property`), so it animates between pages. Pages carry
+      `data-accent="#rrggbb"` on `#main` (and on cards); `app.js` applies
+      it through the CSSOM because the CSP forbids inline styles. Every use
+      goes through derived roles (`--accent-wash`, `--accent-tint`,
+      `--accent-player-tint`, `--hero-gradient`) whose strength each theme
+      sets.
+    - Motion: pages ease in on every swap, cards lift with the overshoot
+      easing and pop their play button, the current nav icon pops, the
+      playing track shows equalizer bars; `prefers-reduced-motion` turns
+      durations to near zero and stops the bars.
+    - The shell (decisions 19 and 25): sidebar from 48rem, a bottom tab bar
+      below; `#main` is the only swapped region; the player bar sits
+      outside it (controls inert until step 8). Only the layout layer
+      decides which shell parts show: a component layer setting `display`
+      would override it (found in the browser check). htmx 2.0.11 vendored
+      (sha256 `d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717`,
+      checked by a test) with eval and script tags off, own origin only, a
+      history cache of 20 and no reload on a history miss (a reload would
+      stop the music), and 4xx/5xx swapped so refused forms show why.
+      Errors are whole pages so a swap always finds `#main`; the issued
+      passphrase page opts out of the history cache (`hx-history="false"`);
+      sign-in and sign-out are full page loads.
+    - Rules a test enforces: every class in a template is styled, no
+      utility-style class names, no inline style, script or handler, no
+      `hx-on`, no external URLs. The design reference at `/design` shows
+      every role, the type scale and the components in the reader's theme.
 
 ## Roadmap
 

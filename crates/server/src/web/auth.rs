@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use askama::Template;
-use axum::extract::{Form, State};
+use axum::extract::{Form, Query, State};
 use axum::http::header::{LOCATION, SET_COOKIE};
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -85,27 +85,112 @@ pub async fn logout(State(st): State<AppState>, user: Option<WebUser>) -> Respon
 #[template(path = "home.html")]
 struct HomePage {
     nav: Option<Nav>,
+    greeting: String,
     libraries: Vec<libraries::Summary>,
 }
 
 pub async fn home(State(st): State<AppState>, me: WebUser) -> Response {
     match libraries::list_readable(&st.pool, me.user.id).await {
-        Ok(libraries) => render(&HomePage { nav: Nav::of(&me.user), libraries }),
+        Ok(libraries) => {
+            render(&HomePage { nav: Nav::of(&me.user), greeting: format!("Hi, {}", me.user.display_name), libraries })
+        }
         Err(e) => internal(e),
     }
 }
+
+const THEMES: &[(&str, &str)] = &[("system", "Follow the system"), ("dark", "Dark"), ("light", "Light")];
 
 #[derive(Template)]
 #[template(path = "settings.html")]
 struct SettingsPage {
     nav: Option<Nav>,
     name: String,
+    theme: String,
+    themes: &'static [(&'static str, &'static str)],
+    notice: Option<&'static str>,
     error: Option<String>,
-    done: bool,
 }
 
-pub async fn settings_page(me: WebUser) -> Response {
-    render(&SettingsPage { nav: Nav::of(&me.user), name: me.user.name.clone(), error: None, done: false })
+impl SettingsPage {
+    fn of(me: &WebUser, notice: Option<&'static str>, error: Option<String>) -> Self {
+        SettingsPage {
+            nav: Nav::of(&me.user),
+            name: me.user.name.clone(),
+            theme: me.user.theme.clone(),
+            themes: THEMES,
+            notice,
+            error,
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub struct Done {
+    done: Option<String>,
+}
+
+pub async fn settings_page(me: WebUser, Query(q): Query<Done>) -> Response {
+    let notice = match q.done.as_deref() {
+        Some("theme") => Some("Look saved."),
+        _ => None,
+    };
+    render(&SettingsPage::of(&me, notice, None))
+}
+
+#[derive(Deserialize)]
+pub struct ThemeForm {
+    theme: String,
+}
+
+pub async fn set_theme(State(st): State<AppState>, me: WebUser, Form(f): Form<ThemeForm>) -> Response {
+    match accounts::set_theme(&st.pool, me.user.id, &f.theme).await {
+        Ok(()) => Redirect::to("/settings?done=theme").into_response(),
+        Err(accounts::AccountError::Db(e)) => internal(e),
+        Err(_) => render_status(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            &SettingsPage::of(&me, None, Some("Pick one of the themes.".into())),
+        ),
+    }
+}
+
+#[derive(Template)]
+#[template(path = "design.html")]
+struct DesignPage {
+    nav: Option<Nav>,
+    roles: &'static [&'static str],
+    samples: &'static [(&'static str, &'static str, &'static str)],
+    steps: &'static [i32],
+}
+
+/// The living reference of decision 18: every role, size and component in
+/// the reader's theme.
+pub async fn design(me: WebUser) -> Response {
+    render(&DesignPage {
+        nav: Nav::of(&me.user),
+        roles: &[
+            "canvas",
+            "surface",
+            "surface-raised",
+            "surface-sunken",
+            "text",
+            "text-muted",
+            "line",
+            "brand",
+            "focus",
+            "positive",
+            "danger",
+            "accent-wash",
+        ],
+        samples: &[
+            ("#b3261e", "Red Album", "Sample Artist"),
+            ("#1b5e20", "Green Fields", "Sample Band"),
+            ("#0d47a1", "Blue Hour", "Sample Trio"),
+            ("#6a1b9a", "Violet Nights", "Various Artists"),
+            ("#8d6e00", "Golden Years", "Sample Singer"),
+            ("#37474f", "Grey Matter", "Sample Quartet"),
+        ],
+        steps: &[5, 4, 3, 2, 1, 0, -1],
+    })
 }
 
 #[derive(Deserialize)]
@@ -116,15 +201,9 @@ pub struct PassphraseForm {
 }
 
 pub async fn change_passphrase(State(st): State<AppState>, me: WebUser, Form(f): Form<PassphraseForm>) -> Response {
-    let page = |error: Option<String>, done: bool| SettingsPage {
-        nav: Nav::of(&me.user),
-        name: me.user.name.clone(),
-        error,
-        done,
-    };
     match accounts::change_passphrase(&st.pool, me.user.id, &me.token, &f.current, &f.new, &f.confirm).await {
-        Ok(()) => render(&page(None, true)),
+        Ok(()) => render(&SettingsPage::of(&me, Some("Passphrase changed."), None)),
         Err(accounts::AccountError::Db(e)) => internal(e),
-        Err(e) => render_status(StatusCode::UNPROCESSABLE_ENTITY, &page(Some(e.to_string()), false)),
+        Err(e) => render_status(StatusCode::UNPROCESSABLE_ENTITY, &SettingsPage::of(&me, None, Some(e.to_string()))),
     }
 }

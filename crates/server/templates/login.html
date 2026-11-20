@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{%- import "_icons.html" as icons -%}
 {% block title %}Sign in · CDRack{% endblock %}
-{% block content %}
-<section class="panel sign-in">
-  <h1>CDRack</h1>
+{% block bare %}
+<section class="sign-in" aria-labelledby="sign-in-title">
+  <p class="brand-mark" id="sign-in-title">{% call icons::icon("disc") %}{% endcall %}CDRack</p>
   {% if let Some(e) = error %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endif %}
   <form method="post" action="/login" class="stacked-form">
     <label>Login name <input name="name" value="{{ name }}" autocomplete="username" autocapitalize="none" required autofocus></label>

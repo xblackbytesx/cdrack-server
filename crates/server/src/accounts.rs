@@ -25,6 +25,8 @@ pub struct User {
     pub display_name: String,
     pub is_admin: bool,
     pub disabled: bool,
+    /// `system`, `dark` or `light`.
+    pub theme: String,
 }
 
 /// The account list row for the admin page.
@@ -126,7 +128,7 @@ async fn verify(passphrase: String, stored: String) -> bool {
     tokio::task::spawn_blocking(move || verify_blocking(&passphrase, &stored)).await.unwrap_or(false)
 }
 
-const USER_COLS: &str = "id, name, display_name, is_admin, disabled";
+const USER_COLS: &str = "id, name, display_name, is_admin, disabled, theme";
 
 /// Create an account with a generated passphrase; returns both.
 pub async fn create(
@@ -221,7 +223,7 @@ pub async fn start_session(pool: &PgPool, user_id: i64) -> Result<String, Accoun
 
 pub async fn session_user(pool: &PgPool, token: &str) -> Result<Option<User>, AccountError> {
     Ok(sqlx::query_as(
-        "SELECT u.id, u.name, u.display_name, u.is_admin, u.disabled FROM sessions s JOIN users u ON u.id = s.user_id \
+        "SELECT u.id, u.name, u.display_name, u.is_admin, u.disabled, u.theme FROM sessions s JOIN users u ON u.id = s.user_id \
          WHERE s.token_sha256 = $1 AND s.expires_at > now() AND NOT u.disabled",
     )
     .bind(token_hash(token))
@@ -268,6 +270,17 @@ pub async fn change_passphrase(
     let h = hash(new.to_string()).await;
     sqlx::query("UPDATE users SET passphrase_hash = $2 WHERE id = $1").bind(user_id).bind(h).execute(pool).await?;
     end_sessions(pool, user_id, Some(keep_session)).await
+}
+
+pub const THEMES: &[&str] = &["system", "dark", "light"];
+
+/// The person's look: follow the system, or always dark or light.
+pub async fn set_theme(pool: &PgPool, user_id: i64, theme: &str) -> Result<(), AccountError> {
+    if !THEMES.contains(&theme) {
+        return Err(AccountError::NotFound);
+    }
+    sqlx::query("UPDATE users SET theme = $2 WHERE id = $1").bind(user_id).bind(theme).execute(pool).await?;
+    Ok(())
 }
 
 /// A new generated passphrase for an account; all its sessions end.

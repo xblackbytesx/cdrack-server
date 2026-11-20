@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{%- import "_icons.html" as icons -%}
+{% block title %}Design reference · CDRack{% endblock %}
+{% block main_attrs %}data-accent="#7c4dff"{% endblock %}
+{% block content %}
+<header class="hero">
+  <div class="hero-art" aria-hidden="true"></div>
+  <div>
+    <p class="hero-kicker">Design reference</p>
+    <h1 class="hero-title">Every piece, one page</h1>
+    <p class="hero-meta">Tokens and components of the current theme. Switch the theme under Settings to compare.</p>
+    <div class="hero-actions">
+      <button type="button" class="play-button is-hero" aria-label="Play">{% call icons::icon("play") %}{% endcall %}</button>
+      <button type="button">Follow</button>
+    </div>
+  </div>
+</header>
+
+<section aria-labelledby="roles-title">
+  <h2 id="roles-title">Color roles</h2>
+  <ul class="swatch-grid">
+    {% for role in roles %}<li class="swatch" data-role="{{ role }}"><code>--{{ role }}</code></li>{% endfor %}
+  </ul>
+</section>
+
+<section class="shelf" aria-labelledby="accents-title">
+  <div class="shelf-header"><h2 id="accents-title">Album accents</h2><span class="hint">hover a card</span></div>
+  <ul class="shelf-row">
+    {% for (accent, title, artist) in samples %}
+    <li>
+      <article class="cover-card" data-accent="{{ accent }}">
+        <div class="cover-art" aria-hidden="true"></div>
+        <button type="button" class="play-button" aria-label="Play {{ title }}">{% call icons::icon("play") %}{% endcall %}</button>
+        <p class="cover-title"><a class="cover-link" href="/design">{{ title }}</a></p>
+        <p class="cover-subtitle">{{ artist }}</p>
+      </article>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section aria-labelledby="tracks-title">
+  <h2 id="tracks-title">Tracks</h2>
+  <p class="disc-heading">Disc 1 <span class="chip">Live</span></p>
+  <ol class="track-list">
+    <li class="track-row"><span class="track-number">1</span><div><p class="track-title">Opening</p><p class="track-artist">Sample Artist</p></div><span class="track-duration">3:12</span></li>
+    <li class="track-row" data-state="playing"><span class="track-number"><span class="eq-bars" aria-label="Playing"><span></span><span></span><span></span></span></span><div><p class="track-title">The one that plays</p><p class="track-artist">Sample Artist feat. Guest</p></div><span class="track-duration">4:48</span></li>
+    <li class="track-row"><span class="track-number">3</span><div><p class="track-title">A rather long title that has to give way gracefully on a narrow phone screen</p><p class="track-artist">Sample Artist</p></div><span class="track-duration">11:02</span></li>
+  </ol>
+</section>
+
+<section aria-labelledby="type-title">
+  <h2 id="type-title">Type scale</h2>
+  {% for step in steps %}<p class="type-sample" data-step="{{ step }}">Step {{ step }}: Hand-tagged since 1999</p>{% endfor %}
+</section>
+
+<section class="panel" aria-labelledby="controls-title">
+  <h2 id="controls-title">Controls and messages</h2>
+  <div class="button-row">
+    <button type="button" class="primary-button">Primary</button>
+    <button type="button">Default</button>
+    <button type="button" class="quiet-button">Quiet</button>
+    <button type="button" class="danger-button">Danger</button>
+    <button type="button" disabled>Disabled</button>
+    <button type="button" class="icon-button" aria-label="Next">{% call icons::icon("next") %}{% endcall %}</button>
+    <span class="chip">Chip</span>
+  </div>
+  <p class="notice" role="status">A notice: something worked.</p>
+  <p class="notice notice-error" role="alert">An error: here is what to do about it.</p>
+  <form class="stacked-form" action="/design" method="get">
+    <label>Text field <input name="sample" placeholder="Type here"></label>
+    <label>Choice <select name="choice"><option>One</option><option>Two</option></select></label>
+    <label class="check"><input type="checkbox" checked> A checkbox</label>
+  </form>
+  <p class="empty-state">An empty state says what to do next.</p>
+</section>
+{% endblock %}

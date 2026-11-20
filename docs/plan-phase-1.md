@@ -147,6 +147,14 @@ Pages checked in headless Chromium at 360 and 1280 px.
   used for hero gradients and the player tint, with motion between pages.
 - Light theme as a second theme proves the tokens are complete.
 
+**Done 2026-11-20** (decision 31). 100 tests, including the template and
+stylesheet rules and the shell through the router. In headless Chromium
+at 360 and 1280 px in both themes: no overflow, no console errors or CSP
+violations, the same player node across 10 boosted navigations with back
+and forward, nav highlight and accent following the page, a refused form
+showing its reason. The browser check caught one real bug (the tab bar
+showing on desktop through a later cascade layer), fixed.
+
 ## Step 6: browse and search
 
 - Home (recently added, jump back in placeholder until listens exist,

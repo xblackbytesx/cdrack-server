@@ -1,17 +1,26 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Your libraries</h1>
+<header class="hero">
+  <div>
+    <p class="hero-kicker">Welcome back</p>
+    <h1 class="hero-title">{{ greeting }}</h1>
+    <p class="hero-meta">{% if libraries.is_empty() %}Nothing to play yet.{% else %}{{ libraries.len() }} {% if libraries.len() == 1 %}library{% else %}libraries{% endif %} to play from.{% endif %}</p>
+  </div>
+</header>
 {% if libraries.is_empty() %}
 <p class="empty-state">No library is shared with you yet. Ask an admin to add you as a reader.</p>
 {% else %}
-<ul class="library-list">
-  {% for l in libraries %}
-  <li class="library-card">
-    <h2>{{ l.name }}</h2>
-    <p>{{ l.albums }} albums, {{ l.tracks }} tracks</p>
-  </li>
-  {% endfor %}
-</ul>
-<p class="hint">Browsing and playing arrive in the next steps.</p>
+<section class="shelf" aria-labelledby="libraries-title">
+  <div class="shelf-header"><h2 id="libraries-title">Your libraries</h2></div>
+  <ul class="library-list">
+    {% for l in libraries %}
+    <li class="library-card">
+      <h2>{{ l.name }}</h2>
+      <p>{{ l.albums }} albums, {{ l.tracks }} tracks</p>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint">Browsing and playing arrive in the next steps.</p>
+</section>
 {% endif %}
 {% endblock %}

@@ -1,27 +1,87 @@
+{%- import "_icons.html" as icons -%}
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en"{% if let Some(n) = nav %}{% if let Some(t) = n.theme %} data-theme="{{ t }}"{% endif %}{% endif %}>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+{#- htmx: no eval, no inline scripts, own origin only; a history cache so
+    back and forward never reload the page (that would stop the music);
+    errors swap too, so a refused form shows its reason (decision 25). -#}
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"historyCacheSize":20,"refreshOnHistoryMiss":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}'>
 {% block head %}{% endblock %}
 <title>{% block title %}CDRack{% endblock %}</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
+<script src="/static/htmx.min.js" defer></script>
+<script type="module" src="/static/app.js"></script>
 </head>
-<body>
-{% if let Some(n) = nav %}
-<header class="site-header">
-  <a class="brand" href="/">CDRack</a>
-  <nav class="site-nav" aria-label="Main">
-    <a href="/">Home</a>
-    {% if n.is_admin %}<a href="/admin">Libraries</a><a href="/admin/users">Accounts</a>{% endif %}
-    <a href="/settings">{{ n.display_name }}</a>
-    <form method="post" action="/logout" class="inline-form"><button type="submit" class="link-button">Sign out</button></form>
+{% if let Some(n) = nav -%}
+<body hx-boost="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML">
+<div class="app-shell">
+  <nav class="side-nav" aria-label="Main">
+    <a class="brand-mark" href="/">{% call icons::icon("disc") %}{% endcall %}CDRack</a>
+    <div class="nav-group">
+      <a class="nav-link" href="/">{% call icons::icon("home") %}{% endcall %}Home</a>
+    </div>
+    {% if n.is_admin %}
+    <div class="nav-group">
+      <p class="nav-group-label">Admin</p>
+      <a class="nav-link" href="/admin">{% call icons::icon("shield") %}{% endcall %}Libraries</a>
+      <a class="nav-link" href="/admin/users">{% call icons::icon("people") %}{% endcall %}Accounts</a>
+    </div>
+    {% endif %}
+    <div class="nav-group sign-out">
+      <a class="nav-link" href="/settings">{% call icons::icon("settings") %}{% endcall %}{{ n.display_name }}</a>
+      <form method="post" action="/logout" hx-boost="false"><button type="submit" class="nav-link quiet-button">{% call icons::icon("sign-out") %}{% endcall %}Sign out</button></form>
+    </div>
   </nav>
-</header>
-{% endif %}
-<main id="main" class="page">
+
+  <main id="main" class="page" hx-history-elt {% block main_attrs %}{% endblock %}>
 {% block content %}{% endblock %}
+  </main>
+
+  {#- The player island: outside the swapped region, so it keeps playing
+      across navigation. Step 8 brings it to life. -#}
+  <footer id="player" class="player-bar" data-state="idle" aria-label="Player">
+    <div class="player-line" aria-hidden="true"></div>
+    <div class="player-now">
+      <div class="player-art" aria-hidden="true"></div>
+      <div class="player-meta">
+        <p class="player-title">Nothing playing</p>
+        <p class="player-subtitle">Pick an album to start</p>
+      </div>
+    </div>
+    <div class="player-center">
+      <div class="player-controls">
+        <button type="button" class="icon-button skip" disabled aria-label="Previous">{% call icons::icon("previous") %}{% endcall %}</button>
+        <button type="button" class="play-button" disabled aria-label="Play">{% call icons::icon("play") %}{% endcall %}</button>
+        <button type="button" class="icon-button skip" disabled aria-label="Next">{% call icons::icon("next") %}{% endcall %}</button>
+      </div>
+      <div class="player-progress">
+        <span class="player-time">0:00</span>
+        <input type="range" class="player-seek" min="0" max="1000" value="0" disabled aria-label="Position">
+        <span class="player-time">0:00</span>
+      </div>
+    </div>
+    <div class="player-extra">
+      {% call icons::icon("volume") %}{% endcall %}
+      <input type="range" class="player-volume" min="0" max="100" value="80" disabled aria-label="Volume">
+    </div>
+  </footer>
+
+  <nav class="tab-bar" aria-label="Main">
+    <a class="nav-link" href="/">{% call icons::icon("home") %}{% endcall %}Home</a>
+    {% if n.is_admin %}<a class="nav-link" href="/admin">{% call icons::icon("shield") %}{% endcall %}Admin</a>{% endif %}
+    <a class="nav-link" href="/settings">{% call icons::icon("settings") %}{% endcall %}You</a>
+  </nav>
+</div>
+</body>
+{%- else -%}
+<body>
+<main id="main" class="bare-page">
+{% block bare %}{% endblock %}
 </main>
 </body>
+{%- endif %}
 </html>

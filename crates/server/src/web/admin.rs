@@ -134,7 +134,9 @@ async fn library_view(
 ) -> Response {
     let d = match libraries::detail(&st.pool, id).await {
         Ok(d) => d,
-        Err(LibraryError::NotFound) => return (StatusCode::NOT_FOUND, "No such library.").into_response(),
+        Err(LibraryError::NotFound) => {
+            return super::error_page(StatusCode::NOT_FOUND, Nav::of(&me.user), "Not here", "No such library.");
+        }
         Err(e) => return internal(e),
     };
     let users = match accounts::list(&st.pool).await {
@@ -229,12 +231,12 @@ pub async fn add_folder(
 }
 
 /// Start a scan in the background; the library page follows its progress.
-pub async fn scan_now(State(st): State<AppState>, AdminUser(_): AdminUser, Path(id): Path<i64>) -> Response {
+pub async fn scan_now(State(st): State<AppState>, AdminUser(me): AdminUser, Path(id): Path<i64>) -> Response {
     let exists: Result<Option<i64>, _> =
         sqlx::query_scalar("SELECT id FROM libraries WHERE id = $1").bind(id).fetch_optional(&st.pool).await;
     match exists {
         Ok(Some(_)) => {}
-        Ok(None) => return (StatusCode::NOT_FOUND, "No such library.").into_response(),
+        Ok(None) => return super::error_page(StatusCode::NOT_FOUND, Nav::of(&me.user), "Not here", "No such library."),
         Err(e) => return internal(e),
     }
     let (pool, settings) = (st.pool.clone(), st.scan.clone());
@@ -318,7 +320,9 @@ pub async fn reset_user(State(st): State<AppState>, AdminUser(me): AdminUser, Pa
             Ok(n) => n,
             Err(e) => return internal(e),
         };
-    let Some(name) = name else { return (StatusCode::NOT_FOUND, "No such account.").into_response() };
+    let Some(name) = name else {
+        return super::error_page(StatusCode::NOT_FOUND, Nav::of(&me.user), "Not here", "No such account.");
+    };
     match accounts::reset_passphrase(&st.pool, id).await {
         Ok(passphrase) => no_store(render(&IssuedPage { nav: Nav::of(&me.user), name, passphrase, created: false })),
         Err(e) => internal(e),

@@ -296,3 +296,61 @@ async fn the_library_page_follows_scans_and_shows_what_is_missing() {
     std::fs::remove_dir_all(&music).unwrap();
     db.drop().await;
 }
+
+#[tokio::test]
+async fn the_shell_themes_errors_and_assets() {
+    let Some(db) = common::Db::new().await else { return };
+    let (_, pass) = accounts::create(&db.pool, "anna", "Anna", false).await.unwrap();
+    let mut b = Browser::new(db.app());
+    b.sign_in("anna", &pass).await;
+
+    // The shell: boosted body, swapped #main, the player outside it.
+    let home = b.get("/").await.body;
+    for needle in
+        ["hx-boost=\"true\"", "id=\"main\"", "hx-history-elt", "id=\"player\"", "class=\"tab-bar\"", "Hi, Anna"]
+    {
+        assert!(home.contains(needle), "{needle}");
+    }
+    assert!(home.find("id=\"player\"").unwrap() > home.find("</main>").unwrap(), "the player is outside #main");
+    assert!(!home.contains("data-theme"), "system theme: no attribute");
+
+    // Theme.
+    let r = b.post("/settings/theme", &[("theme", "light")]).await;
+    assert_eq!(r.location().as_deref(), Some("/settings?done=theme"));
+    let page = b.get("/settings?done=theme").await.body;
+    assert!(page.contains("data-theme=\"light\"") && page.contains("Look saved"));
+    assert_eq!(b.post("/settings/theme", &[("theme", "neon")]).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // The design reference.
+    let d = b.get("/design").await;
+    assert_eq!(d.status, StatusCode::OK);
+    assert!(d.body.contains("data-role=\"accent-wash\"") && d.body.contains("data-accent=\"#b3261e\""));
+
+    // Errors are whole pages, so a boosted swap finds #main.
+    let r = b.get("/no/such/page").await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert!(r.body.contains("id=\"main\"") && r.body.contains("Not here"));
+    let r = b.get("/admin").await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert!(r.body.contains("id=\"main\"") && r.body.contains("for admins"));
+
+    // Assets: types, ETags, 304s.
+    for (path, ty) in [
+        ("/static/app.css", "text/css"),
+        ("/static/app.js", "text/javascript"),
+        ("/static/htmx.min.js", "text/javascript"),
+    ] {
+        let r = b.get(path).await;
+        assert_eq!(r.status, StatusCode::OK, "{path}");
+        assert!(r.header("content-type").unwrap().starts_with(ty), "{path}");
+        assert!(r.header("etag").is_some(), "{path}");
+    }
+
+    // The issued-passphrase page stays out of htmx's history cache.
+    let (_, root_pass) = accounts::create(&db.pool, "root", "Root", true).await.unwrap();
+    let mut root = Browser::new(db.app());
+    root.sign_in("root", &root_pass).await;
+    let r = root.post("/admin/users", &[("name", "newbie"), ("display_name", "")]).await;
+    assert!(r.body.contains("hx-history=\"false\""));
+    db.drop().await;
+}

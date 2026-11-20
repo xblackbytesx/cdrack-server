@@ -1,0 +1,18 @@
+{%- macro icon(name) -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+{%- if name == "home" -%}<path d="M12 3 3 10.5V21h6.5v-6h5v6H21V10.5z"/>
+{%- else if name == "library" -%}<path d="M4 4h3v16H4zm5 0h3v16H9zm5.2.6 2.9-.8 4.2 15.4-2.9.8z"/>
+{%- else if name == "search" -%}<path d="M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/>
+{%- else if name == "settings" -%}<path d="M4 6h9.2a2.5 2.5 0 0 1 4.6 0H20v2h-2.2a2.5 2.5 0 0 1-4.6 0H4zm0 10h2.2a2.5 2.5 0 0 1 4.6 0H20v2h-9.2a2.5 2.5 0 0 1-4.6 0H4z"/>
+{%- else if name == "shield" -%}<path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/>
+{%- else if name == "people" -%}<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9c0-3.3 3.1-6 7-6s7 2.7 7 6v1H2zm14-9a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm1 3c-.7 0-1.3.1-1.9.2A7.4 7.4 0 0 1 18 20v1h4v-1.5c0-3-2.2-5.5-5-5.5z"/>
+{%- else if name == "disc" -%}<path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 6.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm0 2.3a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/>
+{%- else if name == "play" -%}<path d="M8 5v14l11-7z"/>
+{%- else if name == "pause" -%}<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+{%- else if name == "previous" -%}<path d="M6 6h2v12H6zm3.5 6L18 18V6z"/>
+{%- else if name == "next" -%}<path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/>
+{%- else if name == "volume" -%}<path d="M4 9v6h4l5 4V5L8 9zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/>
+{%- else if name == "sign-out" -%}<path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5v-2H5V5h5zm6.6 4.6-1.4 1.4 2 2H9v2h8.2l-2 2 1.4 1.4L21 12z"/>
+{%- endif -%}
+</svg>
+{%- endmacro -%}

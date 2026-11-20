@@ -87,14 +87,16 @@ pub struct AdminUser(pub WebUser);
 
 pub enum NotAdmin {
     SignedOut,
-    Forbidden,
+    Forbidden(Option<super::Nav>),
 }
 
 impl IntoResponse for NotAdmin {
     fn into_response(self) -> Response {
         match self {
             NotAdmin::SignedOut => Redirect::to("/login").into_response(),
-            NotAdmin::Forbidden => (StatusCode::FORBIDDEN, "This page is for admins.").into_response(),
+            NotAdmin::Forbidden(nav) => {
+                super::error_page(StatusCode::FORBIDDEN, nav, "For admins", "This page is for admins.")
+            }
         }
     }
 }
@@ -104,6 +106,6 @@ impl FromRequestParts<AppState> for AdminUser {
 
     async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, Self::Rejection> {
         let u = signed_in(parts, st).await.ok_or(NotAdmin::SignedOut)?;
-        if u.user.is_admin { Ok(AdminUser(u)) } else { Err(NotAdmin::Forbidden) }
+        if u.user.is_admin { Ok(AdminUser(u)) } else { Err(NotAdmin::Forbidden(super::Nav::of(&u.user))) }
     }
 }
