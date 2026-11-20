@@ -1,0 +1,23 @@
+{%- macro album_card(a) -%}
+<article class="cover-card"{% if let Some(x) = a.accent %} data-accent="{{ x }}"{% endif %}>
+  {%- if let Some(h) = a.cover %}
+  <img class="cover-art" src="/art/{{ h }}/256" alt="" loading="lazy" width="256" height="256">
+  {%- else %}
+  <div class="cover-art" aria-hidden="true"></div>
+  {%- endif %}
+  <p class="cover-title"><a class="cover-link" href="/albums/{{ a.id }}">{{ a.title() }}</a></p>
+  <p class="cover-subtitle">{{ a.artist() }}{% if let Some(y) = a.year %} · {{ y }}{% endif %}</p>
+</article>
+{%- endmacro -%}
+
+{%- macro artist_card(a) -%}
+<article class="cover-card artist-card"{% if let Some(x) = a.accent %} data-accent="{{ x }}"{% endif %}>
+  {%- if let Some(h) = a.cover %}
+  <img class="cover-art" src="/art/{{ h }}/256" alt="" loading="lazy" width="256" height="256">
+  {%- else %}
+  <div class="cover-art" aria-hidden="true"></div>
+  {%- endif %}
+  <p class="cover-title"><a class="cover-link" href="/artists/{{ a.id }}">{{ a.name }}</a></p>
+  <p class="cover-subtitle">{{ a.albums }} {% if a.albums == 1 %}album{% else %}albums{% endif %}</p>
+</article>
+{%- endmacro -%}

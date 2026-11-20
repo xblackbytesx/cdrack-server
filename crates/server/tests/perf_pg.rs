@@ -1,0 +1,216 @@
+//! The step 6 target: every browse page under 100 ms server time against a
+//! generated 200k-track catalog (20k albums, 4k artists). Seeds in SQL,
+//! times each page through the router (median of 5 after a warm-up).
+//!
+//! Ignored by default (it takes a minute): run with
+//! `cargo test --release -p cdrack-server --test perf_pg -- --ignored --nocapture`.
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use axum::http::StatusCode;
+use cdrack_server::accounts;
+use common::web::Browser;
+
+/// 400 made-up words from syllables, deterministic.
+fn vocabulary() -> Vec<String> {
+    let syl = [
+        "ka", "lo", "mi", "ra", "ne", "to", "su", "vi", "del", "lan", "mor", "sel", "tin", "bar", "gol", "wen", "ster",
+        "fy", "qua", "zen",
+    ];
+    let mut words = Vec::new();
+    'outer: for a in syl {
+        for b in syl {
+            if a != b {
+                words.push(format!("{a}{b}"));
+                if words.len() == 380 {
+                    break 'outer;
+                }
+            }
+        }
+    }
+    words.extend(
+        [
+            "night", "light", "river", "summer", "heart", "blue", "road", "home", "fire", "rain", "gold", "moon",
+            "dream", "song", "city", "wild", "storm", "ocean", "dance", "love",
+        ]
+        .map(String::from),
+    );
+    words
+}
+
+/// Seed the 200k-track catalog into an empty, migrated database.
+async fn seed(pool: &sqlx::PgPool, words: &[String]) {
+    let started = Instant::now();
+    let seed = [
+        "INSERT INTO libraries (name) VALUES ('Big')",
+        "INSERT INTO library_roots (library_id, path) SELECT id, '/music' FROM libraries",
+        "INSERT INTO covers (hash, width, height, accent) \
+           SELECT lpad(to_hex(i), 64, '0'), 600, 600, '#' || lpad(to_hex((i * 7919) % 16777215), 6, '0') \
+           FROM generate_series(1, 2000) i",
+        "INSERT INTO artists (key, name, search_text, sort_key) \
+           SELECT 'name:' || w, initcap(w), w, w FROM ( \
+             SELECT DISTINCT $1[1 + (i * 7) % 400] || ' ' || $1[1 + (i * 13) % 400] || ' ' || i AS w \
+             FROM generate_series(1, 4000) i) s",
+        "INSERT INTO albums (library_id, grouping_key, family, title, artist_name, artist_kind, compilation, year, \
+           disc_total, added_at, search_text, sort_title, sort_artist, track_count, duration_ms, formats, genres, cover_id) \
+         SELECT 1, 'g' || i, 'f' || i, initcap(t), ar.name, 'tagged', false, 1960 + i % 65, \
+           CASE WHEN i % 10 = 0 THEN 2 ELSE 1 END, now() - (i || ' minutes')::interval, \
+           t || ' ' || ar.search_text, t, ar.sort_key, 10, 2400000, \
+           CASE WHEN i % 7 = 0 THEN ARRAY['mp3'] ELSE ARRAY['flac'] END, \
+           ARRAY[(ARRAY['Rock', 'Folk', 'Jazz', 'Electronic', 'Classical', 'Hip-Hop', 'Pop', 'Soul'])[1 + i % 8]], \
+           1 + i % 2000 \
+         FROM generate_series(1, 20000) i \
+         CROSS JOIN LATERAL (SELECT $1[1 + (i * 31) % 400] || ' ' || $1[1 + (i * 17) % 400] AS t) tt \
+         JOIN artists ar ON ar.id = 1 + i % 4000",
+        "INSERT INTO album_artists (album_id, position, artist_id) \
+           SELECT a.id, 0, ar.id FROM albums a JOIN artists ar ON ar.name = a.artist_name",
+        "INSERT INTO tracks (library_id, root_id, path, size, mtime_ns, identity, container, tags, title, artist, album, \
+           album_artist, track_number, disc_number, codec, duration_ms, album_id, album_disc, album_position, search_text) \
+         SELECT 1, 1, 'p/' || a.id || '/' || n, 1000, 1, 'audio-sha256:' || lpad(to_hex(a.id * 100 + n), 64, '0'), \
+           'flac', '[]'::jsonb, initcap(tt), a.artist_name, a.title, a.artist_name, n, \
+           CASE WHEN a.disc_total = 2 AND n > 5 THEN 2 ELSE 1 END, a.formats[1], 240000, a.id, \
+           CASE WHEN a.disc_total = 2 AND n > 5 THEN 2 ELSE 1 END, n, \
+           tt || ' ' || a.search_text \
+         FROM albums a CROSS JOIN generate_series(1, 10) n \
+         CROSS JOIN LATERAL (SELECT $1[1 + (a.id * 11 + n * 29) % 400] || ' ' || $1[1 + (n * 3) % 400] AS tt) x",
+        "INSERT INTO track_artists (track_id, position, artist_id) \
+           SELECT t.id, 0, aa.artist_id FROM tracks t JOIN album_artists aa ON aa.album_id = t.album_id",
+        "INSERT INTO library_artists (library_id, artist_id, albums) \
+           SELECT 1, aa.artist_id, count(*) FROM album_artists aa GROUP BY aa.artist_id",
+        "INSERT INTO search_words (library_id, word) \
+           SELECT DISTINCT 1, w FROM tracks t, regexp_split_to_table(t.search_text, ' ') w WHERE w <> ''",
+        "ANALYZE",
+    ];
+    for sql in seed {
+        let q = sqlx::query(sql);
+        let q = if sql.contains("$1") { q.bind(words) } else { q };
+        q.execute(pool).await.unwrap_or_else(|e| panic!("{e}\n{sql}"));
+    }
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM tracks").fetch_one(pool).await.unwrap();
+    assert_eq!(tracks, 200_000);
+    println!("seeded {tracks} tracks in {:.1} s", started.elapsed().as_secs_f64());
+}
+
+#[tokio::test]
+#[ignore]
+async fn every_page_under_100ms_at_200k_tracks() {
+    let Some(db) = common::Db::new().await else { return };
+    let words = vocabulary();
+    seed(&db.pool, &words).await;
+
+    let (user, pass) = accounts::create(&db.pool, "kim", "Kim", false).await.unwrap();
+    cdrack_server::libraries::grant(&db.pool, 1, user.id).await.unwrap();
+    let mut b = Browser::new(db.app());
+    b.sign_in("kim", &pass).await;
+    let album: i64 =
+        sqlx::query_scalar("SELECT id FROM albums WHERE disc_total = 2 LIMIT 1").fetch_one(&db.pool).await.unwrap();
+    let artist: i64 =
+        sqlx::query_scalar("SELECT artist_id FROM album_artists LIMIT 1").fetch_one(&db.pool).await.unwrap();
+    let (w1, w2) = (&words[40], &words[391]);
+    let typo: String = {
+        let mut c: Vec<char> = w1.chars().collect();
+        c.swap(1, 2);
+        c.into_iter().collect()
+    };
+    let pages = [
+        "/".to_string(),
+        "/albums".into(),
+        "/albums?sort=artist&page=200".into(),
+        "/albums?sort=year&genre=Jazz&decade=1990&format=flac".into(),
+        format!("/albums/{album}"),
+        "/artists".into(),
+        "/artists?page=60".into(),
+        format!("/artists/{artist}"),
+        format!("/search?q={w1}"),
+        format!("/search?q={w1}+{w2}"),
+        format!("/search?q={typo}"),
+        "/search?q=ka".into(),
+    ];
+    let mut worst = Duration::ZERO;
+    let mut report = Vec::new();
+    for p in &pages {
+        let r = b.get(p).await;
+        assert_eq!(r.status, StatusCode::OK, "{p}");
+        let mut times = Vec::new();
+        for _ in 0..5 {
+            let t = Instant::now();
+            let r = b.get(p).await;
+            times.push(t.elapsed());
+            assert_eq!(r.status, StatusCode::OK);
+        }
+        times.sort();
+        let median = times[2];
+        worst = worst.max(median);
+        report.push(format!("{:>7.1} ms  {p}", median.as_secs_f64() * 1000.0));
+    }
+    println!("{}", report.join("\n"));
+    db.drop().await;
+    assert!(worst < Duration::from_millis(100), "slowest page {worst:?}:\n{}", report.join("\n"));
+}
+
+/// Development aid: `CDRACK_PERF_DB=<database>` keeps a seeded catalog
+/// between runs (seeding takes a while) and prints the plans of the browse
+/// and search queries. Run with `-- --ignored --nocapture explain`.
+#[tokio::test]
+#[ignore]
+async fn explain() {
+    let (Ok(base), Ok(name)) = (std::env::var("CDRACK_TEST_DATABASE_URL"), std::env::var("CDRACK_PERF_DB")) else {
+        eprintln!("SKIP: set CDRACK_TEST_DATABASE_URL and CDRACK_PERF_DB");
+        return;
+    };
+    let admin = sqlx::PgPool::connect(&base).await.unwrap();
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)")
+        .bind(&name)
+        .fetch_one(&admin)
+        .await
+        .unwrap();
+    if !exists {
+        sqlx::query(&format!("CREATE DATABASE {name}")).execute(&admin).await.unwrap();
+    }
+    let url = format!("{}/{name}", base.rsplit_once('/').unwrap().0);
+    let pool = sqlx::PgPool::connect(&url).await.unwrap();
+    cdrack_server::MIGRATOR.run(&pool).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM tracks").fetch_one(&pool).await.unwrap();
+    if n == 0 {
+        seed(&pool, &vocabulary()).await;
+    }
+    // CDRACK_PERF_PAGES=/,/search?q=mira: request pages through the router
+    // with every statement's time logged.
+    if let Ok(pages) = std::env::var("CDRACK_PERF_PAGES") {
+        let _ = tracing_subscriber::fmt().with_env_filter("sqlx::query=debug").with_test_writer().try_init();
+        let cache = std::env::temp_dir().join("cdrack-perf-cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        let state = cdrack_server::AppState {
+            cookie_secure: false,
+            ..cdrack_server::AppState::new(
+                cdrack_server::connect(&url, 4).await.unwrap(),
+                cdrack_server::scan::Settings { cache_dir: cache, workers: 1 },
+            )
+        };
+        let name = format!("perf{}", uuid::Uuid::new_v4().simple());
+        let (user, pass) = accounts::create(&pool, &name[..20], "Perf", false).await.unwrap();
+        cdrack_server::libraries::grant(&pool, 1, user.id).await.unwrap();
+        let mut b = Browser::new(cdrack_server::router(state));
+        b.sign_in(&name[..20], &pass).await;
+        for p in pages.split(',') {
+            b.get(p).await;
+            println!("==== {p}");
+            let t = Instant::now();
+            b.get(p).await;
+            println!("==== {p}: {:.1} ms", t.elapsed().as_secs_f64() * 1000.0);
+        }
+        return;
+    }
+    let libs = vec![1_i64];
+    let sql = std::env::var("CDRACK_PERF_SQL").unwrap_or_else(|_| "SELECT 1".into());
+    for stmt in sql.split(";;") {
+        let rows: Vec<String> = sqlx::query_scalar(&format!("EXPLAIN (ANALYZE, BUFFERS OFF) {stmt}"))
+            .bind(&libs)
+            .fetch_all(&pool)
+            .await
+            .unwrap_or_else(|e| panic!("{e}\n{stmt}"));
+        println!("---- {stmt}\n{}", rows.join("\n"));
+    }
+}

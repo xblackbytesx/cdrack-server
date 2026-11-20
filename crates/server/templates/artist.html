@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{%- import "_cards.html" as cards -%}
+{% block title %}{{ a.name }} · CDRack{% endblock %}
+{% block main_attrs %}{% if let Some(x) = a.accent %}data-accent="{{ x }}"{% endif %}{% endblock %}
+{% block content %}
+<header class="hero">
+  {% if let Some(h) = a.cover %}<img class="hero-art hero-portrait" src="/art/{{ h }}/512" alt="" width="512" height="512">{% else %}<div class="hero-art hero-portrait" aria-hidden="true"></div>{% endif %}
+  <div>
+    <p class="hero-kicker">Artist</p>
+    <h1 class="hero-title"{% if a.name.chars().count() > 28 %} data-length="long"{% endif %}>{{ a.name }}</h1>
+    <p class="hero-meta">{{ a.albums.len() }} {% if a.albums.len() == 1 %}album{% else %}albums{% endif %} · {{ a.track_count }} {% if a.track_count == 1 %}track{% else %}tracks{% endif %}</p>
+  </div>
+</header>
+{% if !a.albums.is_empty() %}
+<section aria-labelledby="albums-title">
+  <h2 id="albums-title">Albums</h2>
+  <ul class="cover-grid">{% for x in a.albums %}<li>{% call cards::album_card(x) %}{% endcall %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if !a.appears_on.is_empty() %}
+<section class="shelf" aria-labelledby="appears-title">
+  <div class="shelf-header"><h2 id="appears-title">Appears on</h2></div>
+  <ul class="shelf-row">{% for x in a.appears_on %}<li>{% call cards::album_card(x) %}{% endcall %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

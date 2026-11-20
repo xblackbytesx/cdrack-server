@@ -3,6 +3,7 @@
 {% block content %}
 <h1>Settings</h1>
 {% include "_messages.html" %}
+{% if let Some(n) = nav %}{% if n.is_admin %}<p class="hint">You are an admin: manage <a href="/admin">libraries</a> and <a href="/admin/users">accounts</a>.</p>{% endif %}{% endif %}
 <section class="panel" aria-labelledby="look-title">
   <h2 id="look-title">Look</h2>
   <form method="post" action="/settings/theme" class="stacked-form">

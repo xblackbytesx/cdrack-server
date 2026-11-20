@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{%- import "_cards.html" as cards -%}
+{% block title %}Artists · CDRack{% endblock %}
+{% block content %}
+<h1>Artists</h1>
+<p class="hint">{{ total }} {% if total == 1 %}artist{% else %}artists{% endif %}</p>
+{% if artists.is_empty() %}
+<p class="empty-state">No artists yet.</p>
+{% else %}
+<ul class="cover-grid">{% for a in artists %}<li>{% call cards::artist_card(a) %}{% endcall %}</li>{% endfor %}</ul>
+{% include "_pager.html" %}
+{% endif %}
+{% endblock %}

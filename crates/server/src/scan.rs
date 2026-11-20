@@ -16,7 +16,7 @@ use anyhow::{Context, Result, bail};
 use cdrack_core::album::{self, AlbumArtist, Placed};
 use cdrack_core::identity::{self, Change, Found, Identity, Known};
 use cdrack_core::model::Track;
-use cdrack_core::normalize::fold;
+use cdrack_core::normalize::{DEFAULT_ARTICLES, fold, sort_key};
 use cdrack_core::tags::TagBag;
 use sqlx::types::Json;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -498,6 +498,8 @@ async fn update_track(
 pub struct CoverJob {
     album_id: i64,
     current_source: Option<String>,
+    /// The cover in use, if any: its thumbnails must exist.
+    current_hash: Option<String>,
     /// Folders to look in for a cover image, best first (`<root id>/<dir>`).
     dirs: Vec<String>,
     /// Tracks in play order: id, absolute path, size, mtime, front cover,
@@ -523,15 +525,84 @@ fn credits(
         .collect()
 }
 
+/// The library's album artists with their album counts (the artists page).
+pub async fn rebuild_library_artists(conn: &mut sqlx::PgConnection, library_id: i64) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM library_artists WHERE library_id = $1").bind(library_id).execute(&mut *conn).await?;
+    sqlx::query(
+        "INSERT INTO library_artists (library_id, artist_id, albums) \
+         SELECT $1, aa.artist_id, count(*) FROM album_artists aa JOIN albums a ON a.id = aa.album_id \
+         WHERE a.library_id = $1 GROUP BY aa.artist_id",
+    )
+    .bind(library_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// A present track as regroup reads it: id, root id, path, tag bags, size,
+/// mtime, search text, duration, codec.
+type GroupRow = (i64, i64, String, Json<Vec<TagBag>>, i64, i64, String, Option<i64>, Option<String>);
+
+/// What search matches a track by: title, artist, album, album artist,
+/// folded like core compares names.
+pub fn track_search_text(t: &Track) -> String {
+    let parts = [&t.title, &t.artist, &t.album, &t.album_artist];
+    fold(&parts.iter().filter_map(|p| p.as_deref()).collect::<Vec<_>>().join(" "))
+}
+
+/// Per-album facts the browse pages read without touching tracks.
+struct AlbumFacts {
+    search_text: String,
+    sort_title: String,
+    sort_artist: String,
+    duration_ms: i64,
+    formats: Vec<String>,
+    genres: Vec<String>,
+}
+
+impl AlbumFacts {
+    fn of(a: &album::Album, artist: Option<&str>, members: &[usize], tracks: &[Track], rows: &[GroupRow]) -> Self {
+        let title = a.title.as_deref().unwrap_or("");
+        let first = members.first().map(|&i| &tracks[i]);
+        let artist_display = artist.unwrap_or("Various Artists");
+        let mut formats: Vec<String> = Vec::new();
+        let mut genres: Vec<String> = Vec::new();
+        let mut duration_ms = 0;
+        for &i in members {
+            duration_ms += rows[i].7.unwrap_or(0);
+            if let Some(c) = &rows[i].8
+                && !formats.contains(c)
+            {
+                formats.push(c.clone());
+            }
+            for g in &tracks[i].genres {
+                if !genres.iter().any(|x| x.eq_ignore_ascii_case(g)) {
+                    genres.push(g.clone());
+                }
+            }
+        }
+        AlbumFacts {
+            search_text: fold(&format!("{title} {}", artist.unwrap_or(""))),
+            sort_title: sort_key(title, first.and_then(|t| t.sort.album.as_deref()), DEFAULT_ARTICLES),
+            sort_artist: sort_key(
+                artist_display,
+                first.and_then(|t| t.sort.album_artist.as_deref()).filter(|_| artist.is_some()),
+                DEFAULT_ARTICLES,
+            ),
+            duration_ms,
+            formats,
+            genres,
+        }
+    }
+}
+
 fn dir_of(p: &str) -> &str {
     p.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
 }
 
 async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[Root]) -> Result<Vec<CoverJob>> {
-    // id, root id, path, tag bags, size, mtime
-    type Row = (i64, i64, String, Json<Vec<TagBag>>, i64, i64);
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT id, root_id, path, tags, size, mtime_ns FROM tracks \
+    let rows: Vec<GroupRow> = sqlx::query_as(
+        "SELECT id, root_id, path, tags, size, mtime_ns, search_text, duration_ms, codec FROM tracks \
          WHERE library_id = $1 AND missing_since IS NULL ORDER BY id",
     )
     .bind(library_id)
@@ -550,6 +621,34 @@ async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[R
     let (mut ta_track, mut ta_pos, mut ta_key) = (Vec::new(), Vec::new(), Vec::new());
     let (mut aa_album, mut aa_pos, mut aa_key) = (Vec::new(), Vec::new(), Vec::new());
 
+    // Search text per track, written only when it changed.
+    let (mut st_ids, mut st_texts) = (Vec::new(), Vec::new());
+    for (i, t) in tracks.iter().enumerate() {
+        let text = track_search_text(t);
+        if text != rows[i].6 {
+            st_ids.push(rows[i].0);
+            st_texts.push(text);
+        }
+    }
+    sqlx::query(
+        "UPDATE tracks t SET search_text = u.s FROM UNNEST($1::bigint[], $2::text[]) AS u(id, s) WHERE t.id = u.id",
+    )
+    .bind(&st_ids)
+    .bind(&st_texts)
+    .execute(&mut **tx)
+    .await?;
+    // The library's vocabulary, for forgiving typos (browse::search).
+    let mut vocabulary: Vec<String> =
+        tracks.iter().flat_map(|t| crate::browse::words(&track_search_text(t)).collect::<Vec<_>>()).collect();
+    vocabulary.sort_unstable();
+    vocabulary.dedup();
+    sqlx::query("DELETE FROM search_words WHERE library_id = $1").bind(library_id).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO search_words (library_id, word) SELECT $1, w FROM UNNEST($2::text[]) AS w")
+        .bind(library_id)
+        .bind(&vocabulary)
+        .execute(&mut **tx)
+        .await?;
+
     for (i, t) in tracks.iter().enumerate() {
         for (pos, (key, name, sort, mbid)) in
             credits(&t.artists, &t.mbid.artists, t.sort.artist.as_ref()).into_iter().enumerate()
@@ -567,15 +666,21 @@ async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[R
             AlbumArtist::TrackArtist(n) => ("track", Some(n.clone())),
             AlbumArtist::Various => ("various", None),
         };
-        let (id, current_source): (i64, Option<String>) = sqlx::query_as(
+        let members: Vec<usize> = a.discs.iter().flat_map(|d| d.tracks.iter().copied()).collect();
+        let facts = AlbumFacts::of(a, name.as_deref(), &members, &tracks, &rows);
+        let (id, current_source, current_hash): (i64, Option<String>, Option<String>) = sqlx::query_as(
             "INSERT INTO albums (library_id, grouping_key, family, title, artist_name, artist_kind, mb_release, \
-             compilation, year, disc_total, issues, added_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now()) \
+             compilation, year, disc_total, issues, added_at, search_text, sort_title, sort_artist, track_count, \
+             duration_ms, formats, genres) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), $12, $13, $14, $15, $16, $17, $18) \
              ON CONFLICT (library_id, grouping_key) DO UPDATE SET family = EXCLUDED.family, title = EXCLUDED.title, \
              artist_name = EXCLUDED.artist_name, artist_kind = EXCLUDED.artist_kind, mb_release = EXCLUDED.mb_release, \
              compilation = EXCLUDED.compilation, year = EXCLUDED.year, disc_total = EXCLUDED.disc_total, \
-             issues = EXCLUDED.issues, updated_at = now() \
-             RETURNING id, cover_source",
+             issues = EXCLUDED.issues, search_text = EXCLUDED.search_text, sort_title = EXCLUDED.sort_title, \
+             sort_artist = EXCLUDED.sort_artist, track_count = EXCLUDED.track_count, \
+             duration_ms = EXCLUDED.duration_ms, formats = EXCLUDED.formats, genres = EXCLUDED.genres, \
+             updated_at = now() \
+             RETURNING id, cover_source, (SELECT hash FROM covers WHERE covers.id = albums.cover_id)",
         )
         .bind(library_id)
         .bind(&a.key)
@@ -588,6 +693,13 @@ async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[R
         .bind(a.year)
         .bind(a.disc_total as i32)
         .bind(Json(&a.issues))
+        .bind(&facts.search_text)
+        .bind(&facts.sort_title)
+        .bind(&facts.sort_artist)
+        .bind(members.len() as i32)
+        .bind(facts.duration_ms)
+        .bind(&facts.formats)
+        .bind(&facts.genres)
         .fetch_one(&mut **tx)
         .await?;
         kept.push(id);
@@ -639,6 +751,7 @@ async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[R
         jobs.push(CoverJob {
             album_id: id,
             current_source,
+            current_hash,
             dirs,
             tracks: order
                 .iter()
@@ -681,22 +794,30 @@ async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[R
 
     // Artists: upsert every credited name, then rebuild this library's links.
     let (mut ak, mut an, mut asort, mut ambid) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut asearch, mut akey) = (Vec::new(), Vec::new());
     for (k, (n, s, m)) in &artists {
         ak.push(k.clone());
         an.push(n.clone());
         asort.push(s.clone());
         ambid.push(m.clone());
+        asearch.push(fold(n));
+        akey.push(sort_key(n, s.as_deref(), DEFAULT_ARTICLES));
     }
     sqlx::query(
-        "INSERT INTO artists (key, name, sort_name, mbid) \
-         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[]) \
+        "INSERT INTO artists (key, name, sort_name, mbid, search_text, sort_key) \
+         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) \
          ON CONFLICT (key) DO UPDATE SET name = EXCLUDED.name, \
-         sort_name = COALESCE(EXCLUDED.sort_name, artists.sort_name), mbid = COALESCE(EXCLUDED.mbid, artists.mbid)",
+         sort_name = COALESCE(EXCLUDED.sort_name, artists.sort_name), mbid = COALESCE(EXCLUDED.mbid, artists.mbid), \
+         search_text = EXCLUDED.search_text, \
+         sort_key = CASE WHEN EXCLUDED.sort_name IS NULL AND artists.sort_name IS NOT NULL \
+                         THEN artists.sort_key ELSE EXCLUDED.sort_key END",
     )
     .bind(&ak)
     .bind(&an)
     .bind(&asort)
     .bind(&ambid)
+    .bind(&asearch)
+    .bind(&akey)
     .execute(&mut **tx)
     .await?;
     sqlx::query("DELETE FROM track_artists WHERE track_id IN (SELECT id FROM tracks WHERE library_id = $1)")
@@ -727,6 +848,7 @@ async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[R
     .bind(&aa_key)
     .execute(&mut **tx)
     .await?;
+    rebuild_library_artists(tx, library_id).await?;
     sqlx::query(
         "DELETE FROM artists a WHERE NOT EXISTS (SELECT 1 FROM track_artists t WHERE t.artist_id = a.id) \
          AND NOT EXISTS (SELECT 1 FROM album_artists b WHERE b.artist_id = a.id)",
@@ -784,7 +906,13 @@ async fn covers(pool: &PgPool, jobs: Vec<CoverJob>, roots: &[Root], settings: &S
         .iter()
         .filter_map(|j| {
             let (sig, src) = pick(j, &images);
-            (j.current_source.as_deref() != Some(sig.as_str())).then_some((j.album_id, sig, src))
+            // Redo when the source changed, or when the cache lost the
+            // thumbnails (the cache may be deleted at any time).
+            let thumbs_gone = j
+                .current_hash
+                .as_deref()
+                .is_some_and(|h| art::SIZES.iter().any(|&s| !art::thumb_path(&settings.cache_dir, h, s).exists()));
+            (j.current_source.as_deref() != Some(sig.as_str()) || thumbs_gone).then_some((j.album_id, sig, src))
         })
         .collect();
     if todo.is_empty() {

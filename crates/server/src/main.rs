@@ -5,7 +5,6 @@ use anyhow::{Result, bail};
 use cdrack_server::config::{self, Config};
 use cdrack_server::scan::{self, Settings};
 use cdrack_server::{AppState, MIGRATOR, cli, report, router};
-use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -33,7 +32,7 @@ async fn main() -> Result<()> {
     }
 
     let cfg = Config::from_env()?;
-    let pool = PgPoolOptions::new().max_connections(10).connect(&cfg.database_url).await?;
+    let pool = cdrack_server::connect(&cfg.database_url, 10).await?;
     MIGRATOR.run(&pool).await?;
     let settings = Settings { cache_dir: cfg.cache_dir.clone(), workers: cfg.scan_workers };
 

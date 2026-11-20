@@ -526,6 +526,51 @@
   }
   .cover-card:hover .play-button, .cover-card:focus-within .play-button { opacity: 1; transform: none; }
 
+  /* Cover grid: albums or artists filling the width. */
+  .cover-grid {
+    list-style: none;
+    margin: 0 0 var(--space-m);
+    padding: 0;
+    display: grid;
+    gap: var(--space-s);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  }
+  @media (min-width: 48rem) { .cover-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); } }
+
+  /* Artists are round. */
+  .artist-card .cover-art, .hero-portrait { border-radius: 50%; }
+  .artist-card { text-align: center; }
+
+  /* Images carry width and height (no layout shift while loading); the
+     height attribute would otherwise beat aspect-ratio. */
+  .hero-art, .cover-art, .track-art { height: auto; object-fit: cover; }
+  .hero-title[data-length="long"] { font-size: var(--step-4); }
+
+  /* Filters above a grid: they apply as soon as they change. */
+  .filter-bar { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-s); align-items: end; margin-block: var(--space-s); }
+  .filter-bar label { display: grid; gap: var(--space-3xs); font-size: var(--step--1); color: var(--text-muted); }
+  .filter-bar select { color: var(--text); min-width: 8rem; }
+
+  .pager { display: flex; justify-content: space-between; align-items: center; gap: var(--space-s); margin-block: var(--space-m); }
+  .pager a { font-weight: var(--weight-medium); }
+
+  .search-form { margin-block: var(--space-s) var(--space-m); }
+  .search-form input {
+    width: min(100%, 36rem);
+    min-height: 3rem;
+    font-size: var(--step-1);
+    border-radius: var(--radius-round);
+    padding-inline: var(--space-m);
+    background: var(--surface);
+  }
+  .search-form input:focus-visible { outline-offset: 0; }
+
+  .tag-list { display: flex; flex-wrap: wrap; gap: var(--space-2xs); margin-block: var(--space-m); }
+  .tag-list .chip { text-decoration: none; }
+  .tag-list .chip:hover { color: var(--text); }
+
+  .disc + .disc { margin-block-start: var(--space-s); }
+
   /* Track row: number, title and artist, duration. */
   .track-list { list-style: none; margin: 0; padding: 0; }
   .track-row {
@@ -539,6 +584,15 @@
     transition: background-color var(--duration-quick) var(--ease-standard);
   }
   .track-row:hover { background: var(--surface); }
+  /* A search hit shows its album art where an album shows the number. */
+  .search-hit { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+  .track-art {
+    width: 3rem;
+    aspect-ratio: 1;
+    border-radius: var(--radius-s);
+    object-fit: cover;
+    background: linear-gradient(135deg, var(--accent-source), var(--surface-sunken));
+  }
   .track-number { color: var(--text-faint); text-align: center; font-variant-numeric: tabular-nums; }
   .track-title { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track-artist { margin: 0; color: var(--text-muted); font-size: var(--step--1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

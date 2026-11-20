@@ -23,6 +23,12 @@
     <a class="brand-mark" href="/">{% call icons::icon("disc") %}{% endcall %}CDRack</a>
     <div class="nav-group">
       <a class="nav-link" href="/">{% call icons::icon("home") %}{% endcall %}Home</a>
+      <a class="nav-link" href="/search">{% call icons::icon("search") %}{% endcall %}Search</a>
+    </div>
+    <div class="nav-group">
+      <p class="nav-group-label">Your music</p>
+      <a class="nav-link" href="/albums">{% call icons::icon("library") %}{% endcall %}Albums</a>
+      <a class="nav-link" href="/artists">{% call icons::icon("people") %}{% endcall %}Artists</a>
     </div>
     {% if n.is_admin %}
     <div class="nav-group">
@@ -72,7 +78,9 @@
 
   <nav class="tab-bar" aria-label="Main">
     <a class="nav-link" href="/">{% call icons::icon("home") %}{% endcall %}Home</a>
-    {% if n.is_admin %}<a class="nav-link" href="/admin">{% call icons::icon("shield") %}{% endcall %}Admin</a>{% endif %}
+    <a class="nav-link" href="/search">{% call icons::icon("search") %}{% endcall %}Search</a>
+    <a class="nav-link" href="/albums">{% call icons::icon("library") %}{% endcall %}Albums</a>
+    <a class="nav-link" href="/artists">{% call icons::icon("people") %}{% endcall %}Artists</a>
     <a class="nav-link" href="/settings">{% call icons::icon("settings") %}{% endcall %}You</a>
   </nav>
 </div>

@@ -32,7 +32,7 @@ impl Db {
         let name = format!("cdrack_test_{}", Uuid::new_v4().simple());
         sqlx::query(&format!("CREATE DATABASE {name}")).execute(&admin).await.unwrap();
         let url = format!("{}/{name}", base.rsplit_once('/').unwrap().0);
-        let pool = PgPoolOptions::new().max_connections(8).connect(&url).await.unwrap();
+        let pool = cdrack_server::connect(&url, 8).await.unwrap();
         MIGRATOR.run(&pool).await.unwrap();
         Some(Db { pool, admin, name })
     }

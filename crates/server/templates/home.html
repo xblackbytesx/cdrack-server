@@ -1,26 +1,32 @@
 {% extends "base.html" %}
+{%- import "_cards.html" as cards -%}
+{% block main_attrs %}{% if let Some(x) = accent %}data-accent="{{ x }}"{% endif %}{% endblock %}
 {% block content %}
 <header class="hero">
   <div>
     <p class="hero-kicker">Welcome back</p>
     <h1 class="hero-title">{{ greeting }}</h1>
-    <p class="hero-meta">{% if libraries.is_empty() %}Nothing to play yet.{% else %}{{ libraries.len() }} {% if libraries.len() == 1 %}library{% else %}libraries{% endif %} to play from.{% endif %}</p>
+    {% if !has_libraries %}<p class="hero-meta">Nothing to play yet.</p>{% endif %}
   </div>
 </header>
-{% if libraries.is_empty() %}
+{% if !has_libraries %}
 <p class="empty-state">No library is shared with you yet. Ask an admin to add you as a reader.</p>
 {% else %}
-<section class="shelf" aria-labelledby="libraries-title">
-  <div class="shelf-header"><h2 id="libraries-title">Your libraries</h2></div>
-  <ul class="library-list">
-    {% for l in libraries %}
-    <li class="library-card">
-      <h2>{{ l.name }}</h2>
-      <p>{{ l.albums }} albums, {{ l.tracks }} tracks</p>
-    </li>
-    {% endfor %}
-  </ul>
-  <p class="hint">Browsing and playing arrive in the next steps.</p>
+<section class="shelf" aria-labelledby="recent-title">
+  <div class="shelf-header"><h2 id="recent-title">Recently added</h2><a href="/albums">All albums</a></div>
+  {% if recent.is_empty() %}<p class="empty-state">The first scan is still to come.</p>{% else %}
+  <ul class="shelf-row">{% for a in recent %}<li>{% call cards::album_card(a) %}{% endcall %}</li>{% endfor %}</ul>
+  {% endif %}
 </section>
+<section class="shelf" aria-labelledby="jump-title">
+  <div class="shelf-header"><h2 id="jump-title">Jump back in</h2></div>
+  <p class="empty-state">Albums you play will show up here.</p>
+</section>
+{% if !random.is_empty() %}
+<section class="shelf" aria-labelledby="random-title">
+  <div class="shelf-header"><h2 id="random-title">Something different</h2><a href="/">Shuffle</a></div>
+  <ul class="shelf-row">{% for a in random %}<li>{% call cards::album_card(a) %}{% endcall %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% endif %}
 {% endblock %}

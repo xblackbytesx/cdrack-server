@@ -12,7 +12,7 @@ use serde::Deserialize;
 use super::session::{self, WebUser};
 use super::{Nav, client_addr, internal, render, render_status};
 use crate::throttle::{PER_ACCOUNT, PER_ADDRESS};
-use crate::{AppState, accounts, libraries};
+use crate::{AppState, accounts};
 
 #[derive(Template)]
 #[template(path = "login.html")]
@@ -79,23 +79,6 @@ pub async fn logout(State(st): State<AppState>, user: Option<WebUser>) -> Respon
     }
     (StatusCode::SEE_OTHER, [(SET_COOKIE, session::clear_cookie(st.cookie_secure)), (LOCATION, "/login".to_string())])
         .into_response()
-}
-
-#[derive(Template)]
-#[template(path = "home.html")]
-struct HomePage {
-    nav: Option<Nav>,
-    greeting: String,
-    libraries: Vec<libraries::Summary>,
-}
-
-pub async fn home(State(st): State<AppState>, me: WebUser) -> Response {
-    match libraries::list_readable(&st.pool, me.user.id).await {
-        Ok(libraries) => {
-            render(&HomePage { nav: Nav::of(&me.user), greeting: format!("Hi, {}", me.user.display_name), libraries })
-        }
-        Err(e) => internal(e),
-    }
 }
 
 const THEMES: &[(&str, &str)] = &[("system", "Follow the system"), ("dark", "Dark"), ("light", "Light")];

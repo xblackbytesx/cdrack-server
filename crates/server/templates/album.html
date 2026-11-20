@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ a.card.title() }} · CDRack{% endblock %}
+{% block main_attrs %}{% if let Some(x) = a.card.accent %}data-accent="{{ x }}"{% endif %}{% endblock %}
+{% block content %}
+<header class="hero">
+  {% if let Some(h) = a.card.cover %}<img class="hero-art" src="/art/{{ h }}/512" alt="" width="512" height="512">{% else %}<div class="hero-art" aria-hidden="true"></div>{% endif %}
+  <div>
+    <p class="hero-kicker">{% if a.compilation %}Compilation{% else %}Album{% endif %}</p>
+    <h1 class="hero-title"{% if a.card.title().chars().count() > 28 %} data-length="long"{% endif %}>{{ a.card.title() }}</h1>
+    <p class="hero-meta">
+      {%- if a.artists.is_empty() %}{{ a.card.artist() }}{% else %}{% for ar in a.artists %}<a href="/artists/{{ ar.id }}">{{ ar.name }}</a>{% if !loop.last %}, {% endif %}{% endfor %}{% endif -%}
+      {%- if let Some(y) = a.card.year %} · {{ y }}{% endif %} · {{ a.track_count }} {% if a.track_count == 1 %}track{% else %}tracks{% endif %}, {{ length }}
+      {%- for f in a.formats %} · <span class="chip">{{ f|upper }}</span>{% endfor -%}
+    </p>
+  </div>
+</header>
+
+{% for d in a.discs %}
+<section class="disc" aria-label="Disc {{ d.number }}">
+  {% if a.discs.len() > 1 %}<h2 class="disc-heading">Disc {{ d.number }}{% if let Some(s) = d.subtitle %} <span class="chip">{{ s }}</span>{% endif %}</h2>{% endif %}
+  <ol class="track-list">
+    {% for t in d.tracks %}
+    <li class="track-row" data-track-id="{{ t.id }}">
+      <span class="track-number">{{ t.number() }}</span>
+      <div>
+        <p class="track-title">{{ t.title() }}</p>
+        {% if a.show_artist(t) %}{% if let Some(ar) = t.artist %}<p class="track-artist">{{ ar }}</p>{% endif %}{% endif %}
+      </div>
+      <span class="track-duration">{{ t.duration() }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endfor %}
+
+{% if !a.genres.is_empty() %}
+<p class="tag-list">{% for g in a.genres %}<a class="chip" href="/albums?genre={{ g|urlencode }}">{{ g }}</a> {% endfor %}</p>
+{% endif %}
+{% endblock %}

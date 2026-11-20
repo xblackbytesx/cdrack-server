@@ -8,6 +8,7 @@
 
 mod admin;
 mod auth;
+mod browse;
 pub mod session;
 
 use std::net::SocketAddr;
@@ -27,7 +28,13 @@ use crate::AppState;
 
 pub fn routes(state: &AppState) -> Router<AppState> {
     Router::new()
-        .route("/", get(auth::home))
+        .route("/", get(browse::home))
+        .route("/albums", get(browse::albums))
+        .route("/albums/{id}", get(browse::album))
+        .route("/artists", get(browse::artists))
+        .route("/artists/{id}", get(browse::artist))
+        .route("/search", get(browse::search))
+        .route("/art/{hash}/{size}", get(browse::cover))
         .route("/login", get(auth::login_page).post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/settings", get(auth::settings_page).post(auth::change_passphrase))

@@ -165,6 +165,14 @@ showing on desktop through a later cascade layer), fixed.
 - Measured against a generated 200k-track catalog: every page under
   100 ms server time.
 
+**Done 2026-11-21** (decision 32). Tests over real scanned files: only
+readable music shows anywhere (pages, search, covers), discs and
+subtitles in order, filters and sorting, search with accents, prefixes
+and typos, a wiped cache coming back. The perf test passes at 200k tracks
+(slowest page 64 ms). In headless Chromium at 360 and 1280 px in both
+themes: no overflow, broken images or console errors; search as you type
+keeps focus; filters apply on change.
+
 ## Step 7: streaming
 
 - Original: range requests, correct content types, authorization per

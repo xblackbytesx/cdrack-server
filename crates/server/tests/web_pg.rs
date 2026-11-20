@@ -227,12 +227,12 @@ async fn libraries_owners_and_readers() {
 
     let mut k = Browser::new(db.app());
     k.sign_in("kim", &kid_pass).await;
-    assert!(k.get("/").await.body.contains("Family"));
+    assert!(k.get("/").await.body.contains("Recently added"), "a reader sees the library's shelves");
     root.post(&format!("/admin/libraries/{id}/grants/{}/revoke", kid.id), &[]).await;
-    assert!(!k.get("/").await.body.contains("Family"));
+    assert!(k.get("/").await.body.contains("No library is shared with you yet"));
     let mut o = Browser::new(db.app());
     o.sign_in("olga", &owner_pass).await;
-    assert!(o.get("/").await.body.contains("Family"));
+    assert!(o.get("/").await.body.contains("Recently added"));
 
     let r = root.post(&format!("/admin/libraries/{id}/owner"), &[("owner", "not-a-number")]).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);

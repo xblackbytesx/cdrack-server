@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{%- import "_cards.html" as cards -%}
+{% block title %}{% if q.is_empty() %}Search{% else %}{{ q }}{% endif %} · CDRack{% endblock %}
+{% block content %}
+<h1>Search</h1>
+{#- Results as you type: only the results swap, so the field keeps focus. -#}
+<form class="search-form" role="search" method="get" action="/search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Artists, albums, songs" aria-label="Search" autocomplete="off" autofocus
+         hx-get="/search" hx-trigger="input changed delay:250ms, search" hx-target="#search-results" hx-select="#search-results" hx-swap="outerHTML" hx-push-url="true">
+</form>
+<div id="search-results">
+{% if q.trim().is_empty() %}
+  <p class="empty-state">Type a few letters. Typos are forgiven.</p>
+{% else if results.is_empty() %}
+  <p class="empty-state">Nothing found for “{{ q }}”.</p>
+{% else %}
+  {% if !results.tracks.is_empty() %}
+  <section aria-labelledby="songs-title">
+    <h2 id="songs-title">Songs</h2>
+    <ol class="track-list">
+      {% for t in results.tracks %}
+      <li class="track-row search-hit" data-track-id="{{ t.id }}">
+        {% if let Some(h) = t.cover %}<img class="track-art" src="/art/{{ h }}/256" alt="" loading="lazy" width="48" height="48">{% else %}<span class="track-art" aria-hidden="true"></span>{% endif %}
+        <div>
+          <p class="track-title">{{ t.title() }}</p>
+          <p class="track-artist">{% if let Some(ar) = t.artist %}{{ ar }}{% endif %}{% if let Some(al) = t.album %}{% if let Some(id) = t.album_id %} · <a href="/albums/{{ id }}">{{ al }}</a>{% endif %}{% endif %}</p>
+        </div>
+        <span class="track-duration">{{ t.duration() }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+  {% if !results.artists.is_empty() %}
+  <section class="shelf" aria-labelledby="artists-title">
+    <div class="shelf-header"><h2 id="artists-title">Artists</h2></div>
+    <ul class="shelf-row">{% for a in results.artists %}<li>{% call cards::artist_card(a) %}{% endcall %}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if !results.albums.is_empty() %}
+  <section class="shelf" aria-labelledby="albums-title">
+    <div class="shelf-header"><h2 id="albums-title">Albums</h2></div>
+    <ul class="shelf-row">{% for a in results.albums %}<li>{% call cards::album_card(a) %}{% endcall %}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+{% endif %}
+</div>
+{% endblock %}

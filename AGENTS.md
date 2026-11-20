@@ -30,7 +30,8 @@ the ladder, album regrouping, artists, covers with accents, the
 `library`, `scan` and `report` commands (decision 29). Waiting on the
 owner: run `report` on the real library. Step 4 (accounts, libraries,
 admin pages) built (decision 30). Step 5 (design system and shell) built
-(decision 31). Next: step 6 (browse and search).
+(decision 31). Step 6 (browse and search) built (decision 32). Next: step
+7 (streaming and transcoding).
 
 ## Architecture (planned)
 
@@ -79,7 +80,12 @@ is verified with headless Chromium at 360 and 1280+ px in both themes: no
 CSP violations, no script errors, no page wider than the viewport, the
 player node kept across boosted navigation (the sandbox script lives in
 the scratchpad; the rules it checks are decision 31). `tests/ui_rules.rs`
-checks the templates and stylesheet without a browser.
+checks the templates and stylesheet without a browser. `tests/perf_pg.rs`
+(ignored by default, release build) seeds a 200k-track catalog and fails
+if any browse page takes 100 ms or more; its `explain` test, with
+`CDRACK_PERF_DB` set, keeps a seeded catalog and prints query plans
+(`CDRACK_PERF_SQL`) or per-statement timings of real page requests
+(`CDRACK_PERF_PAGES`).
 
 Runtime: `DATABASE_URL`, `CDRACK_BIND` (`0.0.0.0:8080`), `CDRACK_CACHE_DIR`
 (`/cache`, must take a write or the server refuses to start),
@@ -447,6 +453,44 @@ Settled 2026-11-20 in step 5 (design system and shell):
       utility-style class names, no inline style, script or handler, no
       `hx-on`, no external URLs. The design reference at `/design` shows
       every role, the type scale and the components in the reader's theme.
+
+Settled 2026-11-20 and 21 in step 6 (browse and search):
+
+32. **Browse and search.**
+    - Pages: home (recently added, a "jump back in" placeholder until
+      listens exist, random albums; the hero takes the newest album's
+      accent), albums (sort by added, title, artist or year; filter by
+      format, decade and genre, applied on change; 48 per page), an album
+      grouped by disc with subtitles, artists (album artists, round
+      pictures from their latest cover), an artist (albums and "appears
+      on"), search. Everything is filtered through `libraries::readable`;
+      covers are served at `/art/{hash}/{size}` only to readers of an album
+      that uses them, `private, immutable`.
+    - Browse reads precomputed facts, never aggregates at request time:
+      per album track count, length, formats, genres and folded sort keys
+      (`COLLATE "C"`); per library its album artists with counts
+      (`library_artists`) and its search vocabulary (`search_words`); all
+      rebuilt by every scan's regroup. Filter choices are cached until the
+      next finished scan. Thumbnails missing from the cache are made again
+      by the next scan (the cache may be deleted at any time).
+    - Search: core's fold in Rust (accents, case), a `simple` tsvector per
+      track, album and artist. Every query word must match as a prefix, or
+      as a near word: words of the reader's libraries within one edit (3
+      to 4 letters) or two (5 and up) by `fuzzystrmatch`. Trigrams were
+      tried first and could not forgive transposed letters ("lihgts" scored
+      0.29 against "lights"). Exact prefix matches rank first, then
+      `pg_trgm` word similarity to the whole query, over at most 300
+      candidates per kind (a broad prefix narrows with the next keystroke).
+      Results swap in as you type, the field keeps focus, the URL follows.
+    - Performance (the 100 ms target, 200k tracks, 20k albums, 4k
+      artists, sandbox Postgres 17): every page 4 to 64 ms. What it took:
+      `plan_cache_mode = force_custom_plan` on every pooled connection
+      (after five runs Postgres switched prepared statements to generic
+      plans that scanned all tracks for a bound search: 110 ms down to
+      40), pagination that picks ids by index before joining covers (the
+      join made the planner sort the whole catalog: 185 ms down to 43),
+      indexes matching the orderings, precomputed artist lists, and the
+      facet cache. `tests/perf_pg.rs` keeps it honest.
 
 ## Roadmap
 

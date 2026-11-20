@@ -3,6 +3,7 @@
 
 pub mod accounts;
 pub mod art;
+pub mod browse;
 pub mod cli;
 pub mod config;
 pub mod libraries;
@@ -25,6 +26,24 @@ use tower_http::trace::TraceLayer;
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
+/// The connection pool. Statements are prepared once per connection, and
+/// after five runs Postgres may switch to a generic plan that cannot see
+/// how selective a bound search or filter is (a full scan where an index
+/// would do). Planning is cheap here; custom plans always.
+pub async fn connect(url: &str, max_connections: u32) -> sqlx::Result<PgPool> {
+    use sqlx::Executor as _;
+    sqlx::postgres::PgPoolOptions::new()
+        .max_connections(max_connections)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                conn.execute("SET plan_cache_mode = force_custom_plan").await?;
+                Ok(())
+            })
+        })
+        .connect(url)
+        .await
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
@@ -36,11 +55,13 @@ pub struct AppState {
     pub throttle: Arc<throttle::Throttle>,
     /// For scans started from the admin pages.
     pub scan: scan::Settings,
+    /// Album filter choices, until the next finished scan.
+    pub facets: Arc<browse::FacetCache>,
 }
 
 impl AppState {
     pub fn new(pool: PgPool, scan: scan::Settings) -> Self {
-        Self { pool, cookie_secure: true, behind_proxy: false, throttle: Arc::default(), scan }
+        Self { pool, cookie_secure: true, behind_proxy: false, throttle: Arc::default(), scan, facets: Arc::default() }
     }
 }
 
