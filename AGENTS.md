@@ -20,10 +20,12 @@ dashes. The phase 1 plan is `docs/plan-phase-1.md`.
 2026-11-20: contract and phase 1 plan written. Spikes S1 (tags and
 identity) and S2 (player island) run the same day, the S2 check repeated
 by the owner in Zen; outcomes are decisions 22 to 25. Spike code deleted.
-Phase 1 step 1 (workspace) built: `core` (empty) and `server` crates, the
-server answers `/healthz`, runs migrations, checks that the cache dir takes
-a write; Makefile, docker, deploy example, CI and release workflows. Next:
-step 2 (core).
+Phase 1 step 1 (workspace) built: `core` and `server` crates, the server
+answers `/healthz`, runs migrations, checks that the cache dir takes a
+write; Makefile, docker, deploy example, CI and release workflows. Step 2
+(core) built: tag bag, effective track, album grouping with discs and
+issues, audio identity and the scanner's ladder (decisions 26 to 28).
+Next: step 3 (scanner and catalog).
 
 ## Architecture (planned)
 
@@ -42,10 +44,12 @@ step 2 (core).
 
 ## Crates
 
-- `cdrack-core`: pure, no IO. Tag model and normalization (artists, album
-  artist, discs, compilations, sort names), audio identity rules, the
-  overlay merge (file tags + edits = effective tags), smart playlist rules,
-  quality selection. Shared with Android through ffi.
+- `cdrack-core`: pure, no IO. Built: `tags` (raw tag bag), `model`
+  (effective track, overlay hook), `album` (grouping, discs, issues),
+  `identity` (audio identity over a `Source` trait, the ladder),
+  `normalize`, `genres`. Planned: the overlay merge itself (phase 2),
+  smart playlist rules, quality selection. Shared with Android through
+  ffi.
 - `cdrack-server`: storage (sqlx, Postgres), scanner, jobs, streaming and
   transcoding, auth, the web app (askama templates + HTMX), the API. The
   binary.
@@ -260,6 +264,51 @@ Settled 2026-11-20 by the spikes:
     page, zero CSP violations. Test harness note: Playwright's in-page
     polling (`wait_for_function`) uses eval and is blocked by our CSP, so
     tests poll with `evaluate` from outside.
+
+Settled 2026-11-20 in step 2 (core):
+
+26. **How tags are read into the model.** The reader fills one raw bag per
+    tag block (keys as written; ID3v2 by frame id, described frames as
+    `TXXX:<desc>` and similar); bags are passed in priority order (ID3v2,
+    APE, ID3v1) and each field takes the first bag that has it. Values are
+    shown as tagged; only numbers, dates, flags, MusicBrainz ids (UUIDs
+    only, lowercased) and gains are parsed. Artists are never split from a
+    string (`AC/DC`): the list is `ARTISTS` when present, else each
+    `ARTIST` value. Genres split on `;` and ID3 numeric genres are looked
+    up. ReplayGain accepts `dB` suffixes and decimal commas; Opus `R128_*`
+    gains are converted to the ReplayGain reference. An explicit
+    `DISCTOTAL`/`TRACKTOTAL` wins over `n/total`. MP4 atoms are read into
+    the bag but not interpreted until the library report shows M4A files.
+    Sort keys use the sort tag, else drop a leading article (English for
+    now; a setting later).
+27. **How albums are grouped.** An album's folder family is its directory
+    with a disc folder (`CD1`, `Disc 2 - Live`) folded into the parent and
+    a disc suffix on the folder name (`Album (CD1)`) removed. Within a
+    family, the same MusicBrainz release is one album; otherwise the same
+    folded album title (disc suffix removed) and album artist tag. Tracks
+    without an album artist tag, or without a release id, join the one
+    matching album in the family if there is exactly one. Without an album
+    artist tag the album artist is the shared track artist, else Various
+    (also when most tracks carry the compilation flag). Disc numbers come
+    from tags, then disc folders, then title suffixes. The same release in
+    two families stays two albums (a FLAC and an MP3 copy). Albums carry
+    issues for the owner, never acted on: missing discs, missing tracks
+    up to the declared total, duplicate positions, disagreeing disc totals,
+    discs taken from folders or titles, unnumbered tracks, the same release
+    elsewhere. The step 3 report counts them on the real library.
+28. **Identity and ladder details.** Identities are strings:
+    `flac-md5:`, `audio-sha256:` (payload between the tags) and
+    `file-sha256:` for Ogg, MP4 and unrecognized files, which keep their
+    tags inside the stream; those are marked as not surviving a retag until
+    a rule for them is measured. The container is sniffed from the bytes,
+    never the extension. The ladder (`identity::reconcile`) claims by path
+    first (size and mtime equal: unchanged, no hashing; same identity:
+    retagged, or back from missing), then pairs remaining files with
+    unclaimed tracks of the same audio as moves, preferring the same file
+    name, then the same folder. A path whose audio changed (a re-rip) is a
+    new track and the old one goes missing, relinkable by hand, as decision
+    5 says. A randomized test checks that every found file lands exactly
+    once and no present track vanishes.
 
 ## Roadmap
 

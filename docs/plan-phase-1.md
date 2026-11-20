@@ -95,6 +95,12 @@ answers `/healthz`, refuses a missing cache dir and stops on SIGTERM.
 - `identity`: the rules of decision 5.
 - Tests over synthetic tag bags, including the multi-disc edge cases.
 
+**Done 2026-11-20.** Decisions 26 to 28. 54 core tests: Picard-style FLAC,
+ID3v2.3 and 2.4, Opus gains, bag priority; disc folders, sibling `(CD1)`
+folders, title suffixes, compilations, partly tagged releases, duplicate
+copies; identity across ID3v2/ID3v1/APE/Lyrics3 variants and hostile
+headers; the ladder by example and over 2000 random rescans.
+
 ## Step 3: scanner and catalog
 
 - Migrations: libraries, roots, tracks (identity, state, path, size,
