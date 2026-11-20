@@ -1,0 +1,88 @@
+# PRODUCTION EXAMPLE: the released image from the registry, behind Traefik.
+# Copy this file and .env.example into your stack; see deploy/README.md.
+name: cdrack-server
+
+networks:
+  proxy:
+    name: proxy
+    external: true
+  internal:
+    internal: true
+
+volumes:
+  cdrack-server-database:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DOCKER_ROOT}/cdrack-server/database/
+  cdrack-server-cache:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DOCKER_ROOT}/cdrack-server/cache/
+
+services:
+  cdrack-server-app:
+    container_name: cdrack-server-app
+    image: ghcr.io/xblackbytesx/cdrack-server:${CDRACK_VERSION:-latest}
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - ./.env
+    cap_drop:
+      - ALL
+    volumes:
+      - ${CDRACK_MUSIC_DIR:?set CDRACK_MUSIC_DIR in .env}:/music:ro
+      - cdrack-server-cache:/cache
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - internal
+      - proxy
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.cdrack-server-app-secure.entrypoints=websecure
+      - traefik.http.routers.cdrack-server-app-secure.rule=Host(`${SUBDOMAIN:+${SUBDOMAIN}.}${DOMAIN}`)
+      - traefik.http.routers.cdrack-server-app-secure.tls=true
+      - traefik.http.routers.cdrack-server-app-secure.tls.certresolver=${CERT_RESOLVER}
+      - traefik.http.routers.cdrack-server-app-secure.service=cdrack-server-app
+      - traefik.http.routers.cdrack-server-app-secure.middlewares=https-redirect@file,non-www@file,secure-headers@file
+      - traefik.http.services.cdrack-server-app.loadbalancer.server.port=8080
+    depends_on:
+      cdrack-server-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  cdrack-server-db:
+    container_name: cdrack-server-db
+    image: docker.io/library/postgres:17-alpine
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - ./.env
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_READ_SEARCH
+      - FOWNER
+      - SETGID
+      - SETUID
+    volumes:
+      - cdrack-server-database:/var/lib/postgresql/data
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -d "$${POSTGRES_DB}" -U "$${POSTGRES_USER}"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped

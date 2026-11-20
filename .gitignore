@@ -1,0 +1,56 @@
+# --- Rust build output ---
+/target
+# Android core output (phase 4)
+/dist
+
+# --- Local data (make up / make dev): database, cache, test music ---
+/data
+
+# --- IDE / assistant tooling ---
+.idea/
+.vscode/
+.fleet/
+.claude/
+.cursor/
+.aider*
+.continue/
+.windsurf/
+*.iml
+*.swp
+*~
+
+# --- Secrets / local config ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# --- Database dumps ---
+*.dump
+*.sql.gz
+backups/
+*.sql
+!/crates/server/migrations/*.sql
+
+# --- OS noise / logs ---
+.DS_Store
+Thumbs.db
+*.log
+
+# --- Spikes: throwaway ---
+/spikes/
+
+# --- Personal data. Never commit. ---
+# Music files: tests generate their own synthetic audio.
+*.flac
+*.mp3
+*.m4a
+*.ogg
+*.opus
+*.wav
+# Library reports from `cdrack-server report` (structure only, still
+# household data).
+report-*.txt
+report-*.json

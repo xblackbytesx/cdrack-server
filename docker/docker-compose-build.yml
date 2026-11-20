@@ -1,0 +1,64 @@
+# LOCAL BUILD of the production image, for smoke-testing it before you tag a
+# release. Not a deployment: no reverse proxy, port published on the host.
+# Run from the repo root (reads ./.env):  make image / make up / make down
+# The deployable example (registry image, Traefik) is deploy/docker-compose.yml.
+name: cdrack-server-local
+services:
+  cdrack-server:
+    container_name: cdrack-server-local
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: cdrack-server:local
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      DATABASE_URL: postgres://cdrack:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@cdrack-server-local-db:5432/cdrack
+      CDRACK_BIND: 0.0.0.0:8080
+      CDRACK_CACHE_DIR: /cache
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - ${CDRACK_MUSIC_DIR:-../data/music}:/music:ro
+      - ${CDRACK_CACHE_HOST_DIR:-../data/cache}:/cache
+      - /etc/localtime:/etc/localtime:ro
+    depends_on:
+      cdrack-server-local-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  cdrack-server-local-db:
+    container_name: cdrack-server-local-db
+    image: docker.io/library/postgres:17-alpine
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_READ_SEARCH
+      - FOWNER
+      - SETGID
+      - SETUID
+    environment:
+      POSTGRES_DB: cdrack
+      POSTGRES_USER: cdrack
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ${CDRACK_DB_DIR:-../data/postgres}:/var/lib/postgresql/data
+      - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -d "$${POSTGRES_DB}" -U "$${POSTGRES_USER}"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped

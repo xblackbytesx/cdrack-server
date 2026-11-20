@@ -1,0 +1,284 @@
+# CDRack server: agent guide and decision register
+
+CDRack is a self-hosted music system for a household and its friends: a
+Spotify-grade player in the browser and (later) on Android, on top of a
+server with strong organization, smart filtering, playlists, sharing, play
+stats and a deliberate metadata editor. Server and clients are built
+together so they fit seamlessly.
+
+This repo holds the shared core, the server (scanner, catalog, streaming,
+the web app, the API) and later the FFI crate the Android app runs the core
+through. The Android app will live in `/workspace/cdrack` (its own
+`AGENTS.md`). This file is the contract for both repos.
+
+Record decisions here when they are made, with the date and the reason, and
+keep it true to the code: mark what is planned as planned. Never use em
+dashes. The phase 1 plan is `docs/plan-phase-1.md`.
+
+## Status
+
+2026-11-20: contract and phase 1 plan written. Spikes S1 (tags and
+identity) and S2 (player island) run the same day, the S2 check repeated
+by the owner in Zen; outcomes are decisions 22 to 25. Spike code deleted.
+Phase 1 step 1 (workspace) built: `core` (empty) and `server` crates, the
+server answers `/healthz`, runs migrations, checks that the cache dir takes
+a write; Makefile, docker, deploy example, CI and release workflows. Next:
+step 2 (core).
+
+## Architecture (planned)
+
+```
+            browser (HTMX shell + player island)        Android (later)
+                         |  in-process                        |  HTTP API + device token
+                         v                                    v
+   +---------------------------- cdrack-server ------------------------------+
+   |  web pages  |  /api/v1  |  stream + transcode  |  jobs (scan, RG, lyrics) |
+   |                        domain service                                    |
+   |      Postgres (catalog, overlay, users, grants, listens, playlists)      |
+   +--------------------------------------------------------------------------+
+         |  read-only by default                        |  read-write
+     library roots (originals, holy)            cache dir (transcodes, art, waveforms)
+```
+
+## Crates
+
+- `cdrack-core`: pure, no IO. Tag model and normalization (artists, album
+  artist, discs, compilations, sort names), audio identity rules, the
+  overlay merge (file tags + edits = effective tags), smart playlist rules,
+  quality selection. Shared with Android through ffi.
+- `cdrack-server`: storage (sqlx, Postgres), scanner, jobs, streaming and
+  transcoding, auth, the web app (askama templates + HTMX), the API. The
+  binary.
+- `cdrack-client` (phase 4): the phone's store, sync, download and cache
+  bookkeeping, offline listen queue (SQLite).
+- `cdrack-ffi` (phase 4): UniFFI bindings over client and core.
+
+## Build and verify
+
+Same shape as calzone-server: every `make` target runs through docker
+compose, no host toolchain needed. `make test`, `make lint` (rustfmt check
+plus clippy `-D warnings`), `make dev`; `make image`/`up`/`down` smoke-test
+the production image from `./.env`. Integration tests (`*_pg.rs`) create
+and drop their own database under `CDRACK_TEST_DATABASE_URL` and SKIP when
+it is unset; CI runs them against Postgres 17 (an embedded Postgres 17 in
+the sandbox). `docker/Dockerfile` must COPY every workspace member's
+manifest; CI checks it. The production and dev images carry ffmpeg. UI
+(from step 5) is verified with headless Chromium at 360 and 1280+ px: no
+CSP violations, no script errors, no page wider than the viewport.
+
+Runtime: `DATABASE_URL`, `CDRACK_BIND` (`0.0.0.0:8080`), `CDRACK_CACHE_DIR`
+(`/cache`, must take a write or the server refuses to start),
+`CDRACK_ALLOW_FILE_WRITES` (off). The library is mounted read-only at
+`/music`. Traefik's gzip middleware is left off in `deploy/`: audio must
+not be recompressed. The server's own `CompressionLayer` will be scoped to
+pages in step 7 for the same reason.
+
+## Decisions
+
+Settled 2026-11-20:
+
+1. **Two repos, built together.** `cdrack-server` (Rust + HTMX) and `cdrack`
+   (Android, Kotlin + Compose, no Play Services). AGPL-3.0-or-later. Server
+   first; the web app is a full client, not an admin afterthought.
+2. **The server owns the facts; clients own the playback device.** Server:
+   catalog, search, metadata overlay and editor, ReplayGain analysis,
+   lyrics lookup, transcoding, accent colors, listens, scrobbling, stats,
+   Wrapped, playlists, sharing, pairing. Clients: playback engine, queue,
+   gapless, quality choice, applying ReplayGain (or not), downloads, stream
+   cache, data management, offline listen queue, lyrics display.
+3. **Our own API; no Subsonic in the core.** The web app calls the domain
+   service in-process; Android uses `/api/v1`. An optional Subsonic door may
+   come later as an adapter on the domain service (the CalZone DAV door
+   pattern). Nothing else may depend on it.
+4. **Original files are holy.** The library is mounted read-only by default.
+   Transcodes, art thumbnails, waveforms and any derived files live in a
+   separate cache directory and never displace or sit next to originals.
+   CDRack writes to a library file only in the explicit write-back action
+   (decision 8), which also needs a read-write mount and
+   `CDRACK_ALLOW_FILE_WRITES=true`. Both are declared by the operator, never
+   inferred.
+5. **Tracks are identified by their audio, not their path or tags.**
+   - FLAC: the STREAMINFO MD5 of the decoded audio (stable through retags,
+     renames, moves and re-encodes at another compression level). When an
+     encoder left it zero, fall back to the MP3 rule.
+   - MP3 and others: SHA-256 over the audio payload, skipping ID3v2, ID3v1
+     and APE tag blocks.
+   - The scanner's ladder: same path, size and mtime means unchanged (no
+     hashing); else an identity match means moved or retagged (the track
+     keeps its id, edits, playlists and listens); else it is new.
+   - A track whose file is gone becomes `missing`, not deleted. It keeps
+     its history and can be relinked by hand; purging is an explicit
+     owner action.
+   - Two files with the same identity are two tracks when both paths
+     exist (the same master on an album and a compilation is normal). The
+     identity only links a new path to a track whose old path is gone. The
+     owner sees same-audio pairs as information, never as a forced choice.
+     (Refined 2026-11-20 after S1.)
+6. **Libraries, owners, grants.** Only an admin creates a library (one or
+   more root folders the operator declares). Each library has exactly one
+   owner, the only user who can edit its metadata; the admin assigns the
+   owner. Other users get a read grant per library. Users browse the merged
+   contents of every library they can read. Playlists, likes, listens and
+   stats belong to the user, never to the library.
+7. **Edits are an overlay, applied deliberately.** File tags are read as
+   they are. The owner's edits are stored as a field-level overlay keyed by
+   track identity; effective tags = file tags + overlay, merged in core.
+   Edits start as a staged changeset showing a per-track diff; nothing
+   applies until the owner presses Apply. Batch edits (one field across
+   selected tracks, cover art for a selection) are first-class. Every
+   applied changeset is kept in history and can be reverted.
+8. **Writing to files is a separate, explicit, batchable action.** "Write
+   to files" takes a selection (track, album, whole changeset, everything
+   pending) and rewrites tags with lofty. Before each write the original
+   tag block is journaled, so any write can be undone. After a write, the
+   overlay fields that now match the file are cleared. Audio bytes are
+   never touched, so identity (decision 5) survives. How lofty is used is
+   decision 23.
+9. **The only automatic additions are ReplayGain and lyrics, and they go to
+   the database.** Background jobs may compute ReplayGain 2.0 (EBU R128,
+   track and album) and fetch lyrics. They store results in the database
+   only. Embedding them into files goes through decision 8 like any other
+   edit. Values already in the files always win over computed ones unless
+   the owner chooses otherwise. Nothing else changes without the owner.
+10. **ReplayGain is computed in Rust.** symphonia decodes, the `ebur128`
+    crate measures; no rsgain binary. Playback honors ReplayGain only when
+    the client setting is on (web and Android each have the setting:
+    off, track, album, auto).
+11. **Lyrics: local first, then LRCLIB.** Embedded lyrics and `.lrc`
+    sidecars win; otherwise a job asks LRCLIB (open, synced lyrics, no
+    key). Results are stored, never written to disk automatically.
+12. **Streaming qualities.** Original (FLAC or whatever the file is), Opus
+    (default 160 kbps) and MP3 320. Transcodes come from ffmpeg (the only
+    external binary, shipped in the image), streamed while encoding and
+    kept in a size-capped cache. Clients choose by setting and by network
+    (Wi-Fi, mobile, metered).
+13. **Listens are one log.** Clients report listens to the server (Android
+    queues offline and syncs). The server is the only scrobbler (Last.fm,
+    later ListenBrainz) and the listen log feeds stats, the dashboard and
+    Wrapped.
+14. **Social stays inside the server.** Friends are mutual links between
+    users of this server. Nothing is ever public: no share links, no
+    anonymous pages. Stats dashboards have a privacy scope per user: just
+    me (default), friends, everyone on the server.
+15. **Playlists.** Manual and smart (stored rule trees compiled to SQL).
+    Each playlist is private, shared read-only, or collaborative (chosen
+    per playlist); collaborators can add and remove, only the owner deletes
+    or renames.
+16. **Accounts and pairing.** Local accounts with an Argon2id-hashed
+    passphrase, created by an admin; no sign-up, no external login
+    providers for now. Phones pair through a QR/code shown on the phone and
+    approved in the logged-in web app; each device gets its own token,
+    listed, renamable and revocable in settings.
+17. **Accent colors are computed on the server.** At scan time the server
+    extracts a palette from each cover and stores a contrast-checked accent
+    so the web and Android tint identically.
+18. **The design system is semantic, playful and themeable.** New for
+    CDRack (not the WordWarZ set), dark-first. Semantic component and role
+    classes (`player-bar`, `cover-card`, `track-row`, `shelf`, `hero`...),
+    never utility classes. Tokens drive theming; the album accent flows in
+    through one custom property mixed with `color-mix()`. Motion is part of
+    the system (named durations and easings, `prefers-reduced-motion`
+    honored). Mobile-first and intrinsic, as in the earlier projects.
+19. **The web shell keeps playing.** HTMX boosted navigation swaps only the
+    main region; the player bar and queue are one persistent JS island
+    outside it (playback engine: decision 24; Media Session API). Strict
+    CSP, no inline script or style.
+20. **Scans are polled, not watched.** Library roots may be NFS, where
+    inotify does not work. Scans run on a schedule and on demand, and are
+    cheap thanks to the size+mtime short cut (decision 5).
+21. **Multi-disc albums are first-class.** Disc number, disc total and disc
+    subtitle are part of the model; album pages group by disc; queues and
+    album ReplayGain span all discs.
+
+Settled 2026-11-20 by the spikes:
+
+22. **S1: tags and identity hold.** lofty 0.25 reads every field the model
+    needs from FLAC (Vorbis comments) and MP3 (ID3v2.3 and 2.4): multi-value
+    artists, album artist, track and disc numbers with totals, disc
+    subtitle, compilation, sort names, dates, MusicBrainz ids, ReplayGain,
+    lyrics (Vorbis `LYRICS`, ID3 `USLT`), pictures. The identity of decision
+    5 survived every case tried: re-encode at three block sizes, retag with
+    a 400 KB cover, padding changes, rename and move, a leading ID3v2 on a
+    FLAC, ID3v2.3 to 2.4, APEv2, ID3v1 and Lyrics3v2 tails; a zeroed FLAC
+    MD5 falls back to the frame hash, which survives retags. Speed with
+    warm page cache: 3.7k files/s with tags, art and identity, 116k files/s
+    stat-only rescan, 900 MB/s MP3 payload hashing; the cold scan of the
+    real library is bound by disk or NFS reads, mostly the MP3 payloads.
+    Known gaps: M4A and Ogg/Opus originals untested (no encoder in the
+    sandbox; the step 3 report shows whether the library has any).
+23. **lofty is used one way only.** S1 showed that lofty's convenient paths
+    change tags nobody asked to change:
+    - the generic `Tag` API dropped an unknown Vorbis key (`MY_CUSTOM`) and
+      renamed `Comment` to `COMMENT`;
+    - default parsing rewrote `DISCNUMBER=2/3` into `DISCNUMBER=2` +
+      `DISCTOTAL=3` and `TRACKNUMBER=03` into `3`, on read and so on save;
+    - saving an ID3v2.3 file with default options upgraded it to 2.4, and
+      2.3 cannot hold 2.4-only frames (`TSST` disc subtitle, `TSOP`).
+    So: reads and writes go through the format types (`FlacFile` +
+    `VorbisComments`, `MpegFile` + `Id3v2Tag`) with
+    `ParseOptions::implicit_conversions(false)`, and ID3v2 is saved in the
+    version the file already has. The raw tag bag is what the file says;
+    normalizing (`2/3`, leading zeros, key case) is `cdrack-core`'s job.
+    Every write is verified: re-read the raw tags, and if anything beyond
+    the intended fields differs, restore the journaled original and report
+    it. An edit to a 2.4-only field on a 2.3 file is refused with an
+    explanation; upgrading the file to 2.4 is its own explicit choice.
+    lofty's MP3 duration was 29 ms short on a LAME file, so exact lengths
+    come from STREAMINFO and the LAME header, not from lofty's duration.
+24. **S2: the web player streams through MSE.** One `<audio>` element fed by
+    Media Source Extensions, one SourceBuffer; each track is appended at a
+    running offset with an append window cut to its exact sample count,
+    which the server sends with the track. The server delivers FLAC as
+    fragmented MP4 by stream copy (no re-encode, originals untouched).
+    Measured with a continuous tone split over two files, in Chromium 159
+    (sandbox) and Zen on Firefox 160 (owner's desktop): MSE with FLAC in
+    fMP4 is sample-exact (no gap, no click) and streams in both; two
+    `<audio>` elements leave a 7 to 14 ms gap; decoding whole tracks with
+    Web Audio is sample-exact for FLAC but holds about 200 MB of samples
+    per 10 minutes of music, so it is not the engine. Browsers without
+    FLAC-in-MP4 MSE fall back to two elements (not gapless). Zen reports no
+    MSE support for `audio/mpeg`, which does not matter: MP3 is never fed
+    to MSE as MP3 (below).
+    Open, not settled by the spike:
+    - MP3 originals: browser decoders keep 1152 extra samples, so the
+      server decodes MP3 (FFmpeg reads the LAME gapless header) and sends
+      FLAC in fMP4. With the spike's synthetic encoder a hole of about
+      10 ms remained in both browsers, the same shape, so it points at the
+      test file, not the engine; verify in step 7 with the image's ffmpeg
+      and real LAME files before calling MP3 gapless.
+    - Opus on the web is not gapless: Chromium clicks at the boundary, Zen
+      clicks repeatedly there (WebM and fMP4 alike). The web player
+      defaults to Original; Opus and MP3 320 stay selectable as data
+      savers, labeled as not gapless in the web player. Android plays Opus
+      through Media3 (phase 4) and is measured there.
+25. **S2: the shell pattern.** `<body hx-boost="true" hx-target="#main"
+    hx-select="#main" hx-swap="outerHTML">`, `hx-history-elt` on `#main`,
+    the player island outside it, htmx 2 configured with
+    `includeIndicatorStyles: false` and `allowEval: false`. Verified over
+    25 navigations including back and forward: the same audio element kept
+    playing, the player bar was never replaced, history restored the right
+    page, zero CSP violations. Test harness note: Playwright's in-page
+    polling (`wait_for_function`) uses eval and is blocked by our CSP, so
+    tests poll with `evaluate` from outside.
+
+## Roadmap
+
+1. Phase 1 (planned, `docs/plan-phase-1.md`): workspace, core tag model and
+   identity, scanner and catalog, accounts and libraries, design system,
+   browse and search, streaming and transcoding, the web player.
+2. Phase 2: metadata editor (changesets, batch, cover art, history,
+   write-back journal), ReplayGain job, lyrics job and display.
+3. Phase 3: playlists (manual, smart, shared, collaborative), friends,
+   listens, scrobbling, stats dashboard with privacy scopes.
+4. Phase 4: Android app (pairing, downloads, cache, offline listens, data
+   management), `cdrack-client` and `cdrack-ffi`.
+5. Phase 5: Wrapped.
+6. Maybe later: Subsonic door, ListenBrainz, external login providers.
+
+## Invariants
+
+- No library file is written outside the write-back action (decisions 4, 8).
+- No derived file is created inside a library root.
+- No metadata change applies without the owner pressing Apply.
+- A rescan never loses edits, playlists or listens of a track that moved.
+- Nothing is reachable without an account on this server.

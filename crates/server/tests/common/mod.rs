@@ -1,0 +1,54 @@
+//! Shared harness: a fresh database per test (dropped at the end) and the
+//! real router.
+#![allow(dead_code)]
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use cdrack_server::{AppState, MIGRATOR, router};
+use http_body_util::BodyExt as _;
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+use tower::ServiceExt as _;
+use uuid::Uuid;
+
+pub struct Db {
+    pub pool: PgPool,
+    admin: PgPool,
+    name: String,
+}
+
+impl Db {
+    /// None (and a SKIP line) when `CDRACK_TEST_DATABASE_URL` is unset.
+    pub async fn new() -> Option<Db> {
+        let Ok(base) = std::env::var("CDRACK_TEST_DATABASE_URL") else {
+            eprintln!("SKIP: CDRACK_TEST_DATABASE_URL unset");
+            return None;
+        };
+        let admin = PgPoolOptions::new().max_connections(1).connect(&base).await.unwrap();
+        let name = format!("cdrack_test_{}", Uuid::new_v4().simple());
+        sqlx::query(&format!("CREATE DATABASE {name}")).execute(&admin).await.unwrap();
+        let url = format!("{}/{name}", base.rsplit_once('/').unwrap().0);
+        let pool = PgPoolOptions::new().max_connections(8).connect(&url).await.unwrap();
+        MIGRATOR.run(&pool).await.unwrap();
+        Some(Db { pool, admin, name })
+    }
+
+    pub fn app(&self) -> Router {
+        router(AppState::new(self.pool.clone()))
+    }
+
+    /// Drop the database. Call at the end of every test.
+    pub async fn drop(self) {
+        self.pool.close().await;
+        sqlx::query(&format!("DROP DATABASE IF EXISTS {} WITH (FORCE)", self.name)).execute(&self.admin).await.unwrap();
+    }
+}
+
+/// One GET through the router: status and body as text.
+pub async fn get(app: &Router, path: &str) -> (StatusCode, String) {
+    let res = app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
+    let status = res.status();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&body).into_owned())
+}

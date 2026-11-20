@@ -1,0 +1,47 @@
+# DEVELOPMENT + TESTS: source bind-mounted, bacon rebuilds on change.
+#   make dev | make test | make lint
+# Not for deployment; see deploy/docker-compose.yml for that.
+services:
+  cdrack-server:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dev
+    container_name: cdrack-server-dev
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      DATABASE_URL: postgres://cdrack:cdrack@db:5432/cdrack
+      CDRACK_TEST_DATABASE_URL: postgres://cdrack:cdrack@db:5432/postgres
+      CDRACK_BIND: 0.0.0.0:8080
+      CDRACK_CACHE_DIR: /cache
+      RUST_LOG: ${RUST_LOG:-debug}
+    volumes:
+      - ..:/app
+      - cargo-registry:/usr/local/cargo/registry
+      - target:/app/target
+      - cache-dev:/cache
+      - ${CDRACK_MUSIC_DIR:-../data/music}:/music:ro
+
+  db:
+    image: postgres:17
+    container_name: cdrack-server-dev-db
+    environment:
+      POSTGRES_USER: cdrack
+      POSTGRES_PASSWORD: cdrack
+      POSTGRES_DB: cdrack
+    volumes:
+      - db-dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cdrack"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  cargo-registry:
+  target:
+  cache-dev:
+  db-dev:

@@ -1,0 +1,25 @@
+[package]
+name = "cdrack-server"
+description = "CDRack server: catalog, scanner, streaming, the web app and the API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+cdrack-core.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+axum = "0.8.9"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time", "fs"] }
+tower-http = { version = "0.7", features = ["compression-gzip", "trace"] }
+# Pinned to 0.8.x: sqlx 0.9 needs rustc >= 1.94. Runtime queries only (no
+# compile-time query macros), so builds never need a live database.
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "migrate", "macros"] }
+uuid = { version = "1", features = ["v4"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
