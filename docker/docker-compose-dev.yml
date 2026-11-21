@@ -24,7 +24,9 @@ services:
       CDRACK_CACHE_DIR: /cache
       # Plain http in development: browsers drop Secure cookies there.
       CDRACK_COOKIE_SECURE: "off"
-      RUST_LOG: ${RUST_LOG:-debug}
+      # Debug for CDRack itself; the tag library and sqlx stay at info (at
+      # debug they log every tag block and every query).
+      RUST_LOG: ${RUST_LOG:-info,cdrack_server=debug,cdrack_core=debug}
     volumes:
       - ..:/app
       - cargo-registry:/usr/local/cargo/registry

@@ -32,7 +32,7 @@ owner: run `report` on the real library. Step 4 (accounts, libraries,
 admin pages) built (decision 30). Step 5 (design system and shell) built
 (decision 31). Step 6 (browse and search) built (decision 32). Step 7
 (streaming) built (decision 33). Step 8 (the web player) built (decision
-34); the owner confirmed smooth playback in Zen after the 0:45 fix. Step 9
+34); the owner confirmed smooth playback in Zen after the 0:45 fix. Mixed formats in one queue (44.1/16, 48/24, 44.1/16 as one tone) verified gapless in Chromium: the per-track init segment switches the SourceBuffer without a gap or click. Step 9
 (deploy and hand-off) prepared: the operator guide, the repo README with
 screenshots of a made-up library, `.dockerignore`, the local image stack
 ready for `make up`. Phase 1 closes on the owner's exit criteria: the

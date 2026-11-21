@@ -9,13 +9,20 @@ use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // The report is read by a person: warnings only, whatever RUST_LOG says
+    // (debug logging buried it in the tag library's chatter).
+    let filter = if args.first().map(String::as_str) == Some("report") {
+        EnvFilter::new("warn")
+    } else {
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))
+    };
     tracing_subscriber::fmt()
         // Color codes only on a terminal: in a container they would land in
         // the log and break parsers.
         .with_ansi(std::io::stdout().is_terminal())
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+        .with_env_filter(filter)
         .init();
-    let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
 
     // The report needs no database and no configuration.
