@@ -14,6 +14,7 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 use cdrack_core::album::{self, AlbumArtist, Issue, Placed};
 use cdrack_core::identity::{Container, Identity};
+use cdrack_core::leftovers::{self, Agreement};
 use cdrack_core::model::Track;
 use cdrack_core::normalize::{disc_marker, fold, strip_disc_suffix};
 use cdrack_core::tags::{TagBag, TagFormat};
@@ -338,6 +339,66 @@ pub fn report(root: &Path, workers: usize) -> Result<String> {
         .count();
     let title_suffix =
         tracks.iter().filter(|t| t.album.as_deref().is_some_and(|a| strip_disc_suffix(a).1.is_some())).count();
+    // Leftover tags (phase 2 step 5 cleans them up, with the owner).
+    let kind = |c: Container| match c {
+        Container::Flac => "FLAC",
+        Container::Mpeg => "MP3",
+        Container::Mp4 => "M4A",
+        Container::Ogg => "Ogg",
+        Container::Unknown => "other",
+    };
+    let tag = |f: TagFormat| match f {
+        TagFormat::Vorbis => "Vorbis",
+        TagFormat::Id3v2(_) => "ID3v2",
+        TagFormat::Id3v1 => "ID3v1",
+        TagFormat::Ape => "APE",
+        TagFormat::Mp4 => "MP4",
+    };
+    let mut per_kind: BTreeMap<String, (usize, BTreeMap<&str, [usize; 3]>)> = BTreeMap::new();
+    let (mut no_own, mut differing, mut by_container) = (0, 0, BTreeMap::<&str, usize>::new());
+    for (_, p) in &ok {
+        *by_container.entry(kind(p.container)).or_default() += 1;
+        let own = p.bags.iter().find(|b| leftovers::is_own(p.container, b.format));
+        let lefts: Vec<&TagBag> = p.bags.iter().filter(|b| !leftovers::is_own(p.container, b.format)).collect();
+        if lefts.is_empty() {
+            continue;
+        }
+        if own.is_none() {
+            no_own += 1;
+        }
+        let mut differs = false;
+        for l in lefts {
+            let e = per_kind.entry(format!("{} with {}", kind(p.container), tag(l.format))).or_default();
+            e.0 += 1;
+            for (field, a) in leftovers::compare(own, l) {
+                let slot = match a {
+                    Agreement::Agrees => 0,
+                    Agreement::Adds => 1,
+                    Agreement::Conflicts => 2,
+                };
+                differs |= slot > 0;
+                e.1.entry(field.name()).or_default()[slot] += 1;
+            }
+        }
+        differing += usize::from(differs);
+    }
+    writeln!(w, "\nLeftover tags (each file's own tag: Vorbis in FLAC, ID3v2 in MP3)")?;
+    if per_kind.is_empty() {
+        writeln!(w, "  none")?;
+    }
+    for (label, (files, fields)) in &per_kind {
+        let of = label.split(' ').next().and_then(|k| by_container.get(k)).copied().unwrap_or(0);
+        writeln!(w, "  {label:<24} {files} of {of} files")?;
+        let line: Vec<String> = fields.iter().map(|(f, [a, b, c])| format!("{f} {a}/{b}/{c}")).collect();
+        if !line.is_empty() {
+            writeln!(w, "    fields agree/add/conflict: {}", line.join(", "))?;
+        }
+    }
+    if !per_kind.is_empty() {
+        writeln!(w, "  without an own tag (a leftover is the only tag)  {no_own} files")?;
+        writeln!(w, "  where a leftover adds or conflicts  {differing} files")?;
+    }
+
     writeln!(w, "\nDiscs")?;
     writeln!(w, "  disc number written as   {}", counts(&disc_forms))?;
     writeln!(w, "  disc folders             {disc_dirs} of {} folders with audio", dirs.len())?;

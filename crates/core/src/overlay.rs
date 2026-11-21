@@ -269,6 +269,65 @@ impl Overlay {
     }
 }
 
+/// What one change does to an overlay field (phase 2 step 2): set it, clear
+/// it (hide the file's value), or unset it (back to the file's value).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FieldEdit {
+    Set(Value),
+    Clear,
+    Unset,
+}
+
+impl FieldEdit {
+    /// The stored form: `set` with the value as JSON, `clear` or `unset`
+    /// without one.
+    pub fn to_row(&self) -> (&'static str, Option<serde_json::Value>) {
+        match self {
+            FieldEdit::Set(v) => ("set", Some(serde_json::to_value(v).expect("a value serializes"))),
+            FieldEdit::Clear => ("clear", None),
+            FieldEdit::Unset => ("unset", None),
+        }
+    }
+
+    /// Back from the stored form; the value is checked against the field.
+    pub fn from_row(field: Field, edit: &str, value: Option<&serde_json::Value>) -> Option<FieldEdit> {
+        match (edit, value) {
+            ("set", Some(v)) => {
+                serde_json::from_value::<Value>(v.clone()).ok()?.checked(field).ok().map(FieldEdit::Set)
+            }
+            ("clear", None) => Some(FieldEdit::Clear),
+            ("unset", None) => Some(FieldEdit::Unset),
+            _ => None,
+        }
+    }
+}
+
+impl Overlay {
+    /// The field's state as the edit that would produce it.
+    pub fn state(&self, field: Field) -> FieldEdit {
+        match self.fields.get(&field) {
+            None => FieldEdit::Unset,
+            Some(None) => FieldEdit::Clear,
+            Some(Some(v)) => FieldEdit::Set(v.clone()),
+        }
+    }
+
+    /// Apply one edit; a set value is checked (`Value::checked`).
+    pub fn edit(&mut self, field: Field, edit: FieldEdit) -> Result<(), OverlayError> {
+        match edit {
+            FieldEdit::Set(v) => self.set(field, v),
+            FieldEdit::Clear => {
+                self.clear(field);
+                Ok(())
+            }
+            FieldEdit::Unset => {
+                self.unset(field);
+                Ok(())
+            }
+        }
+    }
+}
+
 /// The track the catalog shows: file tags, then the owner's overlay, then a
 /// title from the file name when neither has one. The only place a catalog
 /// track is built.
@@ -426,5 +485,21 @@ mod tests {
             assert_eq!(Field::from_name(f.name()), Some(f));
             assert_eq!(serde_json::to_value(f).unwrap(), serde_json::json!(f.name()));
         }
+    }
+
+    #[test]
+    fn field_edits_round_trip_and_reproduce_the_state() {
+        for e in [FieldEdit::Set(Value::List(vec!["A".into(), "B".into()])), FieldEdit::Clear, FieldEdit::Unset] {
+            let (kind, value) = e.to_row();
+            assert_eq!(FieldEdit::from_row(Field::Artists, kind, value.as_ref()), Some(e.clone()));
+            let mut o = Overlay::default();
+            o.edit(Field::Artists, e.clone()).unwrap();
+            assert_eq!(o.state(Field::Artists), e, "state gives back the edit");
+        }
+        assert_eq!(FieldEdit::from_row(Field::TrackNumber, "set", Some(&serde_json::json!("x"))), None);
+        assert_eq!(FieldEdit::from_row(Field::Title, "clear", Some(&serde_json::json!("x"))), None);
+        assert_eq!(FieldEdit::from_row(Field::Title, "set", None), None);
+        let mut o = Overlay::default();
+        assert!(o.edit(Field::Title, FieldEdit::Set(Value::Text("  ".into()))).is_err());
     }
 }

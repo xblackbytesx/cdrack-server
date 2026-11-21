@@ -4,6 +4,7 @@
 pub mod accounts;
 pub mod art;
 pub mod browse;
+pub mod changesets;
 pub mod cli;
 pub mod config;
 pub mod libraries;

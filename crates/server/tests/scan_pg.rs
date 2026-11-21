@@ -329,3 +329,46 @@ fn the_report_shows_structure_only() {
         assert!(text.contains(expected), "missing {expected:?}:\n{text}");
     }
 }
+
+/// 128 bytes at the end of an MP3: title, artist, album, year, comment with
+/// a track number (ID3v1.1), and the genre byte.
+fn id3v1(title: &str, track: u8, genre: u8) -> Vec<u8> {
+    let field = |s: &str, n: usize| {
+        let mut b = s.as_bytes().to_vec();
+        b.resize(n, 0);
+        b
+    };
+    let mut t = b"TAG".to_vec();
+    t.extend(field(title, 30));
+    t.extend(field("Artist", 30));
+    t.extend(field("Album", 30));
+    t.extend(b"1999");
+    t.extend(field("", 28));
+    t.extend([0, track, genre]);
+    t
+}
+
+#[test]
+fn id3v1_genre_bytes_read_as_names_and_agree_with_id3v2() {
+    use cdrack_core::leftovers::{self, Agreement};
+    use cdrack_core::overlay::Field;
+    use cdrack_core::tags::TagFormat;
+    let dir = std::env::temp_dir().join(format!("cdrack-id3v1-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let audio = audio::mp3_audio(9, FRAMES);
+    for (name, byte, expect) in [("rock.mp3", 17u8, Some("Rock")), ("none.mp3", 255, None)] {
+        let mut bytes = audio::id3v24(&[("TIT2", "Song"), ("TCON", "Rock")], None);
+        bytes.extend(&audio);
+        bytes.extend(id3v1("Song", 1, byte));
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let p = cdrack_server::probe::probe(&path).unwrap();
+        let v1 = p.bags.iter().find(|b| b.format == TagFormat::Id3v1).expect("an ID3v1 bag");
+        let genre = v1.entries.iter().find(|e| e.key == "GENRE").map(|e| e.value.as_str());
+        assert_eq!(genre, expect, "{name}");
+        let own = p.bags.iter().find(|b| b.format.is_id3v2());
+        let genres = leftovers::compare(own, v1).into_iter().find(|(f, _)| *f == Field::Genres);
+        assert_eq!(genres.map(|g| g.1), expect.map(|_| Agreement::Agrees), "{name}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

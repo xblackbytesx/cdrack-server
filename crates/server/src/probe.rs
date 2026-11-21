@@ -11,6 +11,7 @@ use std::io;
 use std::os::unix::fs::FileExt as _;
 use std::path::Path;
 
+use cdrack_core::genres;
 use cdrack_core::identity::{self, Container, Identity, Source};
 use cdrack_core::stream::{self, StreamInfo};
 use cdrack_core::tags::{Entry, Picture, TagBag, TagFormat};
@@ -166,7 +167,8 @@ pub fn probe(path: &Path) -> Result<Probe, ProbeError> {
                 add("YEAR", t.year.map(|y| y.to_string()));
                 add("COMMENT", t.comment.clone());
                 add("TRACKNUMBER", t.track_number.map(|n| n.to_string()));
-                add("GENRE", t.genre.map(|g| g.to_string()));
+                // A byte into the ID3v1 list; 255 and unknown numbers mean none.
+                add("GENRE", t.genre.and_then(|g| genres::id3v1(g.into())).map(str::to_string));
                 bags.push(b);
             }
             let p = f.properties();

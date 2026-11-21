@@ -44,7 +44,8 @@ mirror (Gitea ignores it once `.gitea/` exists). v0.1.0 tagged and
 deployed on the owner's NAS 2026-11-21 (privacybox `apps/cdrack`, behind
 Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`; step 0
 (spikes S3 and S4) done 2026-11-21, decisions 35 and 36; step 1
-(overlay and effective tags) built, decision 37. v0.1.1 fixed the
+(overlay and effective tags) built, decision 37; step 2 (changesets,
+apply, history, revert) built, decision 38. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -76,6 +77,7 @@ a week of household use.
 - `cdrack-server`: storage (sqlx, Postgres), scanner, jobs, streaming and
   transcoding, auth, the web app (askama templates + HTMX), the API. The
   binary. Built: `probe` (lofty reader), `walk`, `scan`, `art`, `report`,
+  `changesets` (the owner's edits: stage, apply, revert),
   `accounts`, `libraries`, `throttle`, `web` (sign-in, settings, admin
   pages; askama templates in `templates/`, embedded `static/`), `cli`,
   `config`.
@@ -437,6 +439,21 @@ Settled 2026-11-20 in step 3 (scanner and catalog):
         (as Vorbis holds several values), so readings are unchanged; a
         test scans such an MP3 into Postgres. The report never touches the
         database, which is why it did not show (v0.1.1).
+      - Leftover tags (2026-11-21, for phase 2 step 5's cleanup): every
+        file has one own tag (Vorbis in FLAC, ID3v2 in MP3, MP4 atoms);
+        `core::leftovers` compares any other tag with it field by field
+        through the model (agrees, adds, conflicts; an ID3v1 cut of 30
+        characters agrees). The report counts per leftover kind and field,
+        and the files whose only tag is a leftover. The owner's run: 1149
+        FLACs carry ID3v2, 43 MP3s APE, 429 MP3s ID3v1; every MP3 has
+        ID3v2; 1341 files have a leftover that adds or conflicts. In the
+        FLACs, ID3v2 adds a track total to all 1149 and conflicts on album
+        (318), genres (130), artists (56) and title (14). Every ID3v1 genre
+        conflicted: the probe stored the genre byte as a number (`17`),
+        not its name. Fixed; byte 255 and numbers outside the list mean no
+        genre (a test reads such files). Rerun: 219 agree, 191 still
+        conflict (ID3v1's fixed list cannot hold every genre; the cleanup
+        removes ID3v1 either way, and it adds nothing).
       - The report shows progress and stops on Ctrl-C (also as PID 1);
         lofty's "ID3v2 cannot be rewritten" warning is silenced.
 
@@ -693,8 +710,9 @@ Settled 2026-11-21 by the phase 2 spikes (S3 and S4):
       leading ID3v2 tag, as players read them; edits go to the Vorbis
       comments and the ID3v2 tag stays a read-only fallback, kept byte
       for byte. Phase 1 read the ID3v2 first (changed with the owner's OK,
-      2026-11-21; readings change only where the two disagree, about 200
-      files).
+      2026-11-21; readings change only where the two disagree, in the
+      1149 FLACs that carry both, counted by the leftover report; an early
+      estimate of 200 came from a partial run).
 36. **S4: ReplayGain with symphonia 0.6.1 and ebur128 0.1.11.** Against
     FFmpeg's `ebur128` filter on generated tones, pink noise, a sweep,
     silence with a quiet passage (gating), mono, 24/96, MP3 and AAC:
@@ -743,6 +761,41 @@ Settled 2026-11-21 in phase 2 step 1 (overlay and effective tags):
       file's own tag (Vorbis, MP4) first, then ID3v2, APE, ID3v1 (decision
       35). ID3 genre numbers are resolved only when the ID3v2 bag supplies
       the genre.
+
+Settled 2026-11-21 in phase 2 step 2 (changesets):
+
+38. **Changesets, apply, history and revert, as built.**
+    - `changesets (library, author, state draft|applied|reverted, reverts,
+      note, created_at, applied_at)` and `changes (changeset, track, field,
+      edit set|clear|unset, value, before, prior_edit, prior_value)`.
+      `core::overlay::FieldEdit` is what a change does to an overlay field;
+      unset means back to the file's value.
+    - Staging records `before`, the effective value at that moment.
+      Staging a field again replaces the change; a change that leaves the
+      overlay as it is drops out; a bad value, or a track that is not
+      present in the library, stages nothing (all or nothing).
+    - Apply runs under the library's scan lock (`scan::edit_library`), in
+      one transaction with the regroup: every change is checked against
+      its track's effective value now, and any difference (another
+      changeset, a retagged file, a missing file) refuses the whole
+      changeset and lists the stale changes; restaging takes the new
+      value. Then the overlay rows are written with the changeset's id,
+      each change keeps the overlay field it replaced, and the library is
+      regrouped. While a scan runs, Apply answers busy and changes nothing.
+      A cover that fails after the commit is logged and made by the next
+      scan.
+    - Revert stages a new draft that puts back each replaced overlay field
+      (an open revert draft is reused). A field a later changeset changed
+      is skipped and named, as is a track whose file is missing, so a
+      revert never silently undoes newer work. Applying the revert marks
+      the original `reverted`; a revert can itself be reverted. Applied
+      changesets are never edited or deleted; drafts can be discarded.
+    - Only the library's current owner sees, stages, applies and reverts;
+      to anyone else, admins included, a changeset does not exist
+      (not found). Tests check the stale refusal and the revert skip fail
+      when their guards are removed.
+    - The editor and diff pages are step 3; this step is the service and
+      its tests.
 
 ## Roadmap
 

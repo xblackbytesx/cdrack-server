@@ -185,22 +185,73 @@ async fn walk_roots(pool: &PgPool, library_id: i64) -> Result<Vec<Root>> {
 /// so their columns go back to the file's values (tracks that still have an
 /// overlay are always rewritten). Busy when a scan holds the library.
 pub async fn regroup_library(pool: &PgPool, library_id: i64, settings: &Settings, refresh: &[i64]) -> Result<Outcome> {
+    struct Regroup(Vec<i64>);
+    impl Edit for Regroup {
+        type Output = ();
+        async fn run(self, _tx: &mut Transaction<'_, Postgres>) -> Result<((), Option<Vec<i64>>)> {
+            Ok(((), Some(self.0)))
+        }
+    }
+    Ok(match edit_library(pool, library_id, settings, Regroup(refresh.to_vec())).await? {
+        Locked::Done((), albums) => Outcome::Done(Summary { albums, ..Summary::default() }),
+        Locked::Busy => Outcome::Busy,
+    })
+}
+
+/// Writes to the catalog that change effective tags (the owner's edits),
+/// run by `edit_library` under the library's lock.
+pub trait Edit: Send {
+    type Output: Send;
+    /// The edit's writes, and the tracks whose tag columns must follow
+    /// (tracks with an overlay always do). `None` rolls the transaction
+    /// back and skips the regroup: a refusal the output explains.
+    fn run(
+        self,
+        tx: &mut Transaction<'_, Postgres>,
+    ) -> impl Future<Output = Result<(Self::Output, Option<Vec<i64>>)>> + Send;
+}
+
+#[derive(Debug)]
+pub enum Locked<T> {
+    /// The edit's output and, when it committed, the number of albums.
+    Done(T, usize),
+    /// A scan or another edit holds the library.
+    Busy,
+}
+
+/// Run `edit` and the regroup it causes in one transaction, under the
+/// library's lock (so no scan or other edit runs in between), then make
+/// the covers. The lock connection is closed on every outcome.
+pub async fn edit_library<E: Edit>(
+    pool: &PgPool,
+    library_id: i64,
+    settings: &Settings,
+    edit: E,
+) -> Result<Locked<E::Output>> {
     let mut lock = pool.acquire().await?;
     let got: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
         .bind(LOCK_BASE + library_id)
         .fetch_one(&mut *lock)
         .await?;
     if !got {
-        return Ok(Outcome::Busy);
+        return Ok(Locked::Busy);
     }
     let result = async {
         let roots = walk_roots(pool, library_id).await?;
         let mut tx = pool.begin().await?;
-        let jobs = regroup(&mut tx, library_id, &roots, refresh).await?;
-        let summary = Summary { albums: jobs.len(), ..Summary::default() };
+        let (out, refresh) = edit.run(&mut tx).await?;
+        let Some(refresh) = refresh else {
+            tx.rollback().await?;
+            return Ok(Locked::Done(out, 0));
+        };
+        let jobs = regroup(&mut tx, library_id, &roots, &refresh).await?;
+        let albums = jobs.len();
         tx.commit().await?;
-        covers(pool, jobs, &roots, settings).await?;
-        Ok(Outcome::Done(summary))
+        // The edit is in; a cover that fails is made again by the next scan.
+        if let Err(e) = covers(pool, jobs, &roots, settings).await {
+            tracing::warn!(library = library_id, "covers after an edit: {e:#}");
+        }
+        Ok(Locked::Done(out, albums))
     }
     .await;
     // As in scan_library: closing the connection releases the lock, on

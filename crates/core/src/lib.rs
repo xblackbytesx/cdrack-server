@@ -14,6 +14,7 @@ pub mod accent;
 pub mod album;
 pub mod genres;
 pub mod identity;
+pub mod leftovers;
 pub mod model;
 pub mod normalize;
 pub mod overlay;

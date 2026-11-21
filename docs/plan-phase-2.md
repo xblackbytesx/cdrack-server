@@ -23,8 +23,9 @@ From the report of 2026-11-21 (11790 files, 893 albums):
   track needs a computed value.
 - Lyrics in 1%; 12 files with synced lyrics; no `.lrc` count yet (the
   walker does not list them; step 7 adds them to the report).
-- Formats to write: FLAC 11210 (about 200 with a leading ID3v2 tag), MP3
-  574 (ID3v2.3 1338 blocks, 2.4 385, APE 43, ID3v1 429). M4A (6) is
+- Formats to write: FLAC 11210 (1149 with a leading ID3v2 tag), MP3 574
+  (all with ID3v2, APE 43, ID3v1 429; ID3v2 blocks over both formats:
+  2.3 1338, 2.4 385). M4A (6) is
   editable through the overlay but not written back in this phase.
 
 ## In scope
@@ -120,6 +121,9 @@ exist.
 
 ## Step 2: changesets, apply, history, revert
 
+**Done 2026-11-21** (decision 38). The service and its tests; the pages
+come with the editor in step 3.
+
 - `changesets (id, library_id, author, state draft|applied|reverted,
   created_at, applied_at, note)` and `changes (changeset_id, track_id,
   field, before, after)`, `before` being the effective value when the
@@ -176,6 +180,20 @@ is missing). FLAC and MP3 only, as S3 settled.
 - Undo a write from the journal (the same verification in reverse).
 - A 2.4-only field on an ID3v2.3 file is refused with the reason; making
   the file 2.4 is its own explicit choice (decision 23).
+- Clean up leftover tags (the owner asked, 2026-11-21): every file keeps
+  one tag, its own (Vorbis comments in a FLAC, ID3v2 in an MP3); the
+  leftovers (an ID3v2 tag in front of a FLAC, APE and ID3v1 on an MP3) are
+  compared with it field by field. The preview shows duplicates (removed),
+  extras only a leftover has (copied into the own tag first), conflicts
+  (the own tag wins unless the owner picks the leftover's value per
+  field), and frames with no equivalent, named before they go. MP3Gain's
+  `MP3GAIN_UNDO` (11 files) is kept unless its own checkbox is ticked: it
+  is the only way to reverse MP3Gain's change to the audio. Same journal,
+  verification and undo as every write.
+- Before that, the report measures it: FLACs with a leading ID3v2 tag,
+  and per field how many leftovers agree, add a value, or conflict with
+  the file's own tag (counts only). Built 2026-11-21 (`core::leftovers`,
+  shared with the cleanup).
 
 ## Step 6: the ReplayGain job
 
