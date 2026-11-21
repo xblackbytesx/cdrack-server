@@ -1,5 +1,5 @@
-//! The effective track: what the catalog shows, built from the tag bags as
-//! read plus the owner's overlay (decision 7, empty until phase 2).
+//! A track as its file tags say. The catalog shows it with the owner's
+//! overlay laid over it: `overlay::effective`.
 //!
 //! Values are kept as tagged (trimmed); only numbers, dates, flags, ids and
 //! gains are parsed. Grouping and sorting use `normalize`, never these
@@ -7,7 +7,7 @@
 
 use crate::genres;
 use crate::normalize::{number, parse_bool, parse_position, parse_year};
-use crate::tags::TagBag;
+use crate::tags::{TagBag, TagFormat};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Track {
@@ -123,29 +123,52 @@ const R128_ALBUM: Keys = Keys { text: &["R128_ALBUM_GAIN"], id3: &[] };
 const LYRICS: Keys = Keys { text: &["LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "\u{a9}lyr"], id3: &["USLT:*"] };
 const SYNCED_LYRICS: Keys = Keys { text: &[], id3: &["SYLT:*", "SYLT"] };
 
-/// Tag bags in priority order (ID3v2 before APE before ID3v1); for each
-/// field the first bag that has it wins.
-struct Bags<'a>(&'a [TagBag]);
+/// Tag bags in priority order; for each field the first bag that has it
+/// wins. The file's own tag comes first (Vorbis comments in a FLAC, MP4
+/// atoms), then ID3v2, APE, ID3v1: a leading ID3v2 tag in a FLAC is a
+/// fallback, as players read it (decision 35). The order is decided here, so
+/// bags stored in any order read the same.
+struct Bags<'a>(Vec<&'a TagBag>);
+
+fn rank(f: TagFormat) -> u8 {
+    match f {
+        TagFormat::Vorbis | TagFormat::Mp4 => 0,
+        TagFormat::Id3v2(_) => 1,
+        TagFormat::Ape => 2,
+        TagFormat::Id3v1 => 3,
+    }
+}
 
 impl<'a> Bags<'a> {
-    fn all(&self, k: &Keys) -> Vec<&'a str> {
-        self.0
-            .iter()
-            .map(|b| b.values(if b.format.is_id3v2() { k.id3 } else { k.text }))
-            .find(|v| !v.is_empty())
-            .unwrap_or_default()
+    fn new(bags: &'a [TagBag]) -> Self {
+        let mut v: Vec<&TagBag> = bags.iter().collect();
+        v.sort_by_key(|b| rank(b.format));
+        Bags(v)
     }
 
-    fn one(&self, k: &Keys) -> Option<&'a str> {
+    fn keys(b: &TagBag, k: &'a Keys) -> &'a [&'static str] {
+        if b.format.is_id3v2() { k.id3 } else { k.text }
+    }
+
+    /// The first bag that has values for `k`, and those values.
+    fn source(&self, k: &'a Keys) -> Option<(&'a TagBag, Vec<&'a str>)> {
+        self.0.iter().map(|b| (*b, b.values(Self::keys(b, k)))).find(|(_, v)| !v.is_empty())
+    }
+
+    fn all(&self, k: &'a Keys) -> Vec<&'a str> {
+        self.source(k).map(|(_, v)| v).unwrap_or_default()
+    }
+
+    fn one(&self, k: &'a Keys) -> Option<&'a str> {
         self.all(k).into_iter().next()
     }
 
-    fn string(&self, k: &Keys) -> Option<String> {
+    fn string(&self, k: &'a Keys) -> Option<String> {
         self.one(k).map(str::to_string)
     }
 
-    fn has(&self, k: &Keys) -> bool {
-        self.0.iter().any(|b| b.has(if b.format.is_id3v2() { k.id3 } else { k.text }))
+    fn has(&self, k: &'a Keys) -> bool {
+        self.0.iter().any(|b| b.has(Self::keys(b, k)))
     }
 
     /// ID3v2.3 keeps the year in `TYER` and day and month in `TDAT` (DDMM).
@@ -165,8 +188,7 @@ impl<'a> Bags<'a> {
 impl Track {
     /// The track as its tags say, bags in priority order.
     pub fn from_tags(bags: &[TagBag]) -> Track {
-        let b = Bags(bags);
-        let id3 = bags.first().is_some_and(|x| x.format.is_id3v2());
+        let b = Bags::new(bags);
 
         let artist_values = b.all(&ARTIST);
         let artist = (!artist_values.is_empty()).then(|| artist_values.join(", "));
@@ -183,7 +205,10 @@ impl Track {
         let original_date = b.string(&ORIGINAL_DATE);
 
         let mut genres: Vec<String> = Vec::new();
-        for v in b.all(&GENRE) {
+        // ID3 numeric genres (`(17)`) only mean something in an ID3v2 bag.
+        let (genre_bag, genre_values) = b.source(&GENRE).unzip();
+        let id3 = genre_bag.is_some_and(|x| x.format.is_id3v2());
+        for v in genre_values.unwrap_or_default() {
             for part in v.split(';') {
                 let g = if id3 { genres::tcon(part) } else { Some(part.trim().to_string()) };
                 if let Some(g) = g.filter(|g| !g.is_empty())
@@ -243,22 +268,6 @@ impl Track {
             has_picture: bags.iter().any(|x| !x.pictures.is_empty()),
         }
     }
-}
-
-/// The owner's field-level edits (decision 7). Phase 2 fills this in; until
-/// then applying it changes nothing.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Overlay {}
-
-impl Overlay {
-    pub fn apply(&self, track: Track) -> Track {
-        track
-    }
-}
-
-/// Effective tags = file tags + overlay (decision 7).
-pub fn effective(bags: &[TagBag], overlay: &Overlay) -> Track {
-    overlay.apply(Track::from_tags(bags))
 }
 
 fn owned(v: Vec<&str>) -> Vec<String> {
@@ -326,7 +335,7 @@ impl Track {
 /// zero (`DISCNUMBER=0` means no disc number), `0`/`no` for a flag, or not a
 /// UUID for a MusicBrainz id. Labels only, for the library report.
 pub fn tagged_but_unread(bags: &[TagBag], t: &Track) -> Vec<&'static str> {
-    let b = Bags(bags);
+    let b = Bags::new(bags);
     let checks: [(&str, &Keys, bool); 9] = [
         ("title", &TITLE, t.title.is_some()),
         ("album artist", &ALBUM_ARTIST, t.album_artist.is_some()),
@@ -344,7 +353,7 @@ pub fn tagged_but_unread(bags: &[TagBag], t: &Track) -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tags::{Picture, TagFormat};
+    use crate::tags::Picture;
 
     const REL: &str = "0b3f3b5c-2c3a-4a7e-9a4e-1c2d3e4f5a6b";
     const ART1: &str = "1b3f3b5c-2c3a-4a7e-9a4e-1c2d3e4f5a6b";
@@ -521,6 +530,19 @@ mod tests {
     }
 
     #[test]
+    fn a_flac_reads_its_vorbis_comments_before_a_leading_id3v2() {
+        // The probe stores the ID3v2 bag first; the order is the model's call.
+        let id3 = TagBag::new(TagFormat::Id3v2(3)).with("TIT2", "Stale").with("TCON", "(17)").with("TALB", "Only here");
+        let v = vorbis().with("TITLE", "Current").with("GENRE", "Shoegaze");
+        let t = Track::from_tags(&[id3.clone(), v]);
+        assert_eq!(t.title.as_deref(), Some("Current"));
+        assert_eq!(t.genres, ["Shoegaze"], "not read as an ID3 number, and Vorbis wins");
+        assert_eq!(t.album.as_deref(), Some("Only here"), "ID3v2 is still the fallback");
+        // An ID3v2 genre number still resolves when ID3v2 supplies it.
+        assert_eq!(Track::from_tags(&[id3, vorbis().with("TITLE", "x")]).genres, ["Rock"]);
+    }
+
+    #[test]
     fn disc_total_tags_and_alternate_names() {
         let t = Track::from_tags(&[vorbis().with("DISCNUMBER", "1").with("TOTALDISCS", "2").with("ALBUM ARTIST", "X")]);
         assert_eq!((t.disc_number, t.disc_total), (Some(1), Some(2)));
@@ -536,12 +558,6 @@ mod tests {
         assert_eq!(t.track_number, None);
         assert!(!t.compilation);
         assert_eq!(Track::from_tags(&[]), Track::default());
-    }
-
-    #[test]
-    fn overlay_is_a_no_op_until_phase_2() {
-        let bags = [vorbis().with("TITLE", "x")];
-        assert_eq!(effective(&bags, &Overlay::default()), Track::from_tags(&bags));
     }
 
     #[test]

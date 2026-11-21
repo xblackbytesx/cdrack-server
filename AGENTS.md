@@ -42,8 +42,10 @@ with the `REGISTRY_TOKEN` secret); `deploy/` and privacybox's
 `apps/cdrack-server` pull that image. `.github/` stays for a public GitHub
 mirror (Gitea ignores it once `.gitea/` exists). v0.1.0 tagged and
 deployed on the owner's NAS 2026-11-21 (privacybox `apps/cdrack`, behind
-Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`, waiting
-on the owner's go. Phase 1 closes on the owner's exit criteria: the
+Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`; step 0
+(spikes S3 and S4) done 2026-11-21, decisions 35 and 36; step 1
+(overlay and effective tags) built, decision 37. v0.1.1 fixed the
+first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
 
@@ -67,8 +69,9 @@ a week of household use.
 - `cdrack-core`: pure, no IO. Built: `tags` (raw tag bag), `model`
   (effective track, overlay hook), `album` (grouping, discs, issues),
   `identity` (audio identity over a `Source` trait, the ladder),
-  `stream` (exact sample counts), `accent`, `normalize`, `genres`. Planned: the overlay merge itself (phase 2),
-  smart playlist rules, quality selection. Shared with Android through
+  `stream` (exact sample counts), `accent`, `normalize`, `genres`,
+  `overlay` (the owner's edits and `effective`, phase 2). Planned: smart
+  playlist rules, quality selection. Shared with Android through
   ffi.
 - `cdrack-server`: storage (sqlx, Postgres), scanner, jobs, streaming and
   transcoding, auth, the web app (askama templates + HTMX), the API. The
@@ -162,7 +165,10 @@ Settled 2026-11-20:
    stats belong to the user, never to the library.
 7. **Edits are an overlay, applied deliberately.** File tags are read as
    they are. The owner's edits are stored as a field-level overlay keyed by
-   track identity; effective tags = file tags + overlay, merged in core.
+   track id (refined 2026-11-21: two tracks may share an identity, decision
+   5, and an edit to one must not reach the other; the scan ladder carries
+   the id through moves and retags); effective tags = file tags + overlay,
+   merged in core.
    Edits start as a staged changeset showing a per-track diff; nothing
    applies until the owner presses Apply. Batch edits (one field across
    selected tracks, cover art for a selection) are first-class. Every
@@ -649,6 +655,94 @@ Settled 2026-11-21 in step 8 (the web player):
     - ReplayGain is applied only through the files' tags until phase 2's
       job computes missing values; gain changes at a gapless track
       boundary follow the playhead within about 100 ms.
+
+Settled 2026-11-21 by the phase 2 spikes (S3 and S4):
+
+35. **S3: tags are written to a copy, never in place.** Measured with
+    lofty 0.25.5 on synthetic files shaped like the owner's report.
+    - What lofty does on its own: it never reuses existing padding (its
+      own TODO, issue 445), so nearly any edit shifts the audio, and it
+      shifts it in place through a 64 KB buffer: a crash mid-write leaves
+      a broken file. `MpegFile::save_to` re-encodes every tag in the file,
+      untouched APE and ID3v1 tails included. It refuses to save a FLAC
+      that starts with an ID3v2 tag (it can only strip one).
+    - What holds when CDRack drives it: the file is read into memory
+      (refused above 1 GiB), only the edited tag is saved
+      (`TagExt::save_to` on the `Id3v2Tag`, `FlacFile::save_to` for
+      Vorbis comments and pictures), and a FLAC's leading ID3v2 bytes are
+      split off before and put back after, verbatim. Then every check
+      passed on FLAC (8 KB padding, none, two pictures, 400 KB cover,
+      leading ID3v2) and MP3 (ID3v2.3 UTF-16, ID3v2.4 with a NUL list, APE
+      and ID3v1 tails): every other entry identical and in order, pictures
+      and audio byte-identical, identity unchanged, ID3v2.3 stays 2.3,
+      untouched frames and tails byte-identical. lofty may reorder FLAC
+      blocks (padding moves) and adds 1 KB of padding where there was
+      none; both are valid FLAC.
+    - The new bytes are verified (decision 23) before they reach the
+      library, then written to a hidden `.cdrack-write-*` file in the same
+      folder, fsynced, given the original's permission bits and renamed
+      over the original (atomic on one filesystem), and the folder is
+      fsynced. A crash leaves the original or the new file, never half of
+      either; a stray temporary file is hidden (the walker skips it) and
+      removed at the next start with writes enabled. The renamed file is
+      a new inode owned by `PUID:PGID` that takes the folder's inherited
+      ACL. This amends the invariant "no derived file is created inside a
+      library root" to "none is left behind" (the owner agreed,
+      2026-11-21).
+    - In a FLAC, the Vorbis comments are the file's own tag and win over a
+      leading ID3v2 tag, as players read them; edits go to the Vorbis
+      comments and the ID3v2 tag stays a read-only fallback, kept byte
+      for byte. Phase 1 read the ID3v2 first (changed with the owner's OK,
+      2026-11-21; readings change only where the two disagree, about 200
+      files).
+36. **S4: ReplayGain with symphonia 0.6.1 and ebur128 0.1.11.** Against
+    FFmpeg's `ebur128` filter on generated tones, pink noise, a sweep,
+    silence with a quiet passage (gating), mono, 24/96, MP3 and AAC:
+    integrated loudness within 0.06 LU on every file, album loudness
+    within 0.09 LU (FFmpeg prints one decimal), true peak within 0.06 dB.
+    On an inter-sample peak (a sine at a quarter of the rate, true peak
+    -3.10 dBFS by construction) ebur128 reads -2.99 and FFmpeg -2.50:
+    ebur128 is the port of libebur128, which rsgain uses, so values match
+    rsgain. Speed on one core of a Ryzen 5 3500U, 5-minute tracks: FLAC
+    16/44.1 at 414x realtime with true peak (731x without), 24/96 at 197x
+    (323x). The library (about 800 hours) is about 2 hours of one core, so
+    the job measures true peak. Gain = -18 LUFS minus the integrated
+    loudness; album gain over all discs (decision 21) with
+    `loudness_global_multiple`, relative gating included. symphonia does
+    not decode Opus; the library has none.
+
+Settled 2026-11-21 in phase 2 step 1 (overlay and effective tags):
+
+37. **The overlay and effective tags, as built.**
+    - `core::overlay`: 17 editable fields (title, artists, album, album
+      artists, track and disc numbers and totals, disc subtitle, date,
+      original date, genres, compilation, the four sort names). Each is not
+      overridden, set, or cleared. Values are checked on the way in: the
+      field's kind, no empty text or list (that is a clear), no zero
+      numbers; list entries trimmed and deduplicated. Setting artists or
+      album artists also sets the credit string (joined with ", "); a date
+      sets the year. Covers join in step 3 with uploads.
+    - `overlay::effective(bags, overlay, path)` is the one place a catalog
+      track is built: file tags, then the overlay, then a title from the
+      file name. The `tracks` tag columns hold the effective values, so
+      browse, search and the queue need no change.
+    - Storage: `overlays (track_id, field, value jsonb, changeset_id)`, one
+      row per edited field, null = cleared, values as plain JSON (`"T"`,
+      `["A","B"]`, `7`, `true`). A row that no longer parses is skipped with
+      a warning, never fatal.
+    - Scans write the file's values; regroup lays the overlays over them
+      and rewrites the tag columns of every track with an overlay, plus
+      those named in `refresh` (overlay just removed: back to the file).
+      `scan::regroup_library` regroups without probing (it walks for cover
+      images, takes the library lock, closes it on any outcome).
+    - Albums keep their id across a regroup when their grouping key
+      changes: a key never seen before takes over the old, no longer keyed
+      album whose tracks it holds the most of (ties to the lower id). A
+      test fails without it.
+    - Bag priority is decided in the model, not by storage order: the
+      file's own tag (Vorbis, MP4) first, then ID3v2, APE, ID3v1 (decision
+      35). ID3 genre numbers are resolved only when the ID3v2 bag supplies
+      the genre.
 
 ## Roadmap
 

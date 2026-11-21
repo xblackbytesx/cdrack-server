@@ -52,10 +52,15 @@ after S1: two files with the same audio are two tracks (the report found
 Keyed by identity, retitling the album copy would retitle the compilation
 copy too. So the overlay is keyed by track id, which the scan ladder
 already carries through moves, renames and retags; the intent of
-decision 7 (edits survive a move) holds. Recorded in `AGENTS.md` when
-step 1 is built.
+decision 7 (edits survive a move) holds. Recorded in `AGENTS.md`
+(decision 7, refined).
 
 ## Step 0: spikes (decide, then delete the spike code)
+
+**Done 2026-11-21.** Outcomes are decisions 35 (S3) and 36 (S4) in
+`AGENTS.md`. The owner agreed to both open points the same day: the
+temporary file next to the original during a write, and Vorbis comments
+winning over a leading ID3v2 tag in a FLAC. Spike code deleted.
 
 **S3, writing tags safely (timebox 1 day).** lofty's format types as
 decision 23 prescribes, on synthetic files shaped like the report: FLAC
@@ -96,6 +101,9 @@ Pass criteria:
   hours of audio).
 
 ## Step 1: overlay and effective tags (core and schema)
+
+**Done 2026-11-21** (decision 37). Covers moved to step 3, where uploads
+exist.
 
 - `cdrack-core`: `Overlay` as a field-level map. Each field is either not
   overridden, set to a value, or cleared (an explicit empty that hides the

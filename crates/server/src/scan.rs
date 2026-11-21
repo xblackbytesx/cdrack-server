@@ -17,6 +17,7 @@ use cdrack_core::album::{self, AlbumArtist, Placed};
 use cdrack_core::identity::{self, Change, Found, Identity, Known};
 use cdrack_core::model::Track;
 use cdrack_core::normalize::{DEFAULT_ARTICLES, fold, sort_key};
+use cdrack_core::overlay::{Overlay, effective};
 use cdrack_core::tags::TagBag;
 use sqlx::types::Json;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -156,8 +157,8 @@ struct KnownRow {
     root_id: i64,
 }
 
-async fn run(pool: &PgPool, library_id: i64, scan_id: i64, settings: &Settings) -> Result<Summary> {
-    let mut summary = Summary::default();
+/// The library's folders, walked (names, sizes and dates; nothing is read).
+async fn walk_roots(pool: &PgPool, library_id: i64) -> Result<Vec<Root>> {
     let roots: Vec<(i64, String)> =
         sqlx::query_as("SELECT id, path FROM library_roots WHERE library_id = $1 ORDER BY id")
             .bind(library_id)
@@ -166,9 +167,7 @@ async fn run(pool: &PgPool, library_id: i64, scan_id: i64, settings: &Settings) 
     if roots.is_empty() {
         bail!("library {library_id} has no folders");
     }
-
-    // 1. Walk.
-    let roots: Vec<Root> = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         roots
             .into_iter()
             .map(|(id, p)| {
@@ -178,7 +177,43 @@ async fn run(pool: &PgPool, library_id: i64, scan_id: i64, settings: &Settings) 
             })
             .collect::<Result<Vec<_>>>()
     })
-    .await??;
+    .await?
+}
+
+/// Regroup a library without scanning it: after the owner's edits change
+/// effective tags. `refresh` names tracks whose overlay rows were removed,
+/// so their columns go back to the file's values (tracks that still have an
+/// overlay are always rewritten). Busy when a scan holds the library.
+pub async fn regroup_library(pool: &PgPool, library_id: i64, settings: &Settings, refresh: &[i64]) -> Result<Outcome> {
+    let mut lock = pool.acquire().await?;
+    let got: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
+        .bind(LOCK_BASE + library_id)
+        .fetch_one(&mut *lock)
+        .await?;
+    if !got {
+        return Ok(Outcome::Busy);
+    }
+    let result = async {
+        let roots = walk_roots(pool, library_id).await?;
+        let mut tx = pool.begin().await?;
+        let jobs = regroup(&mut tx, library_id, &roots, refresh).await?;
+        let summary = Summary { albums: jobs.len(), ..Summary::default() };
+        tx.commit().await?;
+        covers(pool, jobs, &roots, settings).await?;
+        Ok(Outcome::Done(summary))
+    }
+    .await;
+    // As in scan_library: closing the connection releases the lock, on
+    // success and on error alike (a pooled connection would keep it).
+    lock.close().await.ok();
+    result
+}
+
+async fn run(pool: &PgPool, library_id: i64, scan_id: i64, settings: &Settings) -> Result<Summary> {
+    let mut summary = Summary::default();
+
+    // 1. Walk.
+    let roots = walk_roots(pool, library_id).await?;
     let mut found: Vec<Found> = Vec::new();
     let mut located: Vec<(i64, PathBuf, String)> = Vec::new(); // root id, absolute path, relative path
     for r in &roots {
@@ -329,7 +364,7 @@ async fn run(pool: &PgPool, library_id: i64, scan_id: i64, settings: &Settings) 
     }
 
     // 6. Albums, discs and artists for the whole library.
-    let jobs = regroup(&mut tx, library_id, &roots).await?;
+    let jobs = regroup(&mut tx, library_id, &roots, &[]).await?;
     summary.albums = jobs.len();
     tx.commit().await?;
 
@@ -413,6 +448,80 @@ static UPDATE_SQL: LazyLock<String> = LazyLock::new(|| {
 
 type Q<'q> = sqlx::query::Query<'q, Postgres, sqlx::postgres::PgArguments>;
 
+/// The columns an overlay can change (a subset of `FIELDS`).
+const TAG_FIELDS: &[&str] = &[
+    "title",
+    "artist",
+    "album",
+    "album_artist",
+    "track_number",
+    "track_total",
+    "disc_number",
+    "disc_total",
+    "disc_subtitle",
+    "date",
+    "year",
+    "original_year",
+    "genres",
+    "compilation",
+    "sort_title",
+    "sort_artist",
+    "sort_album",
+    "sort_album_artist",
+];
+
+static TAG_UPDATE_SQL: LazyLock<String> = LazyLock::new(|| {
+    let sets: Vec<String> = TAG_FIELDS.iter().enumerate().map(|(i, f)| format!("{f} = ${}", i + 2)).collect();
+    format!("UPDATE tracks SET {} WHERE id = $1", sets.join(", "))
+});
+
+fn bind_tag_fields<'q>(q: Q<'q>, t: &'q Track) -> Q<'q> {
+    q.bind(&t.title)
+        .bind(&t.artist)
+        .bind(&t.album)
+        .bind(&t.album_artist)
+        .bind(n32(t.track_number))
+        .bind(n32(t.track_total))
+        .bind(n32(t.disc_number))
+        .bind(n32(t.disc_total))
+        .bind(&t.disc_subtitle)
+        .bind(&t.date)
+        .bind(t.year)
+        .bind(t.original_year)
+        .bind(&t.genres)
+        .bind(t.compilation)
+        .bind(&t.sort.title)
+        .bind(&t.sort.artist)
+        .bind(&t.sort.album)
+        .bind(&t.sort.album_artist)
+}
+
+/// The overlays of a library's tracks. A row that no longer parses (a field
+/// renamed in a later version) is skipped with a warning, never fatal.
+async fn load_overlays(tx: &mut Transaction<'_, Postgres>, library_id: i64) -> Result<HashMap<i64, Overlay>> {
+    let rows: Vec<(i64, String, Option<serde_json::Value>)> = sqlx::query_as(
+        "SELECT o.track_id, o.field, o.value FROM overlays o JOIN tracks t ON t.id = o.track_id \
+         WHERE t.library_id = $1 ORDER BY o.track_id",
+    )
+    .bind(library_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut by_track: HashMap<i64, Vec<(String, Option<serde_json::Value>)>> = HashMap::new();
+    for (id, field, value) in rows {
+        by_track.entry(id).or_default().push((field, value));
+    }
+    Ok(by_track
+        .into_iter()
+        .map(|(id, rows)| {
+            let (o, skipped) = Overlay::from_rows(rows.iter().map(|(f, v)| (f.as_str(), v.as_ref())));
+            if !skipped.is_empty() {
+                tracing::warn!(track = id, ?skipped, "overlay fields skipped");
+            }
+            (id, o)
+        })
+        .collect())
+}
+
 fn n32(v: Option<u32>) -> Option<i32> {
     v.map(|x| i32::try_from(x).unwrap_or(i32::MAX))
 }
@@ -422,7 +531,8 @@ fn n64(v: Option<u64>) -> Option<i64> {
 }
 
 fn bind_row<'q>(q: Q<'q>, located: &'q (i64, PathBuf, String), f: &'q Found, p: &'q Probe) -> Q<'q> {
-    let t = Track::from_tags(&p.bags).title_or_file_name(&located.2);
+    // The file's values; regroup lays the owner's overlay over them.
+    let t = effective(&p.bags, &Overlay::default(), &located.2);
     let s = &p.stream;
     q.bind(located.0)
         .bind(&located.2)
@@ -600,7 +710,12 @@ fn dir_of(p: &str) -> &str {
     p.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
 }
 
-async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[Root]) -> Result<Vec<CoverJob>> {
+async fn regroup(
+    tx: &mut Transaction<'_, Postgres>,
+    library_id: i64,
+    roots: &[Root],
+    refresh: &[i64],
+) -> Result<Vec<CoverJob>> {
     let rows: Vec<GroupRow> = sqlx::query_as(
         "SELECT id, root_id, path, tags, size, mtime_ns, search_text, duration_ms, codec FROM tracks \
          WHERE library_id = $1 AND missing_since IS NULL ORDER BY id",
@@ -608,7 +723,21 @@ async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[R
     .bind(library_id)
     .fetch_all(&mut **tx)
     .await?;
-    let tracks: Vec<Track> = rows.iter().map(|r| Track::from_tags(&r.3.0).title_or_file_name(&r.2)).collect();
+    let overlays = load_overlays(tx, library_id).await?;
+    let none = Overlay::default();
+    let tracks: Vec<Track> =
+        rows.iter().map(|r| effective(&r.3.0, overlays.get(&r.0).unwrap_or(&none), &r.2)).collect();
+    // Columns follow the effective tags: every track with an overlay, and
+    // those whose overlay just went (back to the file's values).
+    let mut rewrite: Vec<usize> = Vec::new();
+    for (i, r) in rows.iter().enumerate() {
+        if overlays.contains_key(&r.0) || refresh.contains(&r.0) {
+            rewrite.push(i);
+        }
+    }
+    for &i in &rewrite {
+        bind_tag_fields(sqlx::query(&TAG_UPDATE_SQL).bind(rows[i].0), &tracks[i]).execute(&mut **tx).await?;
+    }
     let keys: Vec<String> = rows.iter().map(|r| format!("{}/{}", r.1, r.2)).collect();
     let placed: Vec<Placed> = keys.iter().zip(&tracks).map(|(path, track)| Placed { path, track }).collect();
     let albums = album::group(&placed);
@@ -657,6 +786,44 @@ async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[R
             ta_track.push(rows[i].0);
             ta_pos.push(pos as i32);
             ta_key.push(key);
+        }
+    }
+
+    // An album keeps its id when its grouping key changes (an edited title
+    // or album artist): a key never seen before takes over the album, no
+    // longer keyed, whose tracks it holds the most of.
+    let old: Vec<(i64, String)> = sqlx::query_as("SELECT id, grouping_key FROM albums WHERE library_id = $1")
+        .bind(library_id)
+        .fetch_all(&mut **tx)
+        .await?;
+    let old_keys: HashSet<&str> = old.iter().map(|(_, k)| k.as_str()).collect();
+    let new_keys: HashSet<&str> = albums.iter().map(|a| a.key.as_str()).collect();
+    let mut orphans: HashSet<i64> =
+        old.iter().filter(|(_, k)| !new_keys.contains(k.as_str())).map(|(id, _)| *id).collect();
+    if !orphans.is_empty() {
+        let previous: HashMap<i64, i64> = sqlx::query_as::<_, (i64, i64)>(
+            "SELECT id, album_id FROM tracks WHERE library_id = $1 AND album_id IS NOT NULL",
+        )
+        .bind(library_id)
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .collect();
+        for a in albums.iter().filter(|a| !old_keys.contains(a.key.as_str())) {
+            let mut counts: HashMap<i64, usize> = HashMap::new();
+            for ti in a.discs.iter().flat_map(|d| d.tracks.iter()) {
+                if let Some(old_id) = previous.get(&rows[*ti].0).filter(|id| orphans.contains(id)) {
+                    *counts.entry(*old_id).or_default() += 1;
+                }
+            }
+            if let Some((&old_id, _)) = counts.iter().max_by(|x, y| x.1.cmp(y.1).then(y.0.cmp(x.0))) {
+                sqlx::query("UPDATE albums SET grouping_key = $2 WHERE id = $1")
+                    .bind(old_id)
+                    .bind(&a.key)
+                    .execute(&mut **tx)
+                    .await?;
+                orphans.remove(&old_id);
+            }
         }
     }
 

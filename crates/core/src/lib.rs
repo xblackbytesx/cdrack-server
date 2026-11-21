@@ -16,5 +16,6 @@ pub mod genres;
 pub mod identity;
 pub mod model;
 pub mod normalize;
+pub mod overlay;
 pub mod stream;
 pub mod tags;

@@ -9,6 +9,8 @@ license.workspace = true
 [dependencies]
 thiserror.workspace = true
 serde.workspace = true
+# Overlay values are stored as jsonb.
+serde_json.workspace = true
 # Audio identity: SHA-256 over the payload (decision 5).
 sha2 = "0.10"
 # Accents folded away when names are compared.
