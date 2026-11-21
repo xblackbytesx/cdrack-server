@@ -353,12 +353,34 @@
   .player-now { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
   .player-art {
     width: 3rem;
-    aspect-ratio: 1;
+    height: 3rem;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    border: none;
     border-radius: var(--radius-s);
     background: linear-gradient(135deg, var(--accent-source), color-mix(in oklab, var(--accent-source) 40%, var(--surface-sunken)));
     box-shadow: var(--shadow-raised);
     flex: none;
   }
+  .player-art img { width: 100%; height: 100%; object-fit: cover; }
+  .player-bar[data-state="playing"] .play-button > .icon { display: none; }
+  .player-bar:not([data-state="playing"]) .pause-glyph { display: none; }
+  .pause-glyph { display: contents; }
+  .repeat-button[data-repeat="one"] > .icon { display: none; }
+  .repeat-button:not([data-repeat="one"]) .repeat-one-glyph { display: none; }
+  .repeat-one-glyph { display: contents; }
+  .icon-button[aria-pressed="true"] { color: var(--brand); }
+  .icon-button[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    bottom: 0.35rem;
+    width: 0.25rem;
+    height: 0.25rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .icon-button { position: relative; }
   .player-meta { min-width: 0; }
   .player-title, .player-subtitle { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .player-title { font-weight: var(--weight-bold); }
@@ -575,7 +597,7 @@
   .track-list { list-style: none; margin: 0; padding: 0; }
   .track-row {
     display: grid;
-    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto auto;
     align-items: center;
     gap: var(--space-xs);
     min-height: 3.5rem;
@@ -585,7 +607,7 @@
   }
   .track-row:hover { background: var(--surface); }
   /* A search hit shows its album art where an album shows the number. */
-  .search-hit { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+  .search-hit { grid-template-columns: 3rem minmax(0, 1fr) auto auto; }
   .track-art {
     width: 3rem;
     aspect-ratio: 1;
@@ -594,6 +616,29 @@
     background: linear-gradient(135deg, var(--accent-source), var(--surface-sunken));
   }
   .track-number { color: var(--text-faint); text-align: center; font-variant-numeric: tabular-nums; }
+  /* The number doubles as a play button: the number until hovered. */
+  .track-play {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-s);
+    color: var(--text);
+  }
+  .track-play > .icon { display: none; }
+  .track-row:hover .track-play > .icon, .track-play:focus-visible > .icon { display: block; }
+  .track-row:hover .track-play > .track-number, .track-play:focus-visible > .track-number { display: none; }
+  .search-hit .track-play { width: 3rem; height: 3rem; position: relative; }
+  .search-hit .track-play > .icon { position: absolute; color: white; filter: drop-shadow(0 1px 2px black); }
+  .search-hit .track-play > .track-art { display: block; }
+  .track-row { cursor: default; }
+  .track-actions { display: flex; gap: var(--space-3xs); opacity: 0; transition: opacity var(--duration-quick) var(--ease-standard); }
+  .track-row:hover .track-actions, .track-row:focus-within .track-actions { opacity: 1; }
+  @media (hover: none) { .track-actions { opacity: 1; } }
+  .track-actions .icon-button { width: 2.25rem; height: 2.25rem; }
   .track-title { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track-artist { margin: 0; color: var(--text-muted); font-size: var(--step--1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track-duration { color: var(--text-faint); font-variant-numeric: tabular-nums; }
@@ -610,6 +655,64 @@
   @media (prefers-reduced-motion: reduce) { .eq-bars > span { animation: none; transform: scaleY(0.6); } }
 
   @keyframes pop { 0% { transform: scale(0.6); } 100% { transform: scale(1); } }
+
+  /* Now playing: the whole screen in the playing album's colors. */
+  .now-playing {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    background: linear-gradient(180deg, var(--accent-wash), var(--canvas) 85%);
+    overflow-y: auto;
+    animation: rise var(--duration-moderate) var(--ease-emphasized) both;
+  }
+  .now-playing[hidden] { display: none; }
+  .now-playing-header { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-s); }
+  .now-playing-header .hero-kicker { margin: 0; }
+  .now-playing-body {
+    display: grid;
+    gap: var(--space-m);
+    align-content: start;
+    justify-items: center;
+    padding: 0 var(--space-s) calc(var(--player-height) + var(--space-l));
+  }
+  .now-playing-art {
+    width: min(80vw, 26rem);
+    aspect-ratio: 1;
+    border-radius: var(--radius-l);
+    overflow: hidden;
+    box-shadow: var(--shadow-overlay);
+    background: linear-gradient(135deg, var(--accent-source), color-mix(in oklab, var(--accent-source) 35%, var(--canvas)));
+  }
+  .now-playing-art img { width: 100%; height: 100%; object-fit: cover; }
+  .now-playing-meta { text-align: center; }
+  .now-playing-title { font-size: var(--step-3); font-weight: var(--weight-display); margin: 0; }
+  .now-playing-subtitle { color: var(--text-muted); margin: 0; }
+  .up-next { width: min(100%, 36rem); }
+  .queue-list { list-style: none; margin: 0; padding: 0; }
+  .queue-jump {
+    display: grid;
+    width: 100%;
+    text-align: left;
+    border: none;
+    border-radius: var(--radius-m);
+    padding: var(--space-2xs) var(--space-xs);
+  }
+  .queue-jump:hover { background: color-mix(in oklab, var(--surface) 70%, transparent); }
+  .queue-title { font-weight: var(--weight-medium); }
+  .queue-artist { color: var(--text-muted); font-size: var(--step--1); font-weight: var(--weight-regular); }
+  .queue-empty { padding-inline: var(--space-xs); }
+  /* The player stays above the panel so its controls work there too. */
+  :root[data-now-playing] .player-bar { position: relative; z-index: 11; }
+  @media (min-width: 48rem) {
+    .now-playing-body { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); justify-items: start; align-items: start; padding-inline: var(--space-xl); }
+    .now-playing-meta { text-align: left; grid-column: 1; }
+    .up-next { grid-column: 2; grid-row: 1 / span 2; }
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(2rem); } }
+
+  .stacked-choices { flex-direction: column; gap: var(--space-2xs); }
 
   /* Containers and messages. */
   .panel { background: var(--surface); border-radius: var(--radius-l); padding: var(--space-s) var(--space-m); margin-block: var(--space-s); }

@@ -174,6 +174,9 @@ pub struct ArtistRef {
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct TrackRow {
+    /// Place in the album's play order (filled in after grouping by disc).
+    #[sqlx(default)]
+    pub index: i64,
     pub id: i64,
     pub disc: Option<i32>,
     pub number: Option<i32>,
@@ -275,7 +278,8 @@ pub async fn album(pool: &PgPool, libs: &[i64], id: i64) -> sqlx::Result<Option<
     .await?;
     let mut discs: Vec<DiscView> =
         subtitles.into_iter().map(|(number, subtitle)| DiscView { number, subtitle, tracks: Vec::new() }).collect();
-    for t in tracks {
+    for (i, mut t) in tracks.into_iter().enumerate() {
+        t.index = i as i64;
         let n = t.disc.unwrap_or(1);
         match discs.iter_mut().find(|d| d.number == n) {
             Some(d) => d.tracks.push(t),

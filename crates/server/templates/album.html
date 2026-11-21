@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{%- import "_icons.html" as icons -%}
 {% block title %}{{ a.card.title() }} · CDRack{% endblock %}
 {% block main_attrs %}{% if let Some(x) = a.card.accent %}data-accent="{{ x }}"{% endif %}{% endblock %}
 {% block content %}
@@ -12,6 +13,11 @@
       {%- if let Some(y) = a.card.year %} · {{ y }}{% endif %} · {{ a.track_count }} {% if a.track_count == 1 %}track{% else %}tracks{% endif %}, {{ length }}
       {%- for f in a.formats %} · <span class="chip">{{ f|upper }}</span>{% endfor -%}
     </p>
+    <div class="hero-actions">
+      <button type="button" class="play-button is-hero" data-play-album="{{ a.card.id }}" aria-label="Play {{ a.card.title() }}">{% call icons::icon("play") %}{% endcall %}</button>
+      <button type="button" class="icon-button" data-play-album="{{ a.card.id }}" data-shuffle="on" aria-label="Shuffle play">{% call icons::icon("shuffle") %}{% endcall %}</button>
+      <button type="button" class="icon-button" data-queue-album="{{ a.card.id }}" data-mode="add" aria-label="Add to queue">{% call icons::icon("plus") %}{% endcall %}</button>
+    </div>
   </div>
 </header>
 
@@ -21,11 +27,15 @@
   <ol class="track-list">
     {% for t in d.tracks %}
     <li class="track-row" data-track-id="{{ t.id }}">
-      <span class="track-number">{{ t.number() }}</span>
+      <button type="button" class="track-play" data-play-album="{{ a.card.id }}" data-index="{{ t.index }}" aria-label="Play {{ t.title() }}"><span class="track-number">{{ t.number() }}</span>{% call icons::icon("play") %}{% endcall %}</button>
       <div>
         <p class="track-title">{{ t.title() }}</p>
         {% if a.show_artist(t) %}{% if let Some(ar) = t.artist %}<p class="track-artist">{{ ar }}</p>{% endif %}{% endif %}
       </div>
+      <span class="track-actions">
+        <button type="button" class="icon-button" data-queue-tracks="{{ t.id }}" data-mode="next" aria-label="Play {{ t.title() }} next">{% call icons::icon("play-next") %}{% endcall %}</button>
+        <button type="button" class="icon-button" data-queue-tracks="{{ t.id }}" data-mode="add" aria-label="Add {{ t.title() }} to the queue">{% call icons::icon("plus") %}{% endcall %}</button>
+      </span>
       <span class="track-duration">{{ t.duration() }}</span>
     </li>
     {% endfor %}

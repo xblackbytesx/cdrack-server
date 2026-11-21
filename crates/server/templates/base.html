@@ -5,16 +5,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-{#- htmx: no eval, no inline scripts, own origin only; a history cache so
-    back and forward never reload the page (that would stop the music);
-    errors swap too, so a refused form shows its reason (decision 25). -#}
-<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"historyCacheSize":20,"refreshOnHistoryMiss":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}'>
+{#- htmx: no eval, no inline scripts, own origin only. No history cache:
+    back and forward fetch the page again and swap #main (fast, and the
+    music keeps playing); never a full reload on a miss, which would stop
+    it. Snapshots kept accent styles the CSP refuses to restore (decision
+    34). Errors swap too, so a refused form shows its reason. -#}
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"historyCacheSize":0,"refreshOnHistoryMiss":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}'>
 {% block head %}{% endblock %}
 <title>{% block title %}CDRack{% endblock %}</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/htmx.min.js" defer></script>
 <script type="module" src="/static/app.js"></script>
+<script type="module" src="/static/player.js"></script>
 </head>
 {% if let Some(n) = nav -%}
 <body hx-boost="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML">
@@ -48,11 +51,12 @@
   </main>
 
   {#- The player island: outside the swapped region, so it keeps playing
-      across navigation. Step 8 brings it to life. -#}
-  <footer id="player" class="player-bar" data-state="idle" aria-label="Player">
+      across navigation (decisions 19 and 25). player.js runs it. -#}
+  <footer id="player" class="player-bar" data-state="idle" aria-label="Player"
+          data-user="{{ n.user_id }}" data-quality="{{ n.quality }}" data-replay-gain="{{ n.replay_gain }}">
     <div class="player-line" aria-hidden="true"></div>
     <div class="player-now">
-      <div class="player-art" aria-hidden="true"></div>
+      <button type="button" class="player-art" data-action="expand" aria-label="Now playing"><img alt="" hidden></button>
       <div class="player-meta">
         <p class="player-title">Nothing playing</p>
         <p class="player-subtitle">Pick an album to start</p>
@@ -60,21 +64,44 @@
     </div>
     <div class="player-center">
       <div class="player-controls">
-        <button type="button" class="icon-button skip" disabled aria-label="Previous">{% call icons::icon("previous") %}{% endcall %}</button>
-        <button type="button" class="play-button" disabled aria-label="Play">{% call icons::icon("play") %}{% endcall %}</button>
-        <button type="button" class="icon-button skip" disabled aria-label="Next">{% call icons::icon("next") %}{% endcall %}</button>
+        <button type="button" class="icon-button skip" data-action="shuffle" aria-pressed="false" aria-label="Shuffle" disabled>{% call icons::icon("shuffle") %}{% endcall %}</button>
+        <button type="button" class="icon-button skip" data-action="previous" aria-label="Previous" disabled>{% call icons::icon("previous") %}{% endcall %}</button>
+        <button type="button" class="play-button" data-action="toggle" aria-label="Play" disabled>{% call icons::icon("play") %}{% endcall %}<span class="pause-glyph">{% call icons::icon("pause") %}{% endcall %}</span></button>
+        <button type="button" class="icon-button skip" data-action="next" aria-label="Next" disabled>{% call icons::icon("next") %}{% endcall %}</button>
+        <button type="button" class="icon-button skip repeat-button" data-action="repeat" data-repeat="off" aria-label="Repeat: off" disabled>{% call icons::icon("repeat") %}{% endcall %}<span class="repeat-one-glyph">{% call icons::icon("repeat-one") %}{% endcall %}</span></button>
       </div>
       <div class="player-progress">
-        <span class="player-time">0:00</span>
+        <span class="player-time" data-time="position">0:00</span>
         <input type="range" class="player-seek" min="0" max="1000" value="0" disabled aria-label="Position">
-        <span class="player-time">0:00</span>
+        <span class="player-time" data-time="duration">0:00</span>
       </div>
     </div>
     <div class="player-extra">
-      {% call icons::icon("volume") %}{% endcall %}
-      <input type="range" class="player-volume" min="0" max="100" value="80" disabled aria-label="Volume">
+      <button type="button" class="icon-button" data-action="expand" aria-label="Queue">{% call icons::icon("queue") %}{% endcall %}</button>
+      <button type="button" class="icon-button" data-action="mute" aria-label="Mute">{% call icons::icon("volume") %}{% endcall %}</button>
+      <input type="range" class="player-volume" min="0" max="100" value="80" aria-label="Volume">
     </div>
   </footer>
+
+  {#- Now playing: big art, the track, the queue. Part of the island. -#}
+  <section class="now-playing" id="now-playing" aria-label="Now playing" hidden>
+    <header class="now-playing-header">
+      <button type="button" class="icon-button" data-action="collapse" aria-label="Close">{% call icons::icon("chevron-down") %}{% endcall %}</button>
+      <p class="hero-kicker">Now playing</p>
+    </header>
+    <div class="now-playing-body">
+      <div class="now-playing-art"><img alt="" hidden></div>
+      <div class="now-playing-meta">
+        <h2 class="now-playing-title">Nothing playing</h2>
+        <p class="now-playing-subtitle"></p>
+      </div>
+      <section class="up-next" aria-labelledby="up-next-title">
+        <h3 id="up-next-title">Up next</h3>
+        <ol class="queue-list"></ol>
+        <p class="empty-state queue-empty">Nothing queued after this.</p>
+      </section>
+    </div>
+  </section>
 
   <nav class="tab-bar" aria-label="Main">
     <a class="nav-link" href="/">{% call icons::icon("home") %}{% endcall %}Home</a>

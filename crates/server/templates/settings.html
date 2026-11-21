@@ -18,6 +18,27 @@
   <p class="hint"><a href="/design">Design reference</a>: every color, type size and component in this theme.</p>
 </section>
 
+<section class="panel" aria-labelledby="playback-title">
+  <h2 id="playback-title">Playback</h2>
+  {#- Not boosted: a full page load hands the new settings to the player. -#}
+  <form method="post" action="/settings/playback" class="stacked-form" hx-boost="false">
+    <fieldset class="choice-group stacked-choices">
+      <legend class="hint">Quality in this browser</legend>
+      {% for (value, label) in qualities %}
+      <label class="choice"><input type="radio" name="quality" value="{{ value }}"{% if quality == *value %} checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
+    <fieldset class="choice-group stacked-choices">
+      <legend class="hint">ReplayGain (uses the values in your files)</legend>
+      {% for (value, label) in replay_gains %}
+      <label class="choice"><input type="radio" name="replay_gain" value="{{ value }}"{% if replay_gain == *value %} checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
+    <button type="submit">Save playback</button>
+  </form>
+  <p class="hint">Keyboard: Space or K plays and pauses, ← and → skip 5 seconds, J and L skip 10, Shift+N and Shift+P go to the next and previous track, M mutes.</p>
+</section>
+
 <section class="panel" aria-labelledby="passphrase-title">
   <h2 id="passphrase-title">Passphrase</h2>
   <p class="hint">Signed in as {{ name }}. Changing the passphrase signs you out everywhere else.</p>

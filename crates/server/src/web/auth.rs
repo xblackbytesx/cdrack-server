@@ -83,6 +83,18 @@ pub async fn logout(State(st): State<AppState>, user: Option<WebUser>) -> Respon
 
 const THEMES: &[(&str, &str)] = &[("system", "Follow the system"), ("dark", "Dark"), ("light", "Light")];
 
+const QUALITIES: &[(&str, &str)] = &[
+    ("original", "Original (lossless, gapless)"),
+    ("opus", "Opus 160 kbps (saves data, not gapless)"),
+    ("mp3", "MP3 320 kbps (saves data, not gapless)"),
+];
+const REPLAY_GAINS: &[(&str, &str)] = &[
+    ("off", "Off"),
+    ("track", "Track: every track at the same loudness"),
+    ("album", "Album: keeps the album's own dynamics"),
+    ("auto", "Auto: album when playing an album, else track"),
+];
+
 #[derive(Template)]
 #[template(path = "settings.html")]
 struct SettingsPage {
@@ -90,6 +102,10 @@ struct SettingsPage {
     name: String,
     theme: String,
     themes: &'static [(&'static str, &'static str)],
+    quality: String,
+    qualities: &'static [(&'static str, &'static str)],
+    replay_gain: String,
+    replay_gains: &'static [(&'static str, &'static str)],
     notice: Option<&'static str>,
     error: Option<String>,
 }
@@ -101,6 +117,10 @@ impl SettingsPage {
             name: me.user.name.clone(),
             theme: me.user.theme.clone(),
             themes: THEMES,
+            quality: me.user.quality.clone(),
+            qualities: QUALITIES,
+            replay_gain: me.user.replay_gain.clone(),
+            replay_gains: REPLAY_GAINS,
             notice,
             error,
         }
@@ -115,6 +135,7 @@ pub struct Done {
 pub async fn settings_page(me: WebUser, Query(q): Query<Done>) -> Response {
     let notice = match q.done.as_deref() {
         Some("theme") => Some("Look saved."),
+        Some("playback") => Some("Playback saved. It applies to the next track you start."),
         _ => None,
     };
     render(&SettingsPage::of(&me, notice, None))
@@ -132,6 +153,25 @@ pub async fn set_theme(State(st): State<AppState>, me: WebUser, Form(f): Form<Th
         Err(_) => render_status(
             StatusCode::UNPROCESSABLE_ENTITY,
             &SettingsPage::of(&me, None, Some("Pick one of the themes.".into())),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct PlaybackForm {
+    quality: String,
+    replay_gain: String,
+}
+
+pub async fn set_playback(State(st): State<AppState>, me: WebUser, Form(f): Form<PlaybackForm>) -> Response {
+    match accounts::set_playback(&st.pool, me.user.id, &f.quality, &f.replay_gain).await {
+        // The form posts without htmx: a full load, so the player island
+        // picks up the new settings.
+        Ok(()) => Redirect::to("/settings?done=playback").into_response(),
+        Err(accounts::AccountError::Db(e)) => internal(e),
+        Err(_) => render_status(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            &SettingsPage::of(&me, None, Some("Pick one of the choices.".into())),
         ),
     }
 }

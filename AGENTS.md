@@ -31,7 +31,8 @@ the ladder, album regrouping, artists, covers with accents, the
 owner: run `report` on the real library. Step 4 (accounts, libraries,
 admin pages) built (decision 30). Step 5 (design system and shell) built
 (decision 31). Step 6 (browse and search) built (decision 32). Step 7
-(streaming) built (decision 33). Next: step 8 (the web player).
+(streaming) built (decision 33). Step 8 (the web player) built (decision
+34). Next: step 9 (deploy and hand-off), after the owner's report.
 
 ## Architecture (planned)
 
@@ -284,7 +285,8 @@ Settled 2026-11-20 by the spikes:
     `includeIndicatorStyles: false` and `allowEval: false`. Verified over
     25 navigations including back and forward: the same audio element kept
     playing, the player bar was never replaced, history restored the right
-    page, zero CSP violations. Test harness note: Playwright's in-page
+    page, zero CSP violations. (The history cache was later turned off,
+    decision 34.) Test harness note: Playwright's in-page
     polling (`wait_for_function`) uses eval and is blocked by our CSP, so
     tests poll with `evaluate` from outside.
 
@@ -527,6 +529,68 @@ Settled 2026-11-21 in step 7 (streaming):
       answer 503 and originals still play.
     - Tests run against read-only library files and check them unchanged;
       CI installs ffmpeg so the decode checks run there too.
+
+Settled 2026-11-21 in step 8 (the web player):
+
+34. **The web player.**
+    - One island (`static/player.js`) outside `#main`: a queue in play
+      order (play an album from any track, shuffle play, play next, add to
+      queue, shuffle and repeat off, all, one), Media Session (metadata
+      with art, play, pause, previous, next, seek, position), keyboard
+      (Space or K, Left and Right 5 s, J and L 10 s, Shift+N and Shift+P,
+      M), a now-playing panel with the queue in the playing album's colors,
+      the playing row marked on any page, and the queue restored (paused)
+      after a reload, per account, in localStorage.
+    - The queue API (`/api/queue/album/{id}`, `/api/queue/tracks?ids=`)
+      returns readable, present tracks with the exact sample count and
+      rate, codec, cover, accent and ReplayGain values.
+    - MSE engine (quality original, decision 24): tracks stream in as they
+      download, each at the end of the previous one with an append window
+      cut to its exact sample count; at most 45 s ahead and 15 s behind
+      are kept (Chrome caps an audio SourceBuffer at about 12 MB), quota
+      errors trim and retry. Queue changes cut the buffer at the first
+      track that no longer follows and append the new one there; next and
+      previous within the buffer are a seek, otherwise a fresh start.
+      Seeking outside the buffer restarts the track at that point.
+      Appends go in 512 KB slices with the budget checked before each, and
+      the 45 s are also capped at 8 MB (hi-res FLAC keeps about 21 s). Found
+      by the owner in Zen, 2026-11-21: every track stopped at 0:45. The
+      budget was only checked between downloaded chunks, and a browser may
+      hand over the rest of a track in one chunk after a pause; one append
+      larger than the SourceBuffer quota can never fit. Chromium accepted
+      even a whole 23 MB track in one append, so the stall itself was not
+      reproduced here; the browser check now simulates whole-track chunks
+      and plays 55 s uninterrupted.
+    - Element engine (Opus or MP3 quality, or no FLAC in MSE): two
+      `<audio>` elements taking turns, the next one preloaded; not
+      gapless, as the setting says.
+    - Settings per account (`users.quality`, `users.replay_gain`): quality
+      original, Opus 160 or MP3 320 (the transcodes labeled not gapless);
+      ReplayGain off (default), track, album, or auto (album gain when the
+      neighbors in the queue are from the same album). Gains come from the
+      files' tags, are capped by the peak so nothing clips, and apply
+      through the element's volume (never above 1).
+    - Measured in headless Chromium: two tracks of one continuous sweep
+      split off-frame (sample 132301) play as one buffered range of exactly
+      6 s with the boundary at 132301/44100 s, for FLAC and for MP3 (real
+      LAME); a sample-level probe on the output found no gaps and no
+      discontinuities except whole 128-sample render quanta dropped by the
+      main-thread probe itself, none at the boundary. A 23 MB FLAC (twice
+      the SourceBuffer cap) plays within the budget and seeks to 270 s.
+      Navigation (back included), play next, the panel, shortcuts, shuffle,
+      repeat, restore and the Opus engine pass; no console errors, no CSP
+      violations.
+    - htmx's history cache is off (`historyCacheSize: 0`, amends decision
+      25): back and forward fetch the page again and swap `#main` (pages
+      take tens of milliseconds), never a full reload, so the music keeps
+      playing. Snapshots had kept the accent styles set through the CSSOM,
+      which the CSP then refused to restore; stripping them before the
+      snapshot worked or not depending on what else listened (cause not
+      found), so the snapshots went instead. No page markup is stored in
+      the browser any more.
+    - ReplayGain is applied only through the files' tags until phase 2's
+      job computes missing values; gain changes at a gapless track
+      boundary follow the playhead within about 100 ms.
 
 ## Roadmap
 

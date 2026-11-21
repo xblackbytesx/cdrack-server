@@ -206,6 +206,13 @@ exact length.
   album, auto) stored per user.
 - Now playing view with large art and accent background.
 
+**Done 2026-11-21** (decision 34). Gapless measured in headless Chromium
+for FLAC and real-LAME MP3 (sample-exact boundary, no gaps); a 23 MB track
+within the buffer budget; navigation, queue, panel, shortcuts, restore and
+the Opus engine checked; 116 tests. The owner's checks for step 9: play a
+live album (gapless) in Zen and on the phone, the lock screen controls,
+and an album with mixed sample rates.
+
 ## Step 9: deploy and hand-off
 
 - SIGTERM shutdown, `deploy/README.md` (config, ports, DNS, volumes: the

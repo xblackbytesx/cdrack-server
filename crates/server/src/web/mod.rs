@@ -7,6 +7,7 @@
 //! cross-site writes refused, `HttpOnly` `SameSite=Strict` session cookies.
 
 mod admin;
+mod api;
 mod auth;
 mod browse;
 pub mod session;
@@ -39,6 +40,9 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/logout", post(auth::logout))
         .route("/settings", get(auth::settings_page).post(auth::change_passphrase))
         .route("/settings/theme", post(auth::set_theme))
+        .route("/settings/playback", post(auth::set_playback))
+        .route("/api/queue/album/{id}", get(api::album))
+        .route("/api/queue/tracks", get(api::tracks))
         .route("/design", get(auth::design))
         .route("/admin", get(admin::libraries_page).post(admin::create_library))
         .route("/admin/libraries/{id}", get(admin::library_page))
@@ -54,6 +58,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/static/app.css", get(|h: HeaderMap| asset(h, &CSS, "text/css; charset=utf-8")))
         .route("/static/icon.svg", get(|h: HeaderMap| asset(h, &ICON, "image/svg+xml")))
         .route("/static/app.js", get(|h: HeaderMap| asset(h, &JS, "text/javascript; charset=utf-8")))
+        .route("/static/player.js", get(|h: HeaderMap| asset(h, &PLAYER, "text/javascript; charset=utf-8")))
         .route("/static/htmx.min.js", get(|h: HeaderMap| asset(h, &HTMX, "text/javascript; charset=utf-8")))
         .fallback(not_found)
         .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
@@ -82,6 +87,7 @@ fn embed(body: &'static [u8]) -> Asset {
 static CSS: LazyLock<Asset> = LazyLock::new(|| embed(include_bytes!("../../static/app.css")));
 static ICON: LazyLock<Asset> = LazyLock::new(|| embed(include_bytes!("../../static/icon.svg")));
 static JS: LazyLock<Asset> = LazyLock::new(|| embed(include_bytes!("../../static/app.js")));
+static PLAYER: LazyLock<Asset> = LazyLock::new(|| embed(include_bytes!("../../static/player.js")));
 /// htmx 2.0.11, vendored; sha256 in AGENTS.md (decision 31).
 static HTMX: LazyLock<Asset> = LazyLock::new(|| embed(include_bytes!("../../static/htmx.min.js")));
 
@@ -183,18 +189,25 @@ pub fn client_addr(st: &AppState, headers: &HeaderMap, extensions: &axum::http::
 
 /// What the navigation shows.
 pub struct Nav {
+    pub user_id: i64,
     pub display_name: String,
     pub is_admin: bool,
     /// `dark` or `light` when the person chose one; None follows the system.
     pub theme: Option<String>,
+    /// Playback settings, handed to the player island.
+    pub quality: String,
+    pub replay_gain: String,
 }
 
 impl Nav {
     pub fn of(u: &crate::accounts::User) -> Option<Nav> {
         Some(Nav {
+            user_id: u.id,
             display_name: u.display_name.clone(),
             is_admin: u.is_admin,
             theme: (u.theme != "system").then(|| u.theme.clone()),
+            quality: u.quality.clone(),
+            replay_gain: u.replay_gain.clone(),
         })
     }
 }
