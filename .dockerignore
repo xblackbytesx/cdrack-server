@@ -1,0 +1,15 @@
+# The image build needs the workspace sources only.
+# Build output: gigabytes, and rebuilt inside the image anyway.
+/target
+/dist
+# Local data from `make up`: the database, the cache, maybe music.
+/data
+# Secrets and VCS.
+.env
+.env.*
+!.env.example
+.git
+# Editor and assistant noise.
+.idea
+.vscode
+.claude

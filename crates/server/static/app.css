@@ -193,7 +193,8 @@
   a { color: inherit; text-decoration-color: var(--line-strong); text-underline-offset: 0.2em; }
   a:hover { text-decoration-color: currentColor; }
 
-  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-s); }
+  /* The outline follows each element's own shape (round buttons stay round). */
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   ::selection { background: color-mix(in oklab, var(--accent-source) 45%, transparent); }
 
   code { font-family: var(--font-mono); font-size: 0.9em; overflow-wrap: anywhere; }

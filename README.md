@@ -1,0 +1,99 @@
+# CDRack
+
+Your music collection, self-hosted, with a player that feels like Spotify.
+CDRack scans the music you ripped and tagged yourself, groups it into
+albums the way you meant (multi-disc included), and plays it in the
+browser gaplessly, in its original quality. For a household and its
+friends; nothing is ever public. An Android app joins later.
+
+[![CI](https://github.com/xblackbytesx/cdrack-server/actions/workflows/ci.yml/badge.svg)](https://github.com/xblackbytesx/cdrack-server/actions/workflows/ci.yml)
+[![Release](https://github.com/xblackbytesx/cdrack-server/actions/workflows/release.yml/badge.svg)](https://github.com/xblackbytesx/cdrack-server/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/xblackbytesx/cdrack-server?sort=semver)](https://github.com/xblackbytesx/cdrack-server/releases/latest)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+[![Docker image](https://img.shields.io/badge/ghcr.io-cdrack--server-2496ED?logo=docker&logoColor=white)](https://github.com/xblackbytesx/cdrack-server/pkgs/container/cdrack-server)
+
+![An album page: the cover's color washes the page and the player, discs grouped with their subtitles](docs/screenshots/album-dark.png)
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/home-dark.png" alt="Home: recently added and something different, each album card in its own color"></td>
+    <td><img src="docs/screenshots/now-playing-dark.png" alt="Now playing: large art and what comes next"></td>
+  </tr>
+  <tr>
+    <td align="center">Home</td>
+    <td align="center">Now playing</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/search-dark.png" alt="Search as you type, forgiving typos"></td>
+    <td><img src="docs/screenshots/album-light.png" alt="An album in the light theme"></td>
+  </tr>
+  <tr>
+    <td align="center">Search as you type</td>
+    <td align="center">Light theme</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/phone-album.png" alt="An album on a phone with the player and the tab bar"></td>
+    <td><img src="docs/screenshots/phone-now-playing.png" alt="Now playing on a phone"></td>
+  </tr>
+  <tr>
+    <td align="center">On a phone</td>
+    <td align="center">Now playing on a phone</td>
+  </tr>
+</table>
+
+## What it does
+
+- **Plays gaplessly, sample-exact.** Live albums and DJ mixes flow on,
+  FLAC and MP3 alike (MP3s by their LAME gapless header). Measured, not
+  hoped: a sweep split across two tracks plays with no gap and no click.
+- **Your originals are never touched.** The library is mounted read-only.
+  Covers, transcodes and everything else CDRack derives live in a cache.
+- **Albums the way you tagged them.** Multi-disc albums from tags, disc
+  folders (`CD1`, `Disc 2 - Live`) or title suffixes; disc subtitles;
+  compilations. Albums that need a look (a missing disc, a duplicate track
+  number) are listed for the owner, never "fixed" silently.
+- **Tracks are recognized by their audio**, not their path: move, rename or
+  retag files and every track keeps its history.
+- **A Spotify-like player** that keeps playing while you browse: queue,
+  play next, shuffle, repeat, media keys and lock screen, keyboard
+  shortcuts, and each album's color in the page and the player.
+- **Search as you type** that ignores accents and forgives typos.
+- **Libraries, owners and readers.** An admin creates libraries; one owner
+  per library, read access per person (the kids see what you share).
+- **Quality per person:** original, or Opus 160 / MP3 320 to save data,
+  transcoded on the fly and cached. Optional ReplayGain.
+- **Fast on big collections:** every page under 100 ms at 200,000 tracks.
+- **Safe by default:** local accounts with Argon2id, a strict content
+  security policy, nothing loaded from elsewhere, and no page reachable
+  without signing in.
+
+Coming next: a metadata editor that stages changes and writes them to
+files only when you say so, ReplayGain and lyrics jobs, playlists, friends,
+listening stats and Last.fm, the Android app, and a yearly Wrapped.
+
+## Deploy
+
+The released image runs behind Traefik with Postgres next to it; see
+[deploy/README.md](deploy/README.md). In short: mount your music
+read-only, `docker compose up -d`, create the first admin with
+`cdrack-server user add yourname --admin`, sign in and add a library.
+
+## Develop
+
+Everything runs through Docker; no host toolchain needed.
+
+```sh
+make dev                                  # hot-reload server + Postgres on :8080
+make test                                 # all tests (Postgres integration included)
+make lint                                 # rustfmt + clippy -D warnings, as CI
+make report CDRACK_MUSIC_DIR=/path/music  # structure-only report of a music folder
+```
+
+Rust (axum, sqlx, askama) with htmx and a small, dependency-free player
+script; Postgres 17; ffmpeg for transcodes. How it is built and why is in
+[AGENTS.md](AGENTS.md), the contract every change follows; the plan is in
+[docs/](docs/).
+
+## License
+
+[AGPL-3.0-or-later](LICENSE).

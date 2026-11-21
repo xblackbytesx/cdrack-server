@@ -1,98 +1,114 @@
 # Deploying CDRack
 
-`docker-compose.yml` here runs the released image from ghcr.io behind
-Traefik, with Postgres next to it. Phase 1 is in progress: the server
-answers `/healthz`, runs its migrations and scans libraries; the rest
-arrives step by step
-(`docs/plan-phase-1.md`). Step 9 completes this guide.
+`docker-compose.yml` runs the released image from ghcr.io behind Traefik,
+with Postgres next to it. You need Docker with Compose, a Traefik on an
+external network called `proxy`, and your music in a folder the host can
+read (a local disk or an NFS mount on the host).
 
-## Files
+## Install
 
-1. Copy `docker-compose.yml` and `.env.example` into your stack directory.
-2. `cp .env.example .env` and fill it in. Keep `POSTGRES_PASSWORD` and the
-   password in `DATABASE_URL` the same.
-3. Create the bind-mount directories:
-   `mkdir -p "$DOCKER_ROOT/cdrack-server/database" "$DOCKER_ROOT/cdrack-server/cache"`
-   and give the cache to uid 1000:
-   `chown 1000:1000 "$DOCKER_ROOT/cdrack-server/cache"`.
-4. `docker compose up -d`.
+1. Copy `docker-compose.yml` and `.env.example` into your stack directory;
+   `cp .env.example .env` and fill it in. `POSTGRES_PASSWORD` and the
+   password in `DATABASE_URL` must be the same.
+2. Create the data folders and give the cache to the container's user:
+   ```sh
+   mkdir -p "$DOCKER_ROOT/cdrack-server/database" "$DOCKER_ROOT/cdrack-server/cache"
+   chown 1000:1000 "$DOCKER_ROOT/cdrack-server/cache"
+   ```
+3. `docker compose up -d`, then create the first admin; it prints a
+   passphrase once (change it under Settings):
+   ```sh
+   docker compose exec cdrack-server-app cdrack-server user add yourname --admin
+   ```
+4. Sign in at `https://${SUBDOMAIN}.${DOMAIN}`. Under **Libraries**, create
+   a library with the folder `/music`, set its owner (only owners and
+   readers see a library, admins included) and press **Scan now**. Create
+   accounts under **Accounts** and add them as readers.
+
+The first scan reads every file once (on NFS this is the slow part; a few
+minutes for a thousand albums). Later scans only look at sizes and dates
+and run every hour by default.
 
 ## Volumes
 
 | Container path | Purpose | Mode |
 |---|---|---|
 | `/music` | your library (`CDRACK_MUSIC_DIR`) | read-only |
-| `/cache` | transcodes (capped by `CDRACK_TRANSCODE_CACHE`), thumbnails | read-write, uid 1000 |
-| Postgres data | catalog, users, playlists, listens | read-write |
+| `/cache` | thumbnails and transcodes (capped by `CDRACK_TRANSCODE_CACHE`) | read-write, uid 1000 |
+| Postgres data | catalog, accounts, settings | read-write |
 
-The library stays read-only. CDRack never writes next to your originals;
-everything it derives lives in `/cache`, which can be deleted at any time
-(it is rebuilt on demand). Library roots on NFS are fine: scans are polled,
-not watched.
+CDRack never writes to `/music`; keep it mounted read-only. Several
+libraries are several folders under `/music` (or several mounts), each
+declared as its own library. `/cache` can be deleted at any time: the next
+scan makes the thumbnails again and transcodes are made on demand.
 
 ## Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `DATABASE_URL` | required | Postgres connection |
+| `CDRACK_MUSIC_DIR` | required (compose) | host folder mounted at `/music` |
 | `CDRACK_BIND` | `0.0.0.0:8080` | listen address |
 | `CDRACK_CACHE_DIR` | `/cache` | derived files; must be writable or the server refuses to start |
-| `CDRACK_ALLOW_FILE_WRITES` | `false` | allow writing tags back to files (phase 2); also needs a read-write mount |
-| `CDRACK_SCAN_INTERVAL` | `1h` | how often every library is scanned: `30m`, `6h`, `1d` or `off` |
-| `CDRACK_SCAN_WORKERS` | `4` | files read in parallel while scanning (1 to 64) |
-| `CDRACK_COOKIE_SECURE` | `on` | `Secure` session cookie; `off` only for plain http on a LAN |
-| `CDRACK_BEHIND_PROXY` | `off` | trust the right-most `X-Forwarded-For` (login throttling); `on` behind Traefik |
-| `CDRACK_TRANSCODE_CACHE` | `20G` | how much the transcode cache may hold (`500M`, `20G`, `0` for no cap); least recently used go first |
+| `CDRACK_BEHIND_PROXY` | `off` | `on` behind Traefik: login throttling uses its `X-Forwarded-For` |
+| `CDRACK_COOKIE_SECURE` | `on` | `off` only for plain http on a LAN, or sign-in will not stick |
+| `CDRACK_SCAN_INTERVAL` | `1h` | how often libraries are scanned: `30m`, `6h`, `1d` or `off` |
+| `CDRACK_SCAN_WORKERS` | `4` | files read in parallel while scanning |
+| `CDRACK_TRANSCODE_CACHE` | `20G` | transcode cache size (`500M`, `20G`, `0` for no cap) |
 | `CDRACK_TRANSCODE_JOBS` | `2` | ffmpeg encodes at a time |
 | `CDRACK_FFMPEG` | `ffmpeg` | the ffmpeg binary (the image ships one) |
+| `CDRACK_ALLOW_FILE_WRITES` | `false` | writing tags to files (phase 2; also needs a read-write mount) |
 | `RUST_LOG` | `info` | log level |
 
 Switches accept `on/off`, `true/false`, `1/0`, `yes/no`; anything else
 stops the server with an error.
 
-## First admin, libraries and scans
-
-Create the first admin once; it prints a passphrase to sign in with
-(change it under Settings):
-
-```sh
-docker compose exec cdrack-server-app cdrack-server user add yourname --admin
-```
-
-Then, in the web app under Libraries, create a library from the folder
-your music is mounted at (`/music`), choose its owner and readers, and
-press Scan now (or wait for the schedule). Accounts are made under
-Accounts. The same works from the command line:
-
-```sh
-docker compose exec cdrack-server-app cdrack-server library add Music /music
-docker compose exec cdrack-server-app cdrack-server scan Music
-docker compose exec cdrack-server-app cdrack-server user reset someone   # a new passphrase
-```
-
-A folder must exist, be readable, and not overlap the cache or another
-library. A scan that finds a library folder empty while the catalog has
-tracks there stops with an error instead of marking them missing (check
-the mount). `cdrack-server report /music` prints a structure-only summary
-of a folder (counts and field names, no titles or names); it needs no
-database.
-
 ## DNS and ports
 
-Point `${SUBDOMAIN}.${DOMAIN}` at Traefik. The container listens on 8080
-inside the `proxy` network; nothing is published on the host.
+Point `${SUBDOMAIN}.${DOMAIN}` at Traefik. The app listens on 8080 inside
+the `proxy` network; nothing is published on the host. Do not add Traefik's
+compression middleware: audio is compressed already and ranges must stay
+byte-exact (CDRack compresses its pages itself).
 
 ## Verify
 
 ```sh
-docker compose ps                          # both healthy
-curl -fsS https://music.example.com/healthz   # ok
-docker compose logs cdrack-server-app | grep "writing to library files is off"
+docker compose ps                                  # both healthy
+curl -fsS https://music.example.com/healthz        # ok
+docker compose logs cdrack-server-app | grep -E "ffmpeg found|writing to library files is off"
 ```
+
+Then play an album: the bar fills with its colors and the next track
+follows without a gap.
 
 ## Backups and upgrades
 
-Back up the Postgres data (`pg_dump`, or the database directory with the
-stack stopped). The cache needs no backup. To upgrade, set `CDRACK_VERSION`
-(or keep `latest`), `docker compose pull && docker compose up -d`;
-migrations run at start.
+Back up the database; the cache needs no backup:
+
+```sh
+docker compose exec -T cdrack-server-db pg_dump -U cdrack cdrack | gzip > cdrack-$(date +%F).sql.gz
+```
+
+To upgrade, set `CDRACK_VERSION` (or keep `latest`), then
+`docker compose pull && docker compose up -d`. Migrations run at start;
+take a backup first.
+
+## Commands
+
+All through `docker compose exec cdrack-server-app cdrack-server ...`:
+`user add <name> [--admin]`, `user reset <name>` (a new passphrase, signs
+them out), `user list`, `library add <name> <folder>...`, `library list`,
+`scan [<library>]`, and `report <folder>`, a structure-only summary of a
+music folder (counts and field names, never titles or names).
+
+## Troubleshooting
+
+- **A scan fails with "has no audio files ... is the folder mounted?"**: the
+  library folder came back empty while the catalog has tracks there. CDRack
+  refuses to mark them missing; check the mount and scan again.
+- **The server exits at start about `CDRACK_CACHE_DIR`**: the cache folder
+  is missing or not writable by uid 1000 (step 2).
+- **Sign-in returns to the login page**: plain http with
+  `CDRACK_COOKIE_SECURE` on. Use https, or set it `off` on a LAN.
+- **Transcoded quality answers 503**: ffmpeg is not runnable; originals
+  still play. The log says so at start.

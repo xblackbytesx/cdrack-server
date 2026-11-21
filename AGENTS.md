@@ -32,7 +32,12 @@ owner: run `report` on the real library. Step 4 (accounts, libraries,
 admin pages) built (decision 30). Step 5 (design system and shell) built
 (decision 31). Step 6 (browse and search) built (decision 32). Step 7
 (streaming) built (decision 33). Step 8 (the web player) built (decision
-34). Next: step 9 (deploy and hand-off), after the owner's report.
+34); the owner confirmed smooth playback in Zen after the 0:45 fix. Step 9
+(deploy and hand-off) prepared: the operator guide, the repo README with
+screenshots of a made-up library, `.dockerignore`, the local image stack
+ready for `make up`. Phase 1 closes on the owner's exit criteria: the
+library report reviewed, multi-disc albums grouped or listed for phase 2,
+a week of household use.
 
 ## Architecture (planned)
 

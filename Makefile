@@ -51,6 +51,9 @@ image:
 	$(LOCAL_COMPOSE) build
 
 up:
+	@# Made as you, before Docker would make them as root: the server runs as
+	@# uid 1000 and refuses to start without a writable cache.
+	mkdir -p data/cache data/music
 	$(LOCAL_COMPOSE) up --build -d
 
 down:

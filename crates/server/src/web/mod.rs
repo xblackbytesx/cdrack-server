@@ -136,6 +136,8 @@ async fn guard(State(_): State<AppState>, req: Request, next: Next) -> Response 
     // posts, which the check above refuses.
     h.insert("referrer-policy", HeaderValue::from_static("same-origin"));
     h.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    // Nothing here is public (decision 14): keep it out of search engines.
+    h.insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow"));
     resp
 }
 

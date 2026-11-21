@@ -220,3 +220,11 @@ and an album with mixed sample rates.
 - Exit criteria: the real library scanned and its report reviewed, every
   multi-disc album grouped correctly or listed for phase 2's editor, the
   household plays music in the browser for a week.
+
+**Prepared 2026-11-21.** `deploy/README.md` complete (install, volumes,
+every setting, DNS, verify, backups, upgrades, commands, troubleshooting);
+`README.md` with screenshots of a made-up demo library; `.dockerignore`
+(no `target/`, `data/` or `.env` in the image context); `make up` creates
+its data folders as the user and the local stack defaults to plain-http
+cookies; `X-Robots-Tag: noindex`; round buttons keep their shape when
+focused. Open: the exit criteria above, which are the owner's.

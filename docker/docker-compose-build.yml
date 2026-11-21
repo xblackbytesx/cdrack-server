@@ -20,6 +20,8 @@ services:
       DATABASE_URL: postgres://cdrack:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@cdrack-server-local-db:5432/cdrack
       CDRACK_BIND: 0.0.0.0:8080
       CDRACK_CACHE_DIR: /cache
+      # Plain http on this machine or the LAN: browsers drop Secure cookies.
+      CDRACK_COOKIE_SECURE: ${CDRACK_COOKIE_SECURE:-off}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - ${CDRACK_MUSIC_DIR:-../data/music}:/music:ro
