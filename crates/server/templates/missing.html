@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ m.title() }} is missing · CDRack{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="/libraries/{{ library }}/issues">Issues</a></p>
+<h1>{{ m.title() }}</h1>
+<p class="changeset-meta">{% if let Some(a) = m.artist %}{{ a }} · {% endif %}{% if let Some(a) = m.album %}{{ a }} · {% endif %}missing since {{ m.since }}<br>Was at <code>{{ m.path }}</code></p>
+{% if let Some(e) = error %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endif %}
+
+<section class="panel" aria-labelledby="relink-title">
+  <h2 id="relink-title">Relink to a file</h2>
+  <p class="hint">Pick the file that is this track now (a re-rip, say). The track takes that file and keeps its edits{% if m.history > 0 %} and history{% endif %}; the file's own, newer track goes. A file whose track has edits of its own cannot be picked.</p>
+  <form method="get" action="/libraries/{{ library }}/missing/{{ m.id }}" class="inline-form" role="search">
+    <label>Find a file <input type="search" name="q" value="{{ q }}" placeholder="Title or path" autocomplete="off"></label>
+    <button type="submit">Search</button>
+  </form>
+  {% if candidates.is_empty() %}<p class="empty-state">{% if q.is_empty() %}No file with the same name or title. Search for it.{% else %}Nothing found.{% endif %}</p>{% else %}
+  <table class="data-table">
+    <thead><tr><th scope="col">Title</th><th scope="col">File</th><th scope="col">Added</th><th scope="col" aria-label="Relink"></th></tr></thead>
+    <tbody>
+    {% for c in candidates %}
+    <tr>
+      <td>{{ c.title() }}{% if let Some(a) = c.album %}<br><span class="diff-file">{{ a }}</span>{% endif %}</td>
+      <td><code>{{ c.path }}</code></td>
+      <td>{{ c.added }}</td>
+      <td>{% if c.blocked %}<span class="diff-empty">has edits</span>{% else %}
+        <form method="post" action="/libraries/{{ library }}/missing/{{ m.id }}/relink" class="inline-form">
+          <input type="hidden" name="target" value="{{ c.id }}">
+          <button type="submit" aria-label="Relink to {{ c.path }}">Relink</button>
+        </form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="purge-title">
+  <h2 id="purge-title">Purge</h2>
+  <p>Purging deletes this track for good{% if m.edits > 0 %}, with its {{ m.edits }} {% if m.edits == 1 %}edit{% else %}edits{% endif %}{% endif %}{% if m.history > 0 %} and its {{ m.history }} {% if m.history == 1 %}entry{% else %}entries{% endif %} in the edit history{% endif %}. Its file is gone already; nothing on disk changes. This cannot be undone.</p>
+  <form method="post" action="/libraries/{{ library }}/missing/{{ m.id }}/purge" class="stacked-form">
+    <label class="check"><input type="checkbox" name="confirm" value="yes" required> Yes, delete this track for good</label>
+    <button type="submit" class="danger-button">Purge</button>
+  </form>
+</section>
+{% endblock %}

@@ -79,7 +79,11 @@ pub async fn select(State(st): State<AppState>, me: WebUser, headers: HeaderMap,
             editor::deselect(&st.pool, user, &[track]).await
         }
     } else {
-        let tracks = ids(&p, "track");
+        let mut tracks = ids(&p, "track");
+        match editor::album_tracks(&st.pool, &ids(&p, "album")).await {
+            Ok(more) => tracks.extend(more),
+            Err(e) => return internal(e),
+        }
         match one(&p, "op") {
             Some("remove") => editor::deselect(&st.pool, user, &tracks).await,
             Some("replace") => editor::select(&st.pool, user, &tracks, true).await,
@@ -501,6 +505,7 @@ pub async fn revert(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>
 }
 
 pub struct LibraryEdits {
+    pub id: i64,
     pub name: String,
     pub changesets: Vec<Summary>,
 }
@@ -526,7 +531,7 @@ pub async fn edits(State(st): State<AppState>, me: WebUser, Query(d): Query<Done
     let mut libraries = Vec::with_capacity(libs.len());
     for (id, name) in libs {
         match changesets::list(&st.pool, me.user.id, id).await {
-            Ok(changesets) => libraries.push(LibraryEdits { name, changesets }),
+            Ok(changesets) => libraries.push(LibraryEdits { id, name, changesets }),
             Err(e) => return changeset_error(&me, e),
         }
     }

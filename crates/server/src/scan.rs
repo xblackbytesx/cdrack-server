@@ -466,6 +466,15 @@ const FIELDS: &[&str] = &[
     "encoder_padding",
 ];
 
+/// Every column a track takes from its file (where it is, what it is, its
+/// tags and the fields derived from them), for moving a file's facts onto
+/// another track (a relink).
+pub fn file_columns() -> Vec<&'static str> {
+    let mut c = vec!["root_id", "path", "size", "mtime_ns", "identity", "container", "tags"];
+    c.extend(FIELDS);
+    c
+}
+
 /// The columns every write sets, after the id or library id: root, path,
 /// size, mtime, identity, container, tags, then `FIELDS`.
 const FIXED: usize = 7;

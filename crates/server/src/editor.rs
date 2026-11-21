@@ -99,6 +99,17 @@ pub async fn select(pool: &PgPool, user: i64, ids: &[i64], replace: bool) -> sql
     count(pool, user).await
 }
 
+/// The present tracks of these albums (the owner check is `select`'s).
+pub async fn album_tracks(pool: &PgPool, albums: &[i64]) -> sqlx::Result<Vec<i64>> {
+    if albums.is_empty() {
+        return Ok(Vec::new());
+    }
+    sqlx::query_scalar("SELECT id FROM tracks WHERE album_id = ANY($1) AND missing_since IS NULL ORDER BY id")
+        .bind(albums)
+        .fetch_all(pool)
+        .await
+}
+
 pub async fn deselect(pool: &PgPool, user: i64, ids: &[i64]) -> sqlx::Result<i64> {
     sqlx::query("DELETE FROM selections WHERE user_id = $1 AND track_id = ANY($2)")
         .bind(user)

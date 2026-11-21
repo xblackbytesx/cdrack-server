@@ -158,6 +158,8 @@ files is step 5's.
 
 ## Step 4: issues and missing tracks
 
+**Done 2026-11-21** (decision 40).
+
 - The library page's issues become links into the editor with the
   album's tracks selected. Same-audio pairs and the 3 overlapping
   same-title groups get a compare view.

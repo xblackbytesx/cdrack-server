@@ -853,6 +853,12 @@
   .diff-after { color: var(--text); font-weight: var(--weight-medium); }
   .diff-file { color: var(--text-faint); }
   .diff-tracks summary { cursor: pointer; color: var(--text-muted); }
+  /* Issues (phase 2 step 4): albums side by side, same-audio groups. */
+  .issue-table td:last-child { white-space: nowrap; }
+  .compare-audio { margin-block-start: var(--space-s); }
+  .compare-grid { display: grid; gap: var(--space-s); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); align-items: start; }
+  .compare-album h2 { margin-block: 0 var(--space-3xs); font-size: var(--step-1); }
+  .compare-album code { overflow-wrap: anywhere; }
   .diff-cover { display: block; width: 4rem; min-width: 4rem; max-width: none; height: 4rem; object-fit: cover; border-radius: var(--radius-s); }
   .stacked-form input[type="file"] { width: 100%; min-width: 0; }
   .cover-strip { list-style: none; padding: 0; margin: 0 0 var(--space-xs); display: flex; flex-wrap: wrap; gap: var(--space-xs); }

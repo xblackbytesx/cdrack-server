@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Issues · {{ name }} · CDRack{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="/edits">Edits</a></p>
+<h1>{{ name }}: issues</h1>
+{% if let Some(m) = notice %}<p class="notice" role="status">{{ m }}</p>{% endif %}
+<p class="hint">What the scans found. Each fix goes through the editor, so you review it before it applies.</p>
+
+<section class="panel" aria-labelledby="albums-title">
+  <h2 id="albums-title">Albums to look at ({{ i.albums.len() }})</h2>
+  {% if i.albums.is_empty() %}<p class="empty-state">Nothing to report.</p>{% else %}
+  <table class="data-table issue-table">
+    <thead><tr><th scope="col">Album</th><th scope="col">What</th><th scope="col" aria-label="Fix"></th></tr></thead>
+    <tbody>
+    {% for a in i.albums %}
+    <tr>
+      <td><a href="/albums/{{ a.id }}">{{ a.title }}</a><br><span class="diff-file">{{ a.artist }}</span></td>
+      <td>{{ a.issues }}</td>
+      <td><form method="post" action="/selection" class="inline-form">
+        <input type="hidden" name="op" value="replace"><input type="hidden" name="go" value="edit"><input type="hidden" name="album" value="{{ a.id }}">
+        <button type="submit" class="link-button" aria-label="Edit {{ a.title }}">Edit</button>
+      </form></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="same-title">
+  <h2 id="same-title">Same album in several folders ({{ i.same_title.len() }})</h2>
+  <p class="hint">The same title and artist, grouped as separate albums: copies, or one album split across folders. Compare them side by side; giving the tracks one album title and their disc numbers joins them.</p>
+  {% if i.same_title.is_empty() %}<p class="empty-state">None.</p>{% else %}
+  <ul class="plain-list">
+    {% for g in i.same_title %}
+    <li>
+      {% for a in g %}<a href="/albums/{{ a.id }}">{{ a.title }}</a> <span class="diff-file">{{ a.tracks }} {% if a.tracks == 1 %}track{% else %}tracks{% endif %}</span>{% if !loop.last %} · {% endif %}{% endfor %}
+      · <a href="/libraries/{{ library }}/compare?{% for a in g %}album={{ a.id }}{% if !loop.last %}&amp;{% endif %}{% endfor %}">Compare</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="same-audio">
+  <h2 id="same-audio">Same audio at several paths ({{ i.same_audio.len() }})</h2>
+  <p class="hint">Each is its own track (an album and a compilation may share a master). Nothing needs doing unless one is a stray copy.</p>
+  {% if i.same_audio.is_empty() %}<p class="empty-state">None.</p>{% else %}
+  {% for g in i.same_audio %}
+  <table class="data-table compare-audio">
+    <thead><tr><th scope="col">Title</th><th scope="col">Album</th><th scope="col">File</th><th scope="col">Format</th></tr></thead>
+    <tbody>
+    {% for t in g %}
+    <tr>
+      <td>{{ t.title() }}</td>
+      <td>{% if let Some(id) = t.album_id %}<a href="/albums/{{ id }}">{% if let Some(a) = t.album %}{{ a }}{% else %}(no album tag){% endif %}</a>{% endif %}</td>
+      <td><code>{{ t.path }}</code></td>
+      <td>{% if let Some(c) = t.codec %}{{ c|upper }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="/selection" class="inline-form">
+    <input type="hidden" name="op" value="replace"><input type="hidden" name="go" value="edit">
+    {% for t in g %}<input type="hidden" name="track" value="{{ t.id }}">{% endfor %}
+    <button type="submit" class="link-button">Edit these</button>
+  </form>
+  {% endfor %}
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="missing-title">
+  <h2 id="missing-title">Missing tracks ({{ i.missing.len() }})</h2>
+  <p class="hint">Their files are gone. A file that comes back with the same audio is found again by the next scan; a re-ripped file is not, so relink it by hand. Purge only what is gone for good.</p>
+  {% if i.missing.is_empty() %}<p class="empty-state">None.</p>{% else %}
+  <table class="data-table">
+    <thead><tr><th scope="col">Title</th><th scope="col">Was at</th><th scope="col">Since</th><th scope="col">Edits</th><th scope="col" aria-label="Fix"></th></tr></thead>
+    <tbody>
+    {% for m in i.missing %}
+    <tr>
+      <td>{{ m.title() }}{% if let Some(a) = m.artist %}<br><span class="diff-file">{{ a }}</span>{% endif %}</td>
+      <td><code>{{ m.path }}</code></td>
+      <td>{{ m.since }}</td>
+      <td>{{ m.edits }}</td>
+      <td><a href="/libraries/{{ library }}/missing/{{ m.id }}">Relink or purge</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

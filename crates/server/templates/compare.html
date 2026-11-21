@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Compare albums · CDRack{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="/libraries/{{ library }}/issues">Issues</a></p>
+<h1>Compare</h1>
+<p class="hint">Side by side, as grouped now. To join them into one album, edit all of them: give every track the same album title and album artist, and each its disc number.</p>
+<form method="post" action="/selection" class="inline-form">
+  <input type="hidden" name="op" value="replace"><input type="hidden" name="go" value="edit">
+  {% for a in albums %}<input type="hidden" name="album" value="{{ a.id }}">{% endfor %}
+  <button type="submit" class="primary-button">Edit all of these</button>
+</form>
+<div class="compare-grid">
+  {% for a in albums %}
+  <section class="panel compare-album" aria-label="{{ a.title }}">
+    <h2><a href="/albums/{{ a.id }}">{{ a.title }}</a></h2>
+    <p class="changeset-meta">{{ a.artist }} · {{ a.track_ids.len() }} {% if a.track_ids.len() == 1 %}track{% else %}tracks{% endif %}<br><code>{{ a.folder }}</code></p>
+    {% for d in a.discs %}
+    <h3 class="disc-heading">Disc {{ d.number }}</h3>
+    <ol class="selected-tracks">
+      {% for (n, title, length, format, file) in d.tracks %}
+      <li><span class="track-number">{{ n }}</span> {{ title }} <span class="diff-file">{{ length }} · {{ format }} · {{ file }}</span></li>
+      {% endfor %}
+    </ol>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

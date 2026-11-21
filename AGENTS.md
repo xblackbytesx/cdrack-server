@@ -46,7 +46,8 @@ Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`; step 0
 (spikes S3 and S4) done 2026-11-21, decisions 35 and 36; step 1
 (overlay and effective tags) built, decision 37; step 2 (changesets,
 apply, history, revert) built, decision 38; step 3 (the editor, covers
-included) built, decision 39. v0.1.1 fixed the
+included) built, decision 39; step 4 (issues, relink, purge) built,
+decision 40. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -80,7 +81,8 @@ a week of household use.
   transcoding, auth, the web app (askama templates + HTMX), the API. The
   binary. Built: `probe` (lofty reader), `walk`, `scan`, `art`, `report`,
   `changesets` (the owner's edits: stage, apply, revert), `editor`
-  (selection, batch form, helpers, review),
+  (selection, batch form, helpers, review), `issues` (what the owner
+  fixes: albums to look at, compare, relink, purge),
   `accounts`, `libraries`, `throttle`, `web` (sign-in, settings, admin
   pages; askama templates in `templates/`, embedded `static/`), `cli`,
   `config`.
@@ -851,6 +853,36 @@ Settled 2026-11-21 in phase 2 step 3 (the editor):
       stages unset. Before an album uses an upload, only its uploader (or
       the owner whose overlay names it) can fetch its thumbnails. Writing
       an upload into the files is step 5's.
+
+Settled 2026-11-21 in phase 2 step 4 (issues and missing tracks):
+
+40. **Issues, relink and purge, as built.**
+    - The owner's page per library (`/libraries/{id}/issues`, linked from
+      Edits): albums with issues, each with Edit (selects the album's
+      tracks and opens the form); albums with the same title and artist in
+      several folders, with a side-by-side compare (folder, discs, numbers,
+      lengths, formats, file names) and "Edit all of these"; the same
+      audio at several paths with "Edit these"; missing tracks. Paths are
+      shown relative to the library folder. Only the owner gets in; the
+      admin's library page keeps its read-only view and points there.
+    - Relink (for a re-rip the ladder cannot match, decision 5): the owner
+      picks a present file, suggested from the same folder, the same file
+      name or the same title (as shown or as the file's tag said), or
+      found by searching. Under the library lock, in one transaction with
+      the regroup, the missing track takes every file column of the
+      file's track (`scan::file_columns`) and keeps its id, edits and
+      history; the file's own, newer track is deleted. A file whose track
+      has edits or history of its own is refused, so nothing is lost. When
+      listens and playlists exist (phase 3), relink must move them too.
+    - Purge: only a missing track, only after a ticked confirmation on a
+      page that names what goes (its edits and its entries in the edit
+      history). The only delete of a track; cascades its overlay, changes
+      and selections. Nothing on disk changes.
+    - Tests: relink keeps id and edit and plays from the new file, a
+      blocked candidate is refused (fails without the guard), purge needs
+      the tick and removes the history, a present track is never purged,
+      readers and non-owning admins get not found. Checked in headless
+      Chromium at 360 and 1280 px in both themes.
 
 ## Roadmap
 

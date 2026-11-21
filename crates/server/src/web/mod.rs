@@ -11,6 +11,7 @@ mod api;
 mod auth;
 mod browse;
 mod edit;
+mod issues;
 pub mod session;
 mod stream;
 
@@ -55,6 +56,11 @@ pub fn routes(state: &AppState) -> Router<AppState> {
                 .layer(axum::extract::DefaultBodyLimit::max(crate::art::MAX_SOURCE_BYTES + 64 * 1024)),
         )
         .route("/edits", get(edit::edits))
+        .route("/libraries/{id}/issues", get(issues::page))
+        .route("/libraries/{id}/compare", get(issues::compare))
+        .route("/libraries/{id}/missing/{track}", get(issues::missing))
+        .route("/libraries/{id}/missing/{track}/relink", post(issues::relink))
+        .route("/libraries/{id}/missing/{track}/purge", post(issues::purge))
         .route("/changesets/{id}", get(edit::changeset))
         .route("/changesets/{id}/apply", post(edit::apply))
         .route("/changesets/{id}/remove", post(edit::remove))
