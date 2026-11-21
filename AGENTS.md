@@ -49,7 +49,8 @@ apply, history, revert) built, decision 38; step 3 (the editor, covers
 included) built, decision 39; step 4 (issues, relink, purge) built,
 decision 40; step 5 (write to files and the leftover cleanup) built,
 decision 41. Step 6 (the ReplayGain job) built, decision 42; step 7
-(lyrics) built, decision 43. Step 8: v0.2.0 prepared 2026-11-21 (version,
+(lyrics) built, decision 43. Step 8: v0.2.1 prepared 2026-11-21 (v0.2.0's CI run failed on a test
+that assumed a non-root user; no image was published; version,
 deploy guide, README, privacybox `apps/cdrack` staged with the new
 switches). Phase 2 closes on the owner's exit criteria in the plan. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the

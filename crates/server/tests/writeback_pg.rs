@@ -212,13 +212,20 @@ async fn nothing_is_written_unless_everything_allows_it() {
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert!(unchanged());
 
-    // A read-only folder.
+    // A read-only folder. Root writes through 0555 (CI runs as root), so
+    // the check runs only where the mode really keeps this user out.
     let mut b = browser(&db, true, "kim", &f.owner_pass).await;
     std::fs::set_permissions(&f.music, std::fs::Permissions::from_mode(0o555)).unwrap();
     std::fs::set_permissions(f.music.join("A/Rec"), std::fs::Permissions::from_mode(0o555)).unwrap();
-    let r = b.post(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
-    assert_eq!(r.status, StatusCode::CONFLICT);
-    assert!(r.body.contains("does not take a write"), "{}", r.body);
+    let probe = f.music.join(".cdrack-mode-probe");
+    if std::fs::File::create(&probe).is_ok() {
+        let _ = std::fs::remove_file(&probe);
+        eprintln!("SKIP: running as a user that writes through 0555 (root); the read-only check needs another user");
+    } else {
+        let r = b.post(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
+        assert_eq!(r.status, StatusCode::CONFLICT);
+        assert!(r.body.contains("does not take a write"), "{}", r.body);
+    }
     std::fs::set_permissions(f.music.join("A/Rec"), std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::set_permissions(&f.music, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(unchanged());
