@@ -35,7 +35,12 @@ admin pages) built (decision 30). Step 5 (design system and shell) built
 34); the owner confirmed smooth playback in Zen after the 0:45 fix. Mixed formats in one queue (44.1/16, 48/24, 44.1/16 as one tone) verified gapless in Chromium: the per-track init segment switches the SourceBuffer without a gap or click. Step 9
 (deploy and hand-off) prepared: the operator guide, the repo README with
 screenshots of a made-up library, `.dockerignore`, the local image stack
-ready for `make up`. Phase 1 closes on the owner's exit criteria: the
+ready for `make up`. Releases build on Gitea: a `vX.Y.Z` tag runs
+`.gitea/workflows/release.yml` (lint, tests with Postgres and ffmpeg, then
+an amd64 and arm64 image pushed to `ghcr.io/xblackbytesx/cdrack-server`
+with the `REGISTRY_TOKEN` secret); `deploy/` and privacybox's
+`apps/cdrack-server` pull that image. `.github/` stays for a public GitHub
+mirror (Gitea ignores it once `.gitea/` exists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
 
@@ -320,8 +325,14 @@ Settled 2026-11-20 in step 2 (core):
     matching album in the family if there is exactly one. Without an album
     artist tag the album artist is the shared track artist, else Various
     (also when most tracks carry the compilation flag). Disc numbers come
-    from tags, then disc folders, then title suffixes. The same release in
-    two families stays two albums (a FLAC and an MP3 copy). Albums carry
+    from tags, then disc folders, then title suffixes. Sibling folders
+    without a disc marker in their names (`Album/Acoustic` and
+    `Album/Electric`, `Album/1` and `Album/2`) join their parent's family
+    when the tags prove one album: the same title and album artist, every
+    track's disc number from its tags, one disc per folder, no disc in two
+    folders, declared disc totals agreeing (added 2026-11-21 after the
+    owner's report: 5 of 8 same-title groups were such splits). The same
+    release in two families stays two albums (a FLAC and an MP3 copy). Albums carry
     issues for the owner, never acted on: missing discs, missing tracks
     up to the declared total, duplicate positions, disagreeing disc totals,
     discs taken from folders or titles, unnumbered tracks, the same release
@@ -397,8 +408,11 @@ Settled 2026-11-20 in step 3 (scanner and catalog):
       - Same title and artist in several folders (8 groups) and missing
         discs (9 albums) are explained by sibling folders, disc numbers
         apart, and folder name shapes (letters `A`, digits `9`, only disc
-        words readable). No new disc-folder pattern is added before those
-        shapes are seen.
+        words readable). The second report showed the split folders carry
+        no disc words at all (plain names and bare numbers), so no name
+        pattern was added: grouping joins sibling folders by the tags
+        instead (decision 27). The other 3 groups overlap in disc numbers
+        and stay listed.
       - The 6 M4A files (iTunes) made decision 26's MP4 mapping due: `©nam`,
         `©ART`, `©alb`, `aART`, `©day`, `©gen`, `cpil`, sort atoms and
         `©lyr` map to the model; `trkn` and `disk` (binary pairs) are

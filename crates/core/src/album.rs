@@ -17,7 +17,7 @@
 //! tags in the editor (phase 2). The same release in two families stays two
 //! albums (a FLAC and an MP3 copy), flagged.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::model::Track;
 use crate::normalize::{disc_marker, fold, strip_disc_suffix};
@@ -174,6 +174,52 @@ fn prep(p: &Placed) -> Prep {
     }
 }
 
+/// Discs in sibling folders whose names carry no disc marker (`Album/Acoustic`
+/// and `Album/Electric`, `Album/1` and `Album/2`): the tags prove they are one
+/// album when every folder holds exactly one disc, every track's disc number
+/// comes from its tags, the discs do not overlap, and declared disc totals
+/// agree. Those folders join their parent's family. Anything less is left
+/// as separate albums (two editions tagged disc 1 stay two).
+fn join_sibling_disc_folders(tracks: &[Placed], preps: &mut [Prep]) {
+    type Sibling<'a> = (&'a str, &'a str, Option<&'a str>);
+    let mut folders: BTreeMap<Sibling, BTreeMap<&str, Vec<usize>>> = BTreeMap::new();
+    for (i, p) in preps.iter().enumerate() {
+        let Some((parent, _)) = p.family.rsplit_once('/') else { continue };
+        if p.title_norm.is_empty() {
+            continue;
+        }
+        folders
+            .entry((parent, p.title_norm.as_str(), p.artist_norm.as_deref()))
+            .or_default()
+            .entry(p.family.as_str())
+            .or_default()
+            .push(i);
+    }
+    let mut joins: Vec<(Vec<usize>, String)> = Vec::new();
+    for ((parent, _, _), by_family) in &folders {
+        if by_family.len() < 2 {
+            continue;
+        }
+        let mut seen = HashSet::new();
+        let mut totals = HashSet::new();
+        let proven = by_family.values().all(|members| {
+            let discs: HashSet<u32> = members.iter().map(|&i| preps[i].disc).collect();
+            totals.extend(members.iter().filter_map(|&i| tracks[i].track.disc_total));
+            members.iter().all(|&i| preps[i].disc_from == DiscFrom::Tag)
+                && discs.len() == 1
+                && discs.iter().all(|d| seen.insert(*d))
+        });
+        if proven && totals.len() <= 1 {
+            joins.push((by_family.values().flatten().copied().collect(), parent.to_string()));
+        }
+    }
+    for (members, parent) in joins {
+        for i in members {
+            preps[i].family.clone_from(&parent);
+        }
+    }
+}
+
 /// The most common value; ties go to the first seen.
 fn most_common<T: Eq + std::hash::Hash + Clone>(items: impl IntoIterator<Item = T>) -> Option<T> {
     let mut counts: HashMap<T, (usize, usize)> = HashMap::new();
@@ -199,7 +245,8 @@ impl UnionFind {
 /// Group tracks into albums. Albums come back ordered by their first
 /// track's path.
 pub fn group(tracks: &[Placed]) -> Vec<Album> {
-    let preps: Vec<Prep> = tracks.iter().map(prep).collect();
+    let mut preps: Vec<Prep> = tracks.iter().map(prep).collect();
+    join_sibling_disc_folders(tracks, &mut preps);
 
     let mut by_key: BTreeMap<Key, Vec<usize>> = BTreeMap::new();
     for (i, p) in preps.iter().enumerate() {
@@ -464,6 +511,53 @@ mod tests {
         assert_eq!(order(a), [(1, vec![1, 0])]);
         assert_eq!(a.disc_total, 1);
         assert!(a.issues.is_empty(), "{:?}", a.issues);
+    }
+
+    #[test]
+    fn sibling_folders_without_disc_markers_join_when_the_tags_prove_it() {
+        // Folders named after the disc subtitle, and bare numbers.
+        for (one, two) in [("Acoustic", "Electric"), ("1", "2")] {
+            let albums = run(&[
+                (&format!("A/Rec/{one}/01.flac"), t().album("Rec").aa("A").disc(1).discs(2).n(1)),
+                (&format!("A/Rec/{one}/02.flac"), t().album("Rec").aa("A").disc(1).discs(2).n(2)),
+                (&format!("A/Rec/{two}/01.flac"), t().album("Rec").aa("A").disc(2).discs(2).n(1)),
+            ]);
+            assert_eq!(albums.len(), 1, "{one}/{two}");
+            assert_eq!(albums[0].family, "A/Rec");
+            assert_eq!(order(&albums[0]), [(1, vec![0, 1]), (2, vec![2])]);
+            assert!(albums[0].issues.is_empty(), "{:?}", albums[0].issues);
+        }
+    }
+
+    #[test]
+    fn sibling_folders_stay_apart_without_proof() {
+        let two = |albums: Vec<Album>| assert_eq!(albums.len(), 2);
+        // Two editions, both disc 1.
+        two(run(&[
+            ("A/Live 2001/01.flac", t().album("Live").aa("A").disc(1).n(1)),
+            ("A/Live 2005/01.flac", t().album("Live").aa("A").disc(1).n(1)),
+        ]));
+        // No disc tags at all.
+        two(run(&[
+            ("A/Rec/x/01.flac", t().album("Rec").aa("A").n(1)),
+            ("A/Rec/y/01.flac", t().album("Rec").aa("A").n(1)),
+        ]));
+        // One folder already holds two discs.
+        two(run(&[
+            ("A/Rec/x/01.flac", t().album("Rec").aa("A").disc(1).n(1)),
+            ("A/Rec/x/02.flac", t().album("Rec").aa("A").disc(2).n(1)),
+            ("A/Rec/y/01.flac", t().album("Rec").aa("A").disc(3).n(1)),
+        ]));
+        // Disc totals disagree.
+        two(run(&[
+            ("A/Rec/x/01.flac", t().album("Rec").aa("A").disc(1).discs(2).n(1)),
+            ("A/Rec/y/01.flac", t().album("Rec").aa("A").disc(2).discs(3).n(1)),
+        ]));
+        // A different album artist.
+        two(run(&[
+            ("A/Rec/x/01.flac", t().album("Rec").aa("A").disc(1).n(1)),
+            ("A/Rec/y/01.flac", t().album("Rec").aa("B").disc(2).n(1)),
+        ]));
     }
 
     #[test]

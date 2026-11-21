@@ -1,6 +1,7 @@
 # Deploying CDRack
 
-`docker-compose.yml` runs the released image from ghcr.io behind Traefik,
+`docker-compose.yml` runs the released image from the Gitea registry
+(`ghcr.io/xblackbytesx/cdrack-server`) behind Traefik,
 with Postgres next to it. You need Docker with Compose, a Traefik on an
 external network called `proxy`, and your music in a folder the host can
 read (a local disk or an NFS mount on the host).
