@@ -169,7 +169,7 @@ files is step 5's.
 
 ## Step 5: write to files
 
-**Built 2026-11-21 except the leftover cleanup** (decision 41).
+**Done 2026-11-21** (decision 41), the leftover cleanup included.
 
 Only with `CDRACK_ALLOW_FILE_WRITES=true` and a library folder that takes
 a write (checked when the action runs; otherwise the button explains what

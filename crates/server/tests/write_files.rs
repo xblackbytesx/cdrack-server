@@ -203,14 +203,120 @@ fn a_write_lands_atomically_and_undo_restores_the_exact_bytes() {
         let on_disk = std::fs::read(&path).unwrap();
         assert_eq!(on_disk, p.new);
 
-        let restored = write::undo_bytes(p.container, &on_disk, &p.head_before, &p.head_after_sha256).unwrap();
+        let restored = write::undo_bytes(
+            p.container,
+            &on_disk,
+            &p.head_before,
+            &p.head_after_sha256,
+            &p.tail_before,
+            p.tail_after_len,
+        )
+        .unwrap();
         write::verify_undo(&on_disk, &restored, &p.tags_before).unwrap();
         assert_eq!(restored, original, "{name}: undo gives the original bytes back");
         // An undo against a file changed since is refused.
         assert!(matches!(
-            write::undo_bytes(p.container, &original, &p.head_before, &p.head_after_sha256),
+            write::undo_bytes(
+                p.container,
+                &original,
+                &p.head_before,
+                &p.head_after_sha256,
+                &p.tail_before,
+                p.tail_after_len
+            ),
             Err(WriteError::Changed)
         ));
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// An APEv2 tag (footer only, as MP3Gain writes it).
+fn ape(items: &[(&str, &str)]) -> Vec<u8> {
+    let mut body = Vec::new();
+    for (k, v) in items {
+        body.extend((v.len() as u32).to_le_bytes());
+        body.extend(0u32.to_le_bytes());
+        body.extend(k.as_bytes());
+        body.push(0);
+        body.extend(v.as_bytes());
+    }
+    let mut out = body.clone();
+    out.extend(b"APETAGEX");
+    out.extend(2000u32.to_le_bytes());
+    out.extend(((body.len() + 32) as u32).to_le_bytes());
+    out.extend((items.len() as u32).to_le_bytes());
+    out.extend(0u32.to_le_bytes());
+    out.extend([0u8; 8]);
+    out
+}
+
+fn undo_restores(p: &write::Prepared, original: &[u8]) {
+    let back =
+        write::undo_bytes(p.container, &p.new, &p.head_before, &p.head_after_sha256, &p.tail_before, p.tail_after_len)
+            .unwrap();
+    write::verify_undo(&p.new, &back, &p.tags_before).unwrap();
+    assert_eq!(back, original, "undo gives the original bytes back");
+}
+
+#[test]
+fn cleanup_removes_a_flacs_leading_id3v2_after_copying_what_only_it_has() {
+    let lead = audio::id3v24(&[("TIT2", "One"), ("TALB", "Other album"), ("TPE2", "Album Artist")], None);
+    let mut original = lead.clone();
+    original.extend(flac());
+    let before = cdrack_core::model::Track::from_tags(&probe::probe_bytes(&original).unwrap().bags);
+    let p =
+        write::prepare_cleanup(&original, &[(Field::AlbumArtists, Value::List(vec!["Album Artist".into()]))], false)
+            .unwrap();
+    assert_eq!(&p.new[..4], b"fLaC", "the leading tag is gone");
+    let (t, after) = track(&p.new);
+    assert!(after.bags.iter().all(|b| b.format == TagFormat::Vorbis));
+    assert_eq!(t.album_artists, ["Album Artist"], "copied in first");
+    assert_eq!(t.album, before.album, "the own tag's album wins");
+    undo_restores(&p, &original);
+
+    // A copy that would change what the file reads is caught: here the
+    // copy is missing, so the album artist would disappear.
+    let e = write::prepare_cleanup(&original, &[], false);
+    assert!(matches!(e, Err(WriteError::Verify(ref w)) if w.contains("Album artists")), "{:?}", e.err());
+}
+
+#[test]
+fn cleanup_strips_ape_and_id3v1_tails_and_keeps_mp3gain_when_asked() {
+    let mut original = audio::id3v24(&[("TIT2", "One"), ("TPE1", "A"), ("TALB", "Rec")], None);
+    original.extend(audio::mp3_audio(6, FRAMES));
+    let audio_end = original.len();
+    original.extend(ape(&[("DISC", "2"), ("MP3GAIN_UNDO", "+001,+001,N")]));
+    original.extend(id3v1_tail());
+
+    // The copies, as the service plans them from the tags.
+    let copies = |keep_ape: bool| {
+        let bags = probe::probe_bytes(&original).unwrap().bags;
+        let own = bags.iter().find(|b| b.format.is_id3v2());
+        let lefts: Vec<&cdrack_core::tags::TagBag> =
+            bags.iter().filter(|b| !(b.format.is_id3v2() || (keep_ape && b.format == TagFormat::Ape))).collect();
+        cdrack_core::leftovers::cleanup(own, &lefts, &[]).copies
+    };
+
+    // MP3Gain's APE stays: only the ID3v1 tail goes, its year, track number
+    // and genre copied in first.
+    let p = write::prepare_cleanup(&original, &copies(true), false).unwrap();
+    let (t, after) = track(&p.new);
+    assert!(after.bags.iter().any(|b| b.format == TagFormat::Ape));
+    assert!(!after.bags.iter().any(|b| b.format == TagFormat::Id3v1));
+    assert_eq!(
+        (t.track_number, t.date.as_deref(), t.genres.clone()),
+        (Some(1), Some("1999"), vec!["Rock".to_string()])
+    );
+    undo_restores(&p, &original);
+
+    // Both go; the disc number only APE had is copied in too.
+    let p = write::prepare_cleanup(&original, &copies(false), true).unwrap();
+    let (t, after) = track(&p.new);
+    assert!(after.bags.iter().all(|b| b.format.is_id3v2()), "{:?}", after.bags);
+    assert_eq!(t.disc_number, Some(2));
+    let h = write::id3_len(&original);
+    assert_eq!(&p.new[write::id3_len(&p.new)..], &original[h..audio_end], "the audio, nothing after it");
+    // Without the copies, the cleanup refuses: the file would read less.
+    assert!(matches!(write::prepare_cleanup(&original, &[], true), Err(WriteError::Verify(_))));
+    undo_restores(&p, &original);
 }

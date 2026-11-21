@@ -151,6 +151,17 @@ fn keys(target: Target, field: Field) -> &'static [&'static str] {
     }
 }
 
+/// Whether a tag key holds one of the editable fields (in the Vorbis-style
+/// naming APE and ID3v1 bags share, case-insensitive; or ID3v2 frames).
+pub fn owns_key(target: Target, key: &str) -> bool {
+    Field::ALL.iter().any(|f| {
+        keys(target, *f).iter().any(|k| match target {
+            Target::Vorbis => k.eq_ignore_ascii_case(key),
+            Target::Id3v2(_) => *k == key,
+        })
+    })
+}
+
 /// Every key the written fields own: a write may change these and nothing
 /// else in the tag.
 pub fn intended_keys(target: Target, fields: &[Field]) -> Vec<String> {

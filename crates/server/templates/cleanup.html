@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Clean up leftover tags · {{ name }} · CDRack{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="/edits">Edits</a></p>
+<h1>Clean up leftover tags</h1>
+<p class="changeset-meta">{{ name }}</p>
+
+{% if let Some(o) = outcome %}
+<section class="panel" aria-labelledby="outcome-title">
+  <h2 id="outcome-title">Cleaned: {{ o.written }} {% if o.written == 1 %}file{% else %}files{% endif %}</h2>
+  {% if let Some((file, why)) = o.stopped %}<p class="notice notice-error" role="alert">Stopped at {{ file }}: {{ why }}</p>{% endif %}
+  {% if !o.skipped.is_empty() %}
+  <p>Skipped:</p>
+  <ul class="stale-list">{% for (file, why) in o.skipped %}<li>{{ file }}: {{ why }}</li>{% endfor %}</ul>
+  {% endif %}
+  <p class="hint">Every cleaned file can be put back as it was under <a href="/libraries/{{ library }}/write">Write to files</a>, Writes.</p>
+</section>
+{% endif %}
+
+{% if !ready.allowed %}
+<p class="notice notice-error" role="alert">Writing to files is off. The operator turns it on with <code>CDRACK_ALLOW_FILE_WRITES=true</code> and mounts the library read-write (see the deploy guide). The preview below works either way.</p>
+{% else if !ready.unwritable.is_empty() %}
+<div class="notice notice-error" role="alert"><p>A library folder does not take a write (is it mounted read-only?):</p>
+  <ul class="stale-list">{% for u in ready.unwritable %}<li><code>{{ u }}</code></li>{% endfor %}</ul></div>
+{% endif %}
+
+<p class="hint">Each file keeps one tag, its own: Vorbis comments in a FLAC, ID3v2 in an MP3. A leftover (an ID3v2 tag in front of a FLAC, APE and ID3v1 tags on an MP3) goes. A value only a leftover has is copied into the own tag first; where they disagree the own tag wins, unless you pick the leftover's value below. What CDRack reads for each track stays the same, and every file is checked before it is written and can be put back.</p>
+
+{% if files.is_empty() %}<p class="empty-state">No file has a leftover tag.</p>{% else %}
+<form method="get" action="/libraries/{{ library }}/cleanup" class="panel stacked-form">
+  <h2>Choices</h2>
+  {% if conflicts.is_empty() %}<p class="empty-state">No field disagrees.</p>{% else %}
+  <p class="hint">Where the own tag and a leftover disagree. Ticked: the leftover's value wins in every file where this field disagrees.</p>
+  {% for c in conflicts %}
+  <label class="check"><input type="checkbox" name="take" value="{{ c.name }}"{% if c.taken %} checked{% endif %}> {{ c.label }}: take the leftover's value ({{ c.files }} {% if c.files == 1 %}file{% else %}files{% endif %})</label>
+  {% endfor %}
+  {% endif %}
+  {% if mp3gain_files > 0 %}
+  <label class="check"><input type="checkbox" name="mp3gain" value="yes"{% if remove_mp3gain %} checked{% endif %}> Also remove the APE tag of {{ mp3gain_files }} {% if mp3gain_files == 1 %}file{% else %}files{% endif %} holding MP3Gain's undo data (MP3Gain changed their audio; without it that cannot be reversed)</label>
+  {% endif %}
+  <button type="submit">Update the preview</button>
+</form>
+
+<section class="panel" aria-labelledby="summary-title">
+  <h2 id="summary-title">{{ files.len() }} {% if files.len() == 1 %}file{% else %}files{% endif %} with leftovers</h2>
+  <p>{{ copies }} {% if copies == 1 %}value is{% else %}values are{% endif %} copied into the own tag first.</p>
+  {% if !goes.is_empty() %}
+  <p>Goes with the leftovers (no field in CDRack holds it):</p>
+  <ul class="stale-list">{% for (k, n) in goes %}<li><code>{{ k }}</code> in {{ n }} {% if *n == 1 %}file{% else %}files{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  <form method="post" action="/libraries/{{ library }}/cleanup" class="inline-form">
+    {% for t in take %}<input type="hidden" name="take" value="{{ t }}">{% endfor %}
+    {% if remove_mp3gain %}<input type="hidden" name="mp3gain" value="yes">{% endif %}
+    <button type="submit" class="primary-button"{% if !ready.ready() || workable == 0 %} disabled{% endif %}>Clean up {{ workable }} {% if workable == 1 %}file{% else %}files{% endif %}</button>
+  </form>
+</section>
+
+<table class="data-table">
+  <thead><tr><th scope="col">Track</th><th scope="col">Goes</th><th scope="col">Copied in</th><th scope="col">Disagrees (own / leftover)</th><th scope="col">Note</th></tr></thead>
+  <tbody>
+  {% for f in self.visible() %}
+  <tr>
+    <td>{{ f.title }}<br><code>{{ f.path }}</code></td>
+    <td>{{ f.leftovers.join(", ") }}{% if f.keeps_ape %}<br><span class="diff-empty">APE stays (MP3Gain)</span>{% endif %}</td>
+    <td>{{ f.copies() }}</td>
+    <td>{{ f.conflicts() }}</td>
+    <td>{% if let Some(r) = f.refusal %}<span class="field-error">Not cleaned: {{ r }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if self.hidden() > 0 %}<p class="hint">And {{ self.hidden() }} more.</p>{% endif %}
+{% endif %}
+{% endblock %}

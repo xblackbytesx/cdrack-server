@@ -58,6 +58,72 @@ fn agrees_truncated(full: &str, cut: &Value) -> bool {
     cut.len() >= 28 && full.starts_with(cut.trim_end())
 }
 
+/// A field where the own tag and a leftover disagree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Conflict {
+    pub field: Field,
+    pub own: Value,
+    pub leftover: Value,
+}
+
+/// What cleaning a file's leftovers takes: values to copy into the own tag
+/// first (a leftover has them and the own tag does not, or the owner chose
+/// the leftover's value), the conflicts (the own tag wins unless chosen),
+/// and what goes with the leftovers because no editable field holds it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Cleanup {
+    pub copies: Vec<(Field, Value)>,
+    pub conflicts: Vec<Conflict>,
+    pub goes: Vec<String>,
+}
+
+/// Plan the cleanup of `leftovers` (in the model's priority order: ID3v2,
+/// APE, ID3v1) against the file's own tag; `take` names the fields where
+/// the leftover's value wins.
+pub fn cleanup(own: Option<&TagBag>, leftovers: &[&TagBag], take: &[Field]) -> Cleanup {
+    use crate::tagwrite::{Target, owns_key};
+    let mine = own.map(|b| Track::from_tags(std::slice::from_ref(b))).unwrap_or_default();
+    let present = |v: Option<Value>| v.filter(|v| *v != Value::Flag(false));
+    let mut out = Cleanup::default();
+    for f in Field::ALL {
+        if f == Field::Cover {
+            continue;
+        }
+        // The first leftover (by priority) with a value decides.
+        let Some((theirs, bag)) = leftovers
+            .iter()
+            .find_map(|b| present(value_of(&Track::from_tags(std::slice::from_ref(*b)), f)).map(|v| (v, *b)))
+        else {
+            continue;
+        };
+        match compare(own, bag).into_iter().find(|(x, _)| *x == f).map(|(_, a)| a) {
+            Some(Agreement::Adds) => out.copies.push((f, theirs)),
+            Some(Agreement::Conflicts) => {
+                let own_value = present(value_of(&mine, f)).expect("a conflict has an own value");
+                if take.contains(&f) {
+                    out.copies.push((f, theirs.clone()));
+                }
+                out.conflicts.push(Conflict { field: f, own: own_value, leftover: theirs });
+            }
+            _ => {}
+        }
+    }
+    for b in leftovers {
+        let target = if b.format.is_id3v2() { Target::Id3v2(4) } else { Target::Vorbis };
+        for e in &b.entries {
+            if !owns_key(target, &e.key) && !out.goes.contains(&e.key) {
+                out.goes.push(e.key.clone());
+            }
+        }
+        if !b.pictures.is_empty() {
+            let n = b.pictures.len();
+            let name = format!("{n} {}", if n == 1 { "picture" } else { "pictures" });
+            out.goes.push(name);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,5 +169,32 @@ mod tests {
         let short_other = TagBag::new(TagFormat::Id3v1).with("TITLE", "Else");
         assert_eq!(compare(Some(&own), &short_other), [(Field::Title, Agreement::Conflicts)]);
         assert_eq!(compare(None, &short_other), [(Field::Title, Agreement::Adds)]);
+    }
+
+    #[test]
+    fn cleanup_copies_extras_and_lists_conflicts_and_what_goes() {
+        let own = vorbis();
+        let id3 = TagBag::new(TagFormat::Id3v2(3))
+            .with("TIT2", "Song")
+            .with("TPE1", "Other")
+            .with("TPE2", "Album Artist")
+            .with("TENC", "Encoder X")
+            .with("COMM:eng:", "hi");
+        let c = cleanup(Some(&own), &[&id3], &[]);
+        assert_eq!(c.copies, [(Field::AlbumArtists, Value::List(vec!["Album Artist".into()]))]);
+        assert_eq!(c.conflicts.len(), 1);
+        assert_eq!(
+            (c.conflicts[0].field, &c.conflicts[0].leftover),
+            (Field::Artists, &Value::List(vec!["Other".into()]))
+        );
+        assert_eq!(c.goes, ["TENC", "COMM:eng:"]);
+        let take = cleanup(Some(&own), &[&id3], &[Field::Artists]);
+        assert!(take.copies.contains(&(Field::Artists, Value::List(vec!["Other".into()]))));
+        // ID3v1 behind APE: APE decides first.
+        let ape = TagBag::new(TagFormat::Ape).with("DISC", "2").with("MP3GAIN_UNDO", "+001,+001,N");
+        let v1 = TagBag::new(TagFormat::Id3v1).with("TITLE", "Song").with("COMMENT", "x");
+        let c = cleanup(Some(&own), &[&ape, &v1], &[]);
+        assert_eq!(c.copies, [(Field::DiscNumber, Value::Number(2))]);
+        assert_eq!(c.goes, ["MP3GAIN_UNDO", "COMMENT"]);
     }
 }

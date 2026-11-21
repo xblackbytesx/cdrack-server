@@ -272,3 +272,78 @@ async fn a_write_cut_short_is_cleaned_up_at_start() {
     assert_eq!(state, "failed", "the original stayed");
     db.drop().await;
 }
+
+fn id3v1_tail() -> Vec<u8> {
+    let mut t = b"TAG".to_vec();
+    for v in ["Two", "A", "Rec"] {
+        let mut f = v.as_bytes().to_vec();
+        f.resize(30, 0);
+        t.extend(f);
+    }
+    t.extend(b"1999");
+    t.extend([0u8; 28]);
+    t.extend([0, 2, 17]);
+    t
+}
+
+#[tokio::test]
+async fn leftover_tags_are_cleaned_up_and_put_back() {
+    let Some(db) = common::Db::new().await else { return };
+    let f = setup(&db).await;
+    // A FLAC with an ID3v2 tag in front (an album artist only it has, an
+    // album that disagrees), an MP3 with an ID3v1 tail.
+    let mut lead = audio::id3v24(&[("TIT2", "One"), ("TALB", "Other"), ("TPE2", "Album Artist")], None);
+    lead.extend(std::fs::read(f.music.join("A/Rec/01.flac")).unwrap());
+    std::fs::write(f.music.join("A/Rec/01.flac"), &lead).unwrap();
+    let mut tail = std::fs::read(f.music.join("A/Rec/02.mp3")).unwrap();
+    tail.extend(id3v1_tail());
+    std::fs::write(f.music.join("A/Rec/02.mp3"), &tail).unwrap();
+    assert!(matches!(scan::scan_library(&db.pool, f.library, &f.settings).await.unwrap(), Outcome::Done(_)));
+    let before: Vec<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT title, album, album_artist FROM tracks ORDER BY path")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+
+    let mut b = browser(&db, true, "kim", &f.owner_pass).await;
+    assert!(b.get("/edits").await.body.contains(&format!("/libraries/{}/cleanup", f.library)));
+    let page = b.get(&format!("/libraries/{}/cleanup", f.library)).await.body;
+    assert!(page.contains("2 files with leftovers"), "{page}");
+    assert!(page.contains("Album: take the leftover") && page.contains("Clean up 2 files"), "{page}");
+    assert!(page.contains("Album artists: Album Artist"), "the copy is shown: {page}");
+
+    let r = b.post(&format!("/libraries/{}/cleanup", f.library), &[]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body.contains("Cleaned: 2 files"), "{}", r.body);
+    let flac = std::fs::read(f.music.join("A/Rec/01.flac")).unwrap();
+    assert_eq!(&flac[..4], b"fLaC");
+    let mp3 = std::fs::read(f.music.join("A/Rec/02.mp3")).unwrap();
+    let bags = cdrack_server::probe::probe_bytes(&mp3).unwrap().bags;
+    assert!(bags.iter().all(|b| b.format.is_id3v2()), "only the own tag is left: {bags:?}");
+    // What CDRack shows is unchanged (the album artist copied in), and a
+    // rescan has nothing to do.
+    let after: Vec<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT title, album, album_artist FROM tracks ORDER BY path")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(after, before);
+    let Outcome::Done(s) = scan::scan_library(&db.pool, f.library, &f.settings).await.unwrap() else { panic!() };
+    assert_eq!((s.identified, s.retagged), (0, 0), "{s:?}");
+    assert!(b.get(&format!("/libraries/{}/cleanup", f.library)).await.body.contains("No file has a leftover tag"));
+
+    // Undo from the write history: the exact files again.
+    let page = b.get(&format!("/libraries/{}/write", f.library)).await.body;
+    assert!(page.contains("Leftover tag cleanup"), "{page}");
+    let batch: i64 = sqlx::query_scalar("SELECT max(id) FROM write_batches").fetch_one(&db.pool).await.unwrap();
+    let r = b.post(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
+    assert!(r.body.contains("Undone: 2 files"), "{}", r.body);
+    assert_eq!(std::fs::read(f.music.join("A/Rec/01.flac")).unwrap(), lead);
+    assert_eq!(std::fs::read(f.music.join("A/Rec/02.mp3")).unwrap(), tail);
+
+    // A reader cannot clean up.
+    let mut sam = browser(&db, true, "sam", &f.reader_pass).await;
+    assert_eq!(sam.get(&format!("/libraries/{}/cleanup", f.library)).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(sam.post(&format!("/libraries/{}/cleanup", f.library), &[]).await.status, StatusCode::NOT_FOUND);
+    db.drop().await;
+}

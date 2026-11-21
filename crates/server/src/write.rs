@@ -140,6 +140,10 @@ pub struct Prepared {
     pub tags_before: Vec<TagBag>,
     pub head_before: Vec<u8>,
     pub head_after_sha256: String,
+    /// Bytes after the audio the write removed (a cleanup's MP3 tails).
+    pub tail_before: Vec<u8>,
+    /// How long the tail after the audio is in the new file.
+    pub tail_after_len: usize,
 }
 
 /// Edit a file's bytes: the overlay's fields (`None`: cleared) and, for a
@@ -168,12 +172,131 @@ pub fn prepare(original: &[u8], writes: &[(Field, Option<Value>)], cover: Option
     let head_before = &original[..head_len(before.container, original).ok_or(WriteError::Unsupported)?];
     let head_after =
         &new[..head_len(before.container, &new).ok_or_else(|| WriteError::Verify("no tag region".into()))?];
+    let tail = tail_len(before.container, &new);
     Ok(Prepared {
         container: before.container,
         head_after_sha256: sha256(head_after),
         head_before: head_before.to_vec(),
         tags_before: before.bags,
         new,
+        tail_before: Vec::new(),
+        tail_after_len: tail,
+    })
+}
+
+/// Where an MP3's trailing tags start: an APE tag (found by its footer,
+/// right before an ID3v1 tag or at the end) and an ID3v1 tag (the last 128
+/// bytes, `TAG`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tails {
+    pub ape: Option<usize>,
+    pub id3v1: Option<usize>,
+}
+
+pub fn mp3_tails(b: &[u8]) -> Tails {
+    let mut end = b.len();
+    let id3v1 = (end >= 128 && &b[end - 128..end - 125] == b"TAG").then(|| end - 128);
+    if let Some(s) = id3v1 {
+        end = s;
+    }
+    let ape = (end >= 32 && &b[end - 32..end - 24] == b"APETAGEX")
+        .then(|| {
+            let size = u32::from_le_bytes(b[end - 20..end - 16].try_into().expect("4 bytes")) as usize;
+            let flags = u32::from_le_bytes(b[end - 12..end - 8].try_into().expect("4 bytes"));
+            let header = if flags & 0x8000_0000 != 0 { 32 } else { 0 };
+            end.checked_sub(size + header).filter(|s| *s >= id3_len(b))
+        })
+        .flatten();
+    Tails { ape, id3v1 }
+}
+
+/// How many bytes follow the audio (MP3 trailing tags; none for FLAC).
+fn tail_len(container: Container, b: &[u8]) -> usize {
+    match container {
+        Container::Mpeg => {
+            let t = mp3_tails(b);
+            b.len() - t.ape.or(t.id3v1).unwrap_or(b.len())
+        }
+        _ => 0,
+    }
+}
+
+/// Clean a file's leftover tags (decision 41 follow-up): copy `copies` into
+/// the own tag (checked as any write), then remove the leftovers (a FLAC's
+/// leading ID3v2 tag; an MP3's ID3v1 tag and, with `remove_ape`, its APE
+/// tag). Checked again: the same audio, the leftovers gone, the own tag as
+/// after the copies, and every field reading as before (or as copied).
+pub fn prepare_cleanup(original: &[u8], copies: &[(Field, Value)], remove_ape: bool) -> Result<Prepared> {
+    let before = probe::probe_bytes(original).map_err(|e| WriteError::Read(e.to_string()))?;
+    let c = before.container;
+    let writes: Vec<(Field, Option<Value>)> = copies.iter().map(|(f, v)| (*f, Some(v.clone()))).collect();
+    let step = if writes.is_empty() { None } else { Some(prepare(original, &writes, None)?) };
+    let edited: &[u8] = step.as_ref().map_or(original, |p| &p.new);
+    let has = |f: fn(&TagFormat) -> bool| before.bags.iter().any(|b| f(&b.format));
+    let cleaned: Vec<u8> = match c {
+        Container::Flac => {
+            if !has(|f| f.is_id3v2()) {
+                return Err(WriteError::Refused("no leftover tag to remove".into()));
+            }
+            edited[id3_len(edited)..].to_vec()
+        }
+        Container::Mpeg => {
+            let t = mp3_tails(edited);
+            let (ape, v1) = (has(|f| *f == TagFormat::Ape), has(|f| *f == TagFormat::Id3v1));
+            if (ape && t.ape.is_none()) || (v1 && t.id3v1.is_none()) {
+                return Err(WriteError::Refused(
+                    "a trailing tag sits where CDRack does not remove it (Lyrics3?); left as it is".into(),
+                ));
+            }
+            let cut = match (remove_ape, t.ape, t.id3v1) {
+                (true, Some(a), _) => a,
+                (_, _, Some(v)) => v,
+                _ => return Err(WriteError::Refused("no leftover tag to remove".into())),
+            };
+            edited[..cut].to_vec()
+        }
+        _ => return Err(WriteError::Unsupported),
+    };
+
+    // Check: same audio; the removed blocks gone; everything else as after
+    // the copies; every field reading as intended.
+    let fail = |m: &str| Err(WriteError::Verify(m.to_string()));
+    let mid = probe::probe_bytes(edited).map_err(|e| WriteError::Verify(e.to_string()))?;
+    let after = probe::probe_bytes(&cleaned).map_err(|e| WriteError::Verify(e.to_string()))?;
+    if after.identity != before.identity {
+        return fail("the audio identity changed");
+    }
+    let removed = |f: &TagFormat| match c {
+        Container::Flac => f.is_id3v2(),
+        _ => *f == TagFormat::Id3v1 || (remove_ape && *f == TagFormat::Ape),
+    };
+    let kept: Vec<&TagBag> = mid.bags.iter().filter(|b| !removed(&b.format)).collect();
+    if after.bags.iter().collect::<Vec<_>>() != kept {
+        return fail("a tag that stays changed, or a leftover is still there");
+    }
+    let want = tagwrite::expected(&Track::from_tags(&before.bags), &writes);
+    let now = Track::from_tags(&after.bags);
+    for f in Field::ALL {
+        if f != Field::Cover && value_of(&now, f) != value_of(&want, f) {
+            return Err(WriteError::Verify(format!(
+                "{} would read {:?} instead of {:?}",
+                cdrack_core::editor::label(f),
+                value_of(&now, f),
+                value_of(&want, f)
+            )));
+        }
+    }
+    let head_before = original[..head_len(c, original).ok_or(WriteError::Unsupported)?].to_vec();
+    let head_after = &cleaned[..head_len(c, &cleaned).ok_or_else(|| WriteError::Verify("no tag region".into()))?];
+    let tail_before = original[original.len() - tail_len(c, original)..].to_vec();
+    Ok(Prepared {
+        container: c,
+        head_after_sha256: sha256(head_after),
+        head_before,
+        tags_before: before.bags,
+        tail_after_len: tail_len(c, &cleaned),
+        new: cleaned,
+        tail_before,
     })
 }
 
@@ -436,20 +559,29 @@ pub fn replace(path: &Path, temp: &Path, bytes: &[u8]) -> Result<(u64, i64)> {
     Ok((meta.len(), crate::walk::mtime_ns(&meta)))
 }
 
-/// The file as it was: the journaled tag region in front of what follows
-/// the current one. Refused when the file is not what the write left.
+/// The file as it was: the journaled tag region, the current audio, and
+/// the journaled tail (bytes a cleanup removed; empty for an ordinary
+/// write, whose tail stays). Refused when the file is not what the write
+/// left.
 pub fn undo_bytes(
     container: Container,
     current: &[u8],
     head_before: &[u8],
     head_after_sha256: &str,
+    tail_before: &[u8],
+    tail_after_len: usize,
 ) -> Result<Vec<u8>> {
     let h = head_len(container, current).ok_or(WriteError::Changed)?;
-    if sha256(&current[..h]) != head_after_sha256 {
+    if sha256(&current[..h]) != head_after_sha256 || current.len() < h + tail_after_len {
         return Err(WriteError::Changed);
     }
     let mut out = head_before.to_vec();
-    out.extend_from_slice(&current[h..]);
+    if tail_before.is_empty() {
+        out.extend_from_slice(&current[h..]);
+    } else {
+        out.extend_from_slice(&current[h..current.len() - tail_after_len]);
+        out.extend_from_slice(tail_before);
+    }
     Ok(out)
 }
 

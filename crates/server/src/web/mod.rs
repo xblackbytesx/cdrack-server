@@ -64,6 +64,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/libraries/{id}/missing/{track}/purge", post(issues::purge))
         .route("/libraries/{id}/write", get(writes::show).post(writes::write))
         .route("/libraries/{id}/write/batches/{batch}/undo", post(writes::undo))
+        .route("/libraries/{id}/cleanup", get(writes::cleanup_show).post(writes::cleanup))
         .route("/changesets/{id}", get(edit::changeset))
         .route("/changesets/{id}/apply", post(edit::apply))
         .route("/changesets/{id}/remove", post(edit::remove))

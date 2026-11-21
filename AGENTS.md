@@ -47,8 +47,8 @@ Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`; step 0
 (overlay and effective tags) built, decision 37; step 2 (changesets,
 apply, history, revert) built, decision 38; step 3 (the editor, covers
 included) built, decision 39; step 4 (issues, relink, purge) built,
-decision 40; step 5 (write to files) built except the leftover cleanup,
-decision 41. v0.1.1 fixed the
+decision 40; step 5 (write to files and the leftover cleanup) built,
+decision 41. Phase 2 steps 6 (ReplayGain) and 7 (lyrics) are next. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -945,7 +945,23 @@ Settled 2026-11-21 in phase 2 step 5 (write to files):
       and MP3; disabling the check makes the leftover tests fail. Four
       write and undo rounds in headless Chromium left the file's checksum
       unchanged.
-    - Not built yet: the leftover tag cleanup (step 5's last item).
+    - The leftover tag cleanup (`/libraries/{id}/cleanup`, the owner asked,
+      2026-11-21): every FLAC or MP3 with more than its own tag.
+      `core::leftovers::cleanup` plans per file from the catalog's tags:
+      values only a leftover has are copied into the own tag first (by the
+      model's priority: ID3v2, APE, ID3v1); where they disagree the own tag
+      wins unless the owner ticks the field ("take the leftover's value",
+      for every file where it disagrees); entries no editable field holds
+      are named before they go (`TENC`, `COMM`, `MP3GAIN_*`, ReplayGain in
+      APE, pictures). An APE tag with `MP3GAIN_UNDO` stays unless its own
+      box is ticked. `write::prepare_cleanup` makes the copies through the
+      ordinary checked write, then strips a FLAC's leading ID3v2 tag, or an
+      MP3's ID3v1 tag and APE tag (found by its `APETAGEX` footer; a tail
+      it cannot bound, such as Lyrics3, refuses the file). Checked: same
+      identity, the removed blocks gone, the kept blocks as after the
+      copies, every field reading as before or as taken. The journal keeps
+      the removed tail (`tail_before`, migration 0012), so undo puts the
+      exact bytes back; cleanups show in the write history.
 
 ## Roadmap
 
