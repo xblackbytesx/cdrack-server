@@ -99,7 +99,7 @@ byte-exact (CDRack compresses its pages itself).
 ```sh
 docker compose ps                                  # both healthy
 curl -fsS https://music.example.com/healthz        # ok
-docker compose logs cdrack-server-app | grep -E "ffmpeg found|writing to library files is off"
+docker compose logs cdrack-server-app | grep -E "ffmpeg found|writing to library files|ReplayGain measuring|LRCLIB"
 ```
 
 Then play an album: the bar fills with its colors and the next track
@@ -107,7 +107,9 @@ follows without a gap.
 
 ## Backups and upgrades
 
-Back up the database; the cache needs no backup:
+Back up the database: besides accounts and the catalog it holds the
+owner's edits, uploaded covers, the write journal (what undoes a write to
+your files), measured ReplayGain and lyrics. The cache needs no backup:
 
 ```sh
 docker compose exec -T cdrack-server-db pg_dump -U cdrack cdrack | gzip > cdrack-$(date +%F).sql.gz
@@ -115,7 +117,9 @@ docker compose exec -T cdrack-server-db pg_dump -U cdrack cdrack | gzip > cdrack
 
 To upgrade, set `CDRACK_VERSION` (or keep `latest`), then
 `docker compose pull && docker compose up -d`. Migrations run at start;
-take a backup first.
+take a backup first. After the upgrade to 0.2.0 the server measures
+ReplayGain for the whole library in the background (hours, at the lowest
+CPU priority; progress on the library page).
 
 ## Commands
 
@@ -139,3 +143,10 @@ music folder (counts and field names, never titles or names).
   `CDRACK_COOKIE_SECURE` on. Use https, or set it `off` on a LAN.
 - **Transcoded quality answers 503**: ffmpeg is not runnable; originals
   still play. The log says so at start.
+- **Write to files says a folder does not take a write**: `/music` is
+  still mounted `:ro`, or `PUID:PGID` cannot write the music folders.
+- **A file is skipped: "changed on disk since the last scan"**: something
+  else touched it. Scan the library, check the edit, write again.
+- **"several names need ID3v2.4"**: the MP3 has an ID3v2.3 tag, which holds
+  one artist; CDRack never upgrades a tag on its own. Keep one name, or
+  leave the edit in CDRack.

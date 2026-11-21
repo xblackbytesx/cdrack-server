@@ -57,6 +57,20 @@ friends; nothing is ever public. An Android app joins later.
   number) are listed for the owner, never "fixed" silently.
 - **Tracks are recognized by their audio**, not their path: move, rename or
   retag files and every track keeps its history.
+- **A metadata editor that asks first.** Select tracks across albums and
+  search, edit fields in one go (or let helpers number tracks, fill titles
+  from file names, copy album artists), upload a cover, and review every
+  change, including what happens to albums, before you apply it. Every
+  change is kept and can be reverted. An issues page leads from what the
+  scan found (missing discs, split albums, re-ripped files) to the fix.
+- **Writes to files only when you say so**, FLAC and MP3, only their own
+  tag, checked in memory before the disk is touched, journaled and
+  undoable to the exact original bytes. A cleanup folds leftover tags
+  (ID3v1, APE, ID3v2 in front of a FLAC) into each file's own tag.
+- **ReplayGain for everything**, measured in the background (EBU R128,
+  true peak) for tracks that have none; your files' values win.
+- **Lyrics** from your files and `.lrc` files, optionally from LRCLIB;
+  synced lyrics follow the music in the player and jump on a tap.
 - **A Spotify-like player** that keeps playing while you browse: queue,
   play next, shuffle, repeat, media keys and lock screen, keyboard
   shortcuts, and each album's color in the page and the player.
@@ -64,15 +78,14 @@ friends; nothing is ever public. An Android app joins later.
 - **Libraries, owners and readers.** An admin creates libraries; one owner
   per library, read access per person (the kids see what you share).
 - **Quality per person:** original, or Opus 160 / MP3 320 to save data,
-  transcoded on the fly and cached. Optional ReplayGain.
+  transcoded on the fly and cached. ReplayGain per track or album.
 - **Fast on big collections:** every page under 100 ms at 200,000 tracks.
 - **Safe by default:** local accounts with Argon2id, a strict content
   security policy, nothing loaded from elsewhere, and no page reachable
   without signing in.
 
-Coming next: a metadata editor that stages changes and writes them to
-files only when you say so, ReplayGain and lyrics jobs, playlists, friends,
-listening stats and Last.fm, the Android app, and a yearly Wrapped.
+Coming next: playlists (manual, smart, shared), friends, listening stats
+and Last.fm, the Android app, and a yearly Wrapped.
 
 ## Deploy
 

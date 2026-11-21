@@ -238,6 +238,12 @@ lyrics page (linked from the player), not in the batch editor.
 
 ## Step 8: release and hand-off
 
+**Prepared 2026-11-21**: the version is 0.2.0; the deploy guide covers
+writing to files, ReplayGain measuring and LRCLIB; privacybox's
+`apps/cdrack` passes the new switches (`CDRACK_MUSIC_READ_ONLY`,
+`CDRACK_ALLOW_FILE_WRITES`, `CDRACK_JOB_WORKERS`, `CDRACK_LRCLIB`), staged
+for the owner. Waiting on the tag and the exit criteria below.
+
 - `v0.2.0`, the operator guide's new section (writes: the read-write
   mount, the switch, the journal; the job worker setting; the LRCLIB
   switch), and the privacybox `apps/cdrack` env example.
