@@ -36,6 +36,37 @@ pub fn fold(s: &str) -> String {
     out
 }
 
+/// A title from a file name: the stem without a leading track number
+/// (`01 - Song.flac`, `1-03. Song.mp3`, `07_Song.flac` -> `Song`). A name
+/// that is only a number stays as it is.
+pub fn title_from_file_name(path: &str) -> Option<String> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let stem = name.rsplit_once('.').map_or(name, |(s, _)| s).trim();
+    let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let mut rest = stem;
+    let d = digits(rest);
+    if (1..=3).contains(&d) {
+        rest = &rest[d..];
+        // A disc-track form: 1-03
+        if let Some(after) = rest.strip_prefix('-')
+            && (1..=3).contains(&digits(after))
+        {
+            rest = &after[digits(after)..];
+        }
+        let trimmed = rest.trim_start_matches([' ', '.', '-', '_', ')']);
+        // Only a separator after the number makes it a track number ("1999"
+        // stays). "99 Luftballons" reads as track 99: in a file name without
+        // a title tag, that is the usual meaning.
+        rest = if trimmed.len() < rest.len() && !trimmed.is_empty() && rest.starts_with([' ', '.', '-', '_', ')']) {
+            trimmed
+        } else {
+            stem
+        };
+    }
+    let title = rest.trim();
+    (!title.is_empty()).then(|| title.to_string())
+}
+
 /// A sort key: the sort tag when the file has one, else the folded name
 /// with a leading article dropped (`The Beatles` sorts under b). Which
 /// articles count is the caller's (a setting later); `DEFAULT_ARTICLES` is
@@ -233,6 +264,18 @@ mod tests {
         assert_eq!(disc_marker("Disco 2000"), None);
         assert_eq!(disc_marker("Disc"), None);
         assert_eq!(disc_marker("Disc 0"), None);
+    }
+
+    #[test]
+    fn titles_from_file_names() {
+        let t = |p: &str| title_from_file_name(p);
+        assert_eq!(t("A/Rec/01 - Song.flac").as_deref(), Some("Song"));
+        assert_eq!(t("1-03. Song Two.mp3").as_deref(), Some("Song Two"));
+        assert_eq!(t("07_Song.flac").as_deref(), Some("Song"));
+        assert_eq!(t("Song.flac").as_deref(), Some("Song"));
+        assert_eq!(t("99 Luftballons.flac").as_deref(), Some("Luftballons"));
+        assert_eq!(t("1999.flac").as_deref(), Some("1999"));
+        assert_eq!(t("03.flac").as_deref(), Some("03"));
     }
 
     #[test]

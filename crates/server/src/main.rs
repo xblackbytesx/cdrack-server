@@ -11,11 +11,18 @@ use tracing_subscriber::EnvFilter;
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The report is read by a person: warnings only, whatever RUST_LOG says
-    // (debug logging buried it in the tag library's chatter).
+    // (debug logging buried it in the tag library's chatter). lofty warns
+    // once per FLAC with an ID3v2 tag that it could not write that tag back;
+    // CDRack reads it and never asks to write, so lofty speaks at error only
+    // unless RUST_LOG names it.
     let filter = if args.first().map(String::as_str) == Some("report") {
-        EnvFilter::new("warn")
+        EnvFilter::new("warn,lofty=error")
     } else {
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))
+        match std::env::var("RUST_LOG") {
+            Ok(v) if v.contains("lofty") => EnvFilter::new(v),
+            Ok(v) => EnvFilter::new(v).add_directive("lofty=error".parse()?),
+            Err(_) => EnvFilter::new("info,lofty=error"),
+        }
     };
     tracing_subscriber::fmt()
         // Color codes only on a terminal: in a container they would land in
@@ -27,6 +34,14 @@ async fn main() -> Result<()> {
 
     // The report needs no database and no configuration.
     if let ["report", folder] = args.as_slice() {
+        // Ctrl-C must stop it even as PID 1 in a container, where the kernel
+        // ignores a SIGINT nobody handles.
+        tokio::spawn(async {
+            if tokio::signal::ctrl_c().await.is_ok() {
+                eprintln!("stopped");
+                std::process::exit(130);
+            }
+        });
         let folder = Path::new(folder).to_path_buf();
         let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
         let text = tokio::task::spawn_blocking(move || report::report(&folder, workers)).await??;

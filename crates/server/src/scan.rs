@@ -422,7 +422,7 @@ fn n64(v: Option<u64>) -> Option<i64> {
 }
 
 fn bind_row<'q>(q: Q<'q>, located: &'q (i64, PathBuf, String), f: &'q Found, p: &'q Probe) -> Q<'q> {
-    let t = Track::from_tags(&p.bags);
+    let t = Track::from_tags(&p.bags).title_or_file_name(&located.2);
     let s = &p.stream;
     q.bind(located.0)
         .bind(&located.2)
@@ -608,7 +608,7 @@ async fn regroup(tx: &mut Transaction<'_, Postgres>, library_id: i64, roots: &[R
     .bind(library_id)
     .fetch_all(&mut **tx)
     .await?;
-    let tracks: Vec<Track> = rows.iter().map(|r| Track::from_tags(&r.3.0)).collect();
+    let tracks: Vec<Track> = rows.iter().map(|r| Track::from_tags(&r.3.0).title_or_file_name(&r.2)).collect();
     let keys: Vec<String> = rows.iter().map(|r| format!("{}/{}", r.1, r.2)).collect();
     let placed: Vec<Placed> = keys.iter().zip(&tracks).map(|(path, track)| Placed { path, track }).collect();
     let albums = album::group(&placed);

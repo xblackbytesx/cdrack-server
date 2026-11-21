@@ -203,6 +203,8 @@ pub fn sniff<S: Source>(src: &mut S) -> io::Result<Container> {
         Container::Ogg
     } else if try_read(src, pos, &mut m)? && &m[4..8] == b"ftyp" {
         Container::Mp4
+    } else if crate::stream::mpeg_resync(src, pos)?.is_some() {
+        Container::Mpeg
     } else {
         Container::Unknown
     })
@@ -246,6 +248,11 @@ pub fn identify<S: Source>(src: &mut S) -> io::Result<(Container, Identity)> {
         Container::Ogg
     } else if try_read(src, pos, &mut magic)? && &magic[4..8] == b"ftyp" {
         Container::Mp4
+    } else if let Some(frame) = crate::stream::mpeg_resync(src, pos)? {
+        // Junk or padding after the tags: the audio starts at the first
+        // confirmed frame. Files that sync at once keep the identity above.
+        pos = frame;
+        Container::Mpeg
     } else {
         Container::Unknown
     };
@@ -572,6 +579,35 @@ mod tests {
         let mut changed = a.clone();
         changed[10_000] ^= 1;
         assert_ne!(id(&changed).1, base, "one audio byte changes the identity");
+    }
+
+    /// Layer III frames with real headers (MPEG-1, 128 kbps, 44.1 kHz: 417
+    /// bytes each), so a resync can confirm one frame by the next.
+    fn real_frames(n: usize) -> Vec<u8> {
+        // Bodies without 0xFF, so the only syncs are the real headers.
+        let body: Vec<u8> = frames(7, 413).into_iter().map(|b| b & 0x7F).collect();
+        (0..n).flat_map(|_| [&[0xFF, 0xFB, 0x90, 0x00][..], &body[..]].concat()).collect()
+    }
+
+    #[test]
+    fn mp3_with_junk_after_the_tags_is_found_with_the_same_identity() {
+        let a = real_frames(30);
+        let (c, base) = id(&a);
+        assert_eq!(c, Container::Mpeg);
+        let variants: Vec<Vec<u8>> = vec![
+            // Padding a tagger left outside the declared tag size.
+            [id3v2(3, 300, false), vec![0; 1500], a.clone()].concat(),
+            // Stray bytes, one of them a lone frame sync.
+            [id3v2(4, 20, false), b"junk\xFF\xFBjunk".to_vec(), a.clone()].concat(),
+            [vec![0; 9], a.clone(), id3v1()].concat(),
+        ];
+        for (i, v) in variants.iter().enumerate() {
+            assert_eq!(sniff(&mut &v[..]).unwrap(), Container::Mpeg, "variant {i}");
+            assert_eq!(id(v), (Container::Mpeg, base), "variant {i}");
+        }
+        // No confirmed frame within 64 KB stays unsupported.
+        assert_eq!(id(&[id3v2(3, 10, false), vec![0; 70_000], a.clone()].concat()).0, Container::Unknown);
+        assert_eq!(id(&[0u8; 5000]).0, Container::Unknown);
     }
 
     #[test]

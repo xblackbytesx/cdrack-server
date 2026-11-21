@@ -21,7 +21,7 @@ use lofty::id3::v2::{Frame, Id3v2Tag, Id3v2Version};
 use lofty::mp4::{AtomData, AtomIdent, Mp4File};
 use lofty::mpeg::MpegFile;
 use lofty::ogg::{OggPictureStorage as _, OpusFile, VorbisFile};
-use lofty::tag::ItemValue;
+use lofty::tag::{Accessor as _, ItemValue};
 
 /// Extensions the scanner looks at; the container itself is sniffed from
 /// the bytes.
@@ -211,6 +211,16 @@ pub fn probe(path: &Path) -> Result<Probe, ProbeError> {
             let f = Mp4File::read_from(&mut file, options())?;
             let mut b = TagBag::new(TagFormat::Mp4);
             if let Some(ilst) = f.ilst() {
+                // Track and disc numbers are binary pairs; lofty decodes them.
+                for (key, n, total) in
+                    [("trkn", ilst.track(), ilst.track_total()), ("disk", ilst.disk(), ilst.disk_total())]
+                {
+                    match (n, total) {
+                        (Some(n), Some(t)) if t > 0 => b.entries.push(entry(key, &format!("{n}/{t}"))),
+                        (Some(n), _) => b.entries.push(entry(key, &n.to_string())),
+                        _ => {}
+                    }
+                }
                 for atom in ilst {
                     let key = match atom.ident() {
                         AtomIdent::Fourcc(c) => c.iter().map(|&x| char::from(x)).collect::<String>(),
@@ -223,6 +233,7 @@ pub fn probe(path: &Path) -> Result<Probe, ProbeError> {
                             AtomData::SignedInteger(n) => b.entries.push(entry(&key, &n.to_string())),
                             AtomData::UnsignedInteger(n) => b.entries.push(entry(&key, &n.to_string())),
                             AtomData::Bool(v) => b.entries.push(entry(&key, if *v { "1" } else { "0" })),
+                            AtomData::Unknown { .. } if key == "trkn" || key == "disk" => {}
                             AtomData::Unknown { .. } => b.entries.push(entry(&key, "")),
                         }
                     }

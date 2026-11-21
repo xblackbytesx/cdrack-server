@@ -110,26 +110,39 @@ fn frame_header(h: [u8; 4]) -> Option<FrameHeader> {
     Some(FrameHeader { mpeg1, sample_rate, mono: h[3] >> 6 == 3, len })
 }
 
-/// Stream facts of an MP3; None when no Layer III frame is found near the
-/// start.
-pub fn mpeg<S: Source>(src: &mut S) -> io::Result<Option<StreamInfo>> {
-    let start = skip_id3v2(src)?;
-    // The first frame, confirmed by the one after it (skips junk bytes).
+/// The first Layer III frame at or after `start`, confirmed by the one after
+/// it, within 64 KB: taggers leave padding or junk between the ID3v2 tag and
+/// the audio, and players skip it the same way.
+fn first_frame<S: Source>(src: &mut S, start: u64) -> io::Result<Option<(u64, FrameHeader)>> {
     let mut pos = start;
     let limit = start + 64 * 1024;
-    let header = loop {
+    loop {
         let mut h = [0u8; 4];
         if pos > limit || !read(src, pos, &mut h)? {
             return Ok(None);
         }
         if let Some(fh) = frame_header(h) {
             let mut next = [0u8; 4];
-            let confirmed = !read(src, pos + fh.len, &mut next)? || frame_header(next).is_some();
-            if confirmed {
-                break fh;
+            if !read(src, pos + fh.len, &mut next)? || frame_header(next).is_some() {
+                return Ok(Some((pos, fh)));
             }
         }
         pos += 1;
+    }
+}
+
+/// Where the MP3 audio starts when something other than a frame follows the
+/// tags at `start`; None when no confirmed frame is near.
+pub fn mpeg_resync<S: Source>(src: &mut S, start: u64) -> io::Result<Option<u64>> {
+    Ok(first_frame(src, start)?.map(|(pos, _)| pos))
+}
+
+/// Stream facts of an MP3; None when no Layer III frame is found near the
+/// start.
+pub fn mpeg<S: Source>(src: &mut S) -> io::Result<Option<StreamInfo>> {
+    let start = skip_id3v2(src)?;
+    let Some((pos, header)) = first_frame(src, start)? else {
+        return Ok(None);
     };
     let spf: u64 = if header.mpeg1 { 1152 } else { 576 };
     let side = match (header.mpeg1, header.mono) {

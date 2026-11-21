@@ -78,32 +78,33 @@ pub struct Lyrics {
     pub synced: bool,
 }
 
-/// Which keys hold a field: Vorbis/APE/ID3v1 names, then ID3v2 frames.
+/// Which keys hold a field: Vorbis/APE/ID3v1 names (and MP4 atoms: `©nam`,
+/// `aART`, `trkn` as `n/total`...), then ID3v2 frames.
 struct Keys {
     text: &'static [&'static str],
     id3: &'static [&'static str],
 }
 
-const TITLE: Keys = Keys { text: &["TITLE"], id3: &["TIT2"] };
-const ARTIST: Keys = Keys { text: &["ARTIST"], id3: &["TPE1"] };
+const TITLE: Keys = Keys { text: &["TITLE", "\u{a9}nam"], id3: &["TIT2"] };
+const ARTIST: Keys = Keys { text: &["ARTIST", "\u{a9}ART"], id3: &["TPE1"] };
 const ARTISTS: Keys = Keys { text: &["ARTISTS"], id3: &["TXXX:ARTISTS"] };
-const ALBUM: Keys = Keys { text: &["ALBUM"], id3: &["TALB"] };
-const ALBUM_ARTIST: Keys = Keys { text: &["ALBUMARTIST", "ALBUM ARTIST", "ALBUM_ARTIST"], id3: &["TPE2"] };
+const ALBUM: Keys = Keys { text: &["ALBUM", "\u{a9}alb"], id3: &["TALB"] };
+const ALBUM_ARTIST: Keys = Keys { text: &["ALBUMARTIST", "ALBUM ARTIST", "ALBUM_ARTIST", "aART"], id3: &["TPE2"] };
 const ALBUM_ARTISTS: Keys = Keys { text: &["ALBUMARTISTS"], id3: &["TXXX:ALBUMARTISTS"] };
-const TRACK: Keys = Keys { text: &["TRACKNUMBER", "TRACK"], id3: &["TRCK"] };
+const TRACK: Keys = Keys { text: &["TRACKNUMBER", "TRACK", "trkn"], id3: &["TRCK"] };
 const TRACK_TOTAL: Keys = Keys { text: &["TRACKTOTAL", "TOTALTRACKS"], id3: &["TXXX:TRACKTOTAL", "TXXX:TOTALTRACKS"] };
-const DISC: Keys = Keys { text: &["DISCNUMBER", "DISC"], id3: &["TPOS"] };
+const DISC: Keys = Keys { text: &["DISCNUMBER", "DISC", "disk"], id3: &["TPOS"] };
 const DISC_TOTAL: Keys = Keys { text: &["DISCTOTAL", "TOTALDISCS"], id3: &["TXXX:DISCTOTAL", "TXXX:TOTALDISCS"] };
 const DISC_SUBTITLE: Keys = Keys { text: &["DISCSUBTITLE"], id3: &["TSST", "TXXX:DISCSUBTITLE"] };
-const DATE: Keys = Keys { text: &["DATE", "YEAR"], id3: &["TDRC"] };
+const DATE: Keys = Keys { text: &["DATE", "YEAR", "\u{a9}day"], id3: &["TDRC"] };
 const ORIGINAL_DATE: Keys =
     Keys { text: &["ORIGINALDATE", "ORIGINALYEAR"], id3: &["TDOR", "TORY", "TXXX:ORIGINALDATE", "TXXX:ORIGINALYEAR"] };
-const GENRE: Keys = Keys { text: &["GENRE"], id3: &["TCON"] };
-const COMPILATION: Keys = Keys { text: &["COMPILATION"], id3: &["TCMP", "TXXX:COMPILATION"] };
-const TITLE_SORT: Keys = Keys { text: &["TITLESORT"], id3: &["TSOT", "XSOT"] };
-const ARTIST_SORT: Keys = Keys { text: &["ARTISTSORT"], id3: &["TSOP", "XSOP", "TXXX:ARTISTSORT"] };
-const ALBUM_SORT: Keys = Keys { text: &["ALBUMSORT"], id3: &["TSOA", "XSOA"] };
-const ALBUM_ARTIST_SORT: Keys = Keys { text: &["ALBUMARTISTSORT"], id3: &["TSO2", "TXXX:ALBUMARTISTSORT"] };
+const GENRE: Keys = Keys { text: &["GENRE", "\u{a9}gen"], id3: &["TCON"] };
+const COMPILATION: Keys = Keys { text: &["COMPILATION", "cpil"], id3: &["TCMP", "TXXX:COMPILATION"] };
+const TITLE_SORT: Keys = Keys { text: &["TITLESORT", "sonm"], id3: &["TSOT", "XSOT"] };
+const ARTIST_SORT: Keys = Keys { text: &["ARTISTSORT", "soar"], id3: &["TSOP", "XSOP", "TXXX:ARTISTSORT"] };
+const ALBUM_SORT: Keys = Keys { text: &["ALBUMSORT", "soal"], id3: &["TSOA", "XSOA"] };
+const ALBUM_ARTIST_SORT: Keys = Keys { text: &["ALBUMARTISTSORT", "soaa"], id3: &["TSO2", "TXXX:ALBUMARTISTSORT"] };
 const MB_RECORDING: Keys = Keys { text: &["MUSICBRAINZ_TRACKID"], id3: &["UFID:http://musicbrainz.org"] };
 const MB_RELEASE_TRACK: Keys =
     Keys { text: &["MUSICBRAINZ_RELEASETRACKID"], id3: &["TXXX:MusicBrainz Release Track Id"] };
@@ -119,7 +120,7 @@ const RG_ALBUM_GAIN: Keys = Keys { text: &["REPLAYGAIN_ALBUM_GAIN"], id3: &["TXX
 const RG_ALBUM_PEAK: Keys = Keys { text: &["REPLAYGAIN_ALBUM_PEAK"], id3: &["TXXX:REPLAYGAIN_ALBUM_PEAK"] };
 const R128_TRACK: Keys = Keys { text: &["R128_TRACK_GAIN"], id3: &[] };
 const R128_ALBUM: Keys = Keys { text: &["R128_ALBUM_GAIN"], id3: &[] };
-const LYRICS: Keys = Keys { text: &["LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS"], id3: &["USLT:*"] };
+const LYRICS: Keys = Keys { text: &["LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "\u{a9}lyr"], id3: &["USLT:*"] };
 const SYNCED_LYRICS: Keys = Keys { text: &[], id3: &["SYLT:*", "SYLT"] };
 
 /// Tag bags in priority order (ID3v2 before APE before ID3v1); for each
@@ -309,6 +310,37 @@ fn looks_like_lrc(text: &str) -> bool {
     })
 }
 
+impl Track {
+    /// A track without a title tag shows its file name, as other players
+    /// do, minus the extension and a leading track number (`01 - `,
+    /// `1-03. `). Tags win whenever they have a title.
+    pub fn title_or_file_name(mut self, path: &str) -> Track {
+        if self.title.is_none() {
+            self.title = crate::normalize::title_from_file_name(path);
+        }
+        self
+    }
+}
+
+/// Fields a file carries a tag for that the model could not use: empty,
+/// zero (`DISCNUMBER=0` means no disc number), `0`/`no` for a flag, or not a
+/// UUID for a MusicBrainz id. Labels only, for the library report.
+pub fn tagged_but_unread(bags: &[TagBag], t: &Track) -> Vec<&'static str> {
+    let b = Bags(bags);
+    let checks: [(&str, &Keys, bool); 9] = [
+        ("title", &TITLE, t.title.is_some()),
+        ("album artist", &ALBUM_ARTIST, t.album_artist.is_some()),
+        ("track number", &TRACK, t.track_number.is_some()),
+        ("disc number", &DISC, t.disc_number.is_some()),
+        ("disc total", &DISC_TOTAL, t.disc_total.is_some()),
+        ("disc subtitle", &DISC_SUBTITLE, t.disc_subtitle.is_some()),
+        ("compilation flag", &COMPILATION, t.compilation),
+        ("MusicBrainz release", &MB_RELEASE, t.mbid.release.is_some()),
+        ("MusicBrainz recording", &MB_RECORDING, t.mbid.recording.is_some()),
+    ];
+    checks.into_iter().filter(|(_, k, read)| !read && b.has(k)).map(|(l, ..)| l).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -320,6 +352,49 @@ mod tests {
 
     fn vorbis() -> TagBag {
         TagBag::new(TagFormat::Vorbis)
+    }
+
+    #[test]
+    fn mp4_atoms_fill_the_model() {
+        let b = TagBag::new(TagFormat::Mp4)
+            .with("\u{a9}nam", "Song")
+            .with("\u{a9}ART", "A")
+            .with("\u{a9}alb", "Rec")
+            .with("aART", "A")
+            .with("trkn", "3/12")
+            .with("disk", "1/2")
+            .with("\u{a9}day", "2009-04-01T07:00:00Z")
+            .with("\u{a9}gen", "Pop")
+            .with("cpil", "0");
+        let t = Track::from_tags(&[b]);
+        assert_eq!(t.title.as_deref(), Some("Song"));
+        assert_eq!(t.album_artist.as_deref(), Some("A"));
+        assert_eq!((t.track_number, t.track_total, t.disc_number, t.disc_total), (Some(3), Some(12), Some(1), Some(2)));
+        assert_eq!(t.year, Some(2009));
+        assert_eq!(t.genres, vec!["Pop".to_string()]);
+        assert!(!t.compilation);
+        let untitled = Track::from_tags(&[vorbis().with("ALBUM", "Rec")]).title_or_file_name("Rec/02 - Second.flac");
+        assert_eq!(untitled.title.as_deref(), Some("Second"));
+        let titled = Track::from_tags(&[vorbis().with("TITLE", "Tagged")]).title_or_file_name("Rec/02 - Second.flac");
+        assert_eq!(titled.title.as_deref(), Some("Tagged"));
+    }
+
+    #[test]
+    fn tags_present_but_unusable_are_named() {
+        let bags = [vorbis()
+            .with("TITLE", "Song")
+            .with("DISCNUMBER", "0")
+            .with("DISCSUBTITLE", "")
+            .with("COMPILATION", "0")
+            .with("MUSICBRAINZ_ALBUMID", "not-a-uuid")
+            .with("TRACKNUMBER", "3")];
+        let t = Track::from_tags(&bags);
+        assert_eq!(
+            tagged_but_unread(&bags, &t),
+            vec!["disc number", "disc subtitle", "compilation flag", "MusicBrainz release"]
+        );
+        let fine = [vorbis().with("TITLE", "Song").with("COMPILATION", "1").with("DISCNUMBER", "2")];
+        assert!(tagged_but_unread(&fine, &Track::from_tags(&fine)).is_empty());
     }
 
     #[test]

@@ -7,13 +7,15 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use anyhow::{Context, Result};
 use cdrack_core::album::{self, AlbumArtist, Issue, Placed};
 use cdrack_core::identity::{Container, Identity};
 use cdrack_core::model::Track;
-use cdrack_core::normalize::{disc_marker, strip_disc_suffix};
+use cdrack_core::normalize::{disc_marker, fold, strip_disc_suffix};
 use cdrack_core::tags::{TagBag, TagFormat};
 
 use crate::probe::{self, Probe};
@@ -68,15 +70,85 @@ fn counts<K: Ord + std::fmt::Display>(m: &BTreeMap<K, usize>) -> String {
     m.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ")
 }
 
+/// A folder name with its words hidden: every run of letters becomes `A`,
+/// every run of digits `9`, punctuation stays, and only words that mark
+/// discs or parts stay readable. `My Album (Disc 2)` -> `A A (disc 9)`.
+fn shape(name: &str) -> String {
+    const KEEP: [&str; 22] = [
+        "cd", "disc", "disk", "part", "pt", "vol", "volume", "side", "of", "one", "two", "three", "four", "i", "ii",
+        "iii", "iv", "v", "lp", "ep", "dvd", "bonus",
+    ];
+    let mut out = String::new();
+    let mut chars = name.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        if c.is_alphabetic() {
+            let mut word = String::new();
+            while let Some(&c) = chars.peek().filter(|c| c.is_alphabetic()) {
+                word.push(c);
+                chars.next();
+            }
+            let lower = word.to_lowercase();
+            out.push_str(if KEEP.contains(&lower.as_str()) { &lower } else { "A" });
+        } else if c.is_ascii_digit() {
+            while chars.peek().is_some_and(char::is_ascii_digit) {
+                chars.next();
+            }
+            out.push('9');
+        } else {
+            out.push(c);
+            chars.next();
+        }
+    }
+    out
+}
+
+/// What an unsupported file begins with, after any ID3v2 tags: a class,
+/// never the bytes themselves.
+fn leading_bytes(path: &Path) -> &'static str {
+    use std::io::Read;
+    let mut head = vec![0u8; 64 * 1024];
+    let n = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
+    let mut head = &head[..n];
+    while head.len() >= 10 && &head[..3] == b"ID3" {
+        let size = head[6..10].iter().fold(0usize, |a, &b| (a << 7) | usize::from(b & 0x7f));
+        let skip = (10 + size + if head[5] & 0x10 != 0 { 10 } else { 0 }).min(head.len());
+        head = &head[skip..];
+    }
+    match head {
+        [] => "nothing after the tags",
+        h if h.starts_with(b"RIFF") => "RIFF (WAV wrapper)",
+        h if h.starts_with(b"ID3") => "a damaged ID3v2 tag",
+        h if h.starts_with(b"APETAGEX") => "an APE tag",
+        h if h.iter().take(4096).all(|&b| b == 0) => "zeros",
+        h if h.starts_with(b"<") || h.starts_with(b"{") => "text (HTML, XML or JSON)",
+        _ => "other bytes",
+    }
+}
+
 fn pct(n: usize, of: usize) -> String {
     if of == 0 { "0".into() } else { format!("{n} ({:.0}%)", n as f64 * 100.0 / of as f64) }
 }
 
 pub fn report(root: &Path, workers: usize) -> Result<String> {
     let started = Instant::now();
+    eprintln!("Listing {} ...", root.display());
     let walked = walk::walk(root).with_context(|| format!("reading {}", root.display()))?;
     let paths: Vec<_> = walked.audio.iter().map(|f| root.join(&f.rel)).collect();
-    let probes: Vec<Result<Probe, probe::ProbeError>> = parallel_map(&paths, workers, |p| probe::probe(p));
+    eprintln!("Reading {} audio files (the report prints when all are read) ...", paths.len());
+    // Progress on stderr every 5 s, so a long read over NFS does not look hung.
+    let done = AtomicUsize::new(0);
+    let shown = Mutex::new(Instant::now());
+    let probes: Vec<Result<Probe, probe::ProbeError>> = parallel_map(&paths, workers, |p| {
+        let r = probe::probe(p);
+        let n = done.fetch_add(1, Ordering::Relaxed) + 1;
+        if let Ok(mut t) = shown.try_lock()
+            && t.elapsed().as_secs() >= 5
+        {
+            *t = Instant::now();
+            eprintln!("  read {n} of {} files", paths.len());
+        }
+        r
+    });
     let secs = started.elapsed().as_secs_f64();
 
     let mut o = String::new();
@@ -90,6 +162,7 @@ pub fn report(root: &Path, workers: usize) -> Result<String> {
     let mut by_container: BTreeMap<String, usize> = BTreeMap::new();
     let mut by_ext: BTreeMap<String, usize> = BTreeMap::new();
     let mut errors: BTreeMap<&'static str, usize> = BTreeMap::new();
+    let mut starts: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut ok: Vec<(String, &Probe)> = Vec::new();
     for (f, p) in walked.audio.iter().zip(&probes) {
         let ext = f.rel.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
@@ -99,7 +172,12 @@ pub fn report(root: &Path, workers: usize) -> Result<String> {
                 *by_container.entry(format!("{:?}", p.container).to_ascii_lowercase()).or_default() += 1;
                 ok.push((format!("0/{}", f.rel), p));
             }
-            Err(e) => *errors.entry(e.kind()).or_default() += 1,
+            Err(e) => {
+                *errors.entry(e.kind()).or_default() += 1;
+                if matches!(e, probe::ProbeError::Unsupported) {
+                    *starts.entry(leading_bytes(&root.join(&f.rel))).or_default() += 1;
+                }
+            }
         }
     }
     let mut same: HashMap<Identity, usize> = HashMap::new();
@@ -117,6 +195,9 @@ pub fn report(root: &Path, workers: usize) -> Result<String> {
     match errors.values().sum::<usize>() {
         0 => writeln!(w, "  unreadable               0")?,
         n => writeln!(w, "  unreadable               {n} ({})", counts(&errors))?,
+    }
+    if !starts.is_empty() {
+        writeln!(w, "  unsupported files start with  {}", counts(&starts))?;
     }
     writeln!(w, "  names not UTF-8          {}", walked.bad_names)?;
     writeln!(w, "  same audio at 2+ paths   {dup_files} files in {dup_groups} groups")?;
@@ -212,6 +293,20 @@ pub fn report(root: &Path, workers: usize) -> Result<String> {
     ] {
         writeln!(w, "  {label:<24} {line}")?;
     }
+    // Tags present that the model could not use: empty, zero, a flag set to
+    // no, an id that is not a UUID. Treated as absent; listed so a gap in the
+    // counts above is explained, not guessed.
+    let mut unread: BTreeMap<&str, usize> = BTreeMap::new();
+    for ((_, p), t) in ok.iter().zip(&tracks) {
+        for label in cdrack_core::model::tagged_but_unread(&p.bags, t) {
+            *unread.entry(label).or_default() += 1;
+        }
+    }
+    writeln!(
+        w,
+        "  tagged but empty, zero or not understood: {}",
+        if unread.is_empty() { "none".into() } else { counts(&unread) }
+    )?;
 
     // Disc patterns.
     let mut disc_forms: BTreeMap<&str, usize> = BTreeMap::new();
@@ -309,6 +404,59 @@ pub fn report(root: &Path, workers: usize) -> Result<String> {
     }
     writeln!(w, "  single-track albums      {}", sizes.iter().filter(|&&s| s == 1).count())?;
     writeln!(w, "  folders holding 2+ albums {}", families.values().filter(|&&n| n > 1).count())?;
+    // Copies of one album in several folders (a FLAC and an MP3 tree): the
+    // same title and album artist, without a release id to prove it. These
+    // stay separate albums, so the owner should know how many there are.
+    let mut same: HashMap<(String, String), Vec<&album::Album>> = HashMap::new();
+    for a in &albums {
+        let artist = match &a.artist {
+            AlbumArtist::Tagged(s) | AlbumArtist::TrackArtist(s) => fold(s),
+            AlbumArtist::Various => String::new(),
+        };
+        same.entry((a.title.as_deref().map(fold).unwrap_or_default(), artist)).or_default().push(a);
+    }
+    let groups: Vec<&Vec<&album::Album>> = same.values().filter(|g| g.len() > 1).collect();
+    writeln!(
+        w,
+        "  same title + artist in 2+ folders  {} albums, {} copies",
+        groups.len(),
+        groups.iter().map(|g| g.len()).sum::<usize>()
+    )?;
+    // Are they copies, or one album split over folders CDRack did not read
+    // as disc folders? Sibling folders with disc numbers apart point at the
+    // second. Folder names show as shapes only (see `shape`).
+    let (mut siblings, mut apart) = (0, 0);
+    let mut shapes: BTreeMap<String, usize> = BTreeMap::new();
+    for g in &groups {
+        let parent = |a: &album::Album| a.family.rsplit_once('/').map_or(String::new(), |(p, _)| p.to_string());
+        if g.iter().all(|a| parent(a) == parent(g[0])) {
+            siblings += 1;
+        }
+        let mut seen = HashSet::new();
+        if g.iter().flat_map(|a| a.discs.iter().map(|d| d.number)).all(|n| seen.insert(n)) {
+            apart += 1;
+        }
+        for a in g.iter() {
+            let last = a.family.rsplit_once('/').map_or(a.family.as_str(), |(_, l)| l);
+            *shapes.entry(shape(last)).or_default() += 1;
+        }
+    }
+    if !groups.is_empty() {
+        writeln!(w, "    in sibling folders     {siblings} of {} groups", groups.len())?;
+        writeln!(w, "    disc numbers apart     {apart} of {} groups (one album split, not copies)", groups.len())?;
+        writeln!(w, "    folder name shapes     {}", counts(&shapes))?;
+    }
+    // Albums with missing discs: what their folders look like.
+    let mut missing_shapes: BTreeMap<String, usize> = BTreeMap::new();
+    for a in albums.iter().filter(|a| a.issues.iter().any(|i| matches!(i, Issue::MissingDiscs(_)))) {
+        let last = a.family.rsplit_once('/').map_or(a.family.as_str(), |(_, l)| l);
+        *missing_shapes.entry(shape(last)).or_default() += 1;
+    }
+    if !missing_shapes.is_empty() {
+        writeln!(w, "  missing-disc album folder shapes  {}", counts(&missing_shapes))?;
+    }
+    let tops: HashSet<&str> = walked.audio.iter().filter_map(|f| f.rel.split_once('/').map(|(t, _)| t)).collect();
+    writeln!(w, "  top-level folders with audio {}", tops.len())?;
     writeln!(w, "  issues (albums)          {}", counts(&issues))?;
 
     writeln!(w, "\nTag keys (files carrying each; names outside a plain allowlist show as <other>)")?;
@@ -340,5 +488,18 @@ mod tests {
             "----:MusicBrainz Album Id"
         );
         assert_eq!(key_label(TagFormat::Vorbis, &"X".repeat(41)), "<other>");
+    }
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::shape;
+
+    #[test]
+    fn folder_shapes_hide_words_but_keep_disc_markers() {
+        assert_eq!(shape("My Album (Disc 2)"), "A A (disc 9)");
+        assert_eq!(shape("Greatest Hits Part One"), "A A part one");
+        assert_eq!(shape("Live 1999 - CD 01"), "A 9 - cd 9");
+        assert_eq!(shape("Ægir's Sång"), "A'A A");
     }
 }

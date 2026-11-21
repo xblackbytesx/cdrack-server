@@ -380,6 +380,35 @@ Settled 2026-11-20 in step 3 (scanner and catalog):
       descriptions (`COMM`, `USLT`) are dropped and anything outside the
       allowlist shows as `<other>`. A test asserts no title, name or path
       appears.
+    - The owner's library report, 2026-11-21 (11790 files, 282 GB over
+      NFS, 10 minutes cold): 891 albums, 32 multi-disc; FLAC 11210, MP3
+      556, M4A 6; 250 FLACs without an MD5; 414 of 556 MP3s with LAME
+      gapless info. What it changed:
+      - 18 MP3s were "unsupported": identity demanded a frame sync right
+        after the ID3v2 tags, while the stream parser already skipped
+        junk. Both now share one finder (the first Layer III frame
+        confirmed by the next, within 64 KB); files that sync at once keep
+        their identity, padded copies get the same one as the clean file.
+        Still-unsupported files are classed by what they start with.
+      - The report names tags that are present but unusable (empty, `0`,
+        a flag set to no, a non-UUID MusicBrainz id): about 1500 disc
+        numbers and 303 release ids were counted absent with no reason
+        shown.
+      - Same title and artist in several folders (8 groups) and missing
+        discs (9 albums) are explained by sibling folders, disc numbers
+        apart, and folder name shapes (letters `A`, digits `9`, only disc
+        words readable). No new disc-folder pattern is added before those
+        shapes are seen.
+      - The 6 M4A files (iTunes) made decision 26's MP4 mapping due: `©nam`,
+        `©ART`, `©alb`, `aART`, `©day`, `©gen`, `cpil`, sort atoms and
+        `©lyr` map to the model; `trkn` and `disk` (binary pairs) are
+        decoded by lofty into `n/total`.
+      - 41 FLACs have no title tag: a track without one shows its file
+        name without the extension and a leading track number (`01 - `,
+        `1-03. `). Stored as the track's title; the report still counts the
+        tag as missing.
+      - The report shows progress and stops on Ctrl-C (also as PID 1);
+        lofty's "ID3v2 cannot be rewritten" warning is silenced.
 
 Settled 2026-11-20 in step 4 (accounts and admin):
 

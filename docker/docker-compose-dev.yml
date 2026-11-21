@@ -12,6 +12,8 @@ services:
       context: ..
       dockerfile: docker/Dockerfile.dev
     container_name: cdrack-server-dev
+    # tini as PID 1: Ctrl-C and stop signals reach the command it runs.
+    init: true
     depends_on:
       db:
         condition: service_healthy
@@ -24,9 +26,9 @@ services:
       CDRACK_CACHE_DIR: /cache
       # Plain http in development: browsers drop Secure cookies there.
       CDRACK_COOKIE_SECURE: "off"
-      # Debug for CDRack itself; the tag library and sqlx stay at info (at
-      # debug they log every tag block and every query).
-      RUST_LOG: ${RUST_LOG:-info,cdrack_server=debug,cdrack_core=debug}
+      # Debug for CDRack itself; sqlx stays at info and the tag library at
+      # error (they log every query and every tag block).
+      RUST_LOG: ${RUST_LOG:-info,cdrack_server=debug,cdrack_core=debug,lofty=error}
     volumes:
       - ..:/app
       - cargo-registry:/usr/local/cargo/registry
