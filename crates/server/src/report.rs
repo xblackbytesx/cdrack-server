@@ -201,6 +201,8 @@ pub fn report(root: &Path, workers: usize) -> Result<String> {
         writeln!(w, "  unsupported files start with  {}", counts(&starts))?;
     }
     writeln!(w, "  names not UTF-8          {}", walked.bad_names)?;
+    let paired = walked.audio.iter().filter(|f| walked.lyrics.contains_key(walk::stem(&f.rel))).count();
+    writeln!(w, "  lyrics files (.lrc)      {} ({paired} next to an audio file)", walked.lyrics.len())?;
     writeln!(w, "  same audio at 2+ paths   {dup_files} files in {dup_groups} groups")?;
     writeln!(w, "  identity changes on retag (Ogg, MP4)  {unstable}")?;
 

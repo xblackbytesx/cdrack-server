@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Lyrics · {{ title }} · CDRack{% endblock %}
+{% block content %}
+<p class="breadcrumb">{% if let Some(a) = album %}<a href="/albums/{{ a }}">Album</a>{% else %}<a href="/edits">Edits</a>{% endif %}</p>
+<h1>Lyrics: {{ title }}</h1>
+{% include "_messages.html" %}
+<p class="changeset-meta">Showing now: {{ self.source_label() }}.</p>
+<p class="hint">Paste plain lyrics, or synced lyrics in LRC form (<code>[01:23.45]A line</code>) so they follow the music. Your text is kept in CDRack; the files are not touched.</p>
+<form method="post" action="/tracks/{{ track }}/lyrics" class="stacked-form lyrics-form">
+  <label for="lyrics-text">Lyrics</label>
+  <textarea id="lyrics-text" name="text" rows="18" spellcheck="false">{{ text }}</textarea>
+  <div class="button-row">
+    <button type="submit" name="action" value="save" class="primary-button">Save</button>
+    <button type="submit" name="action" value="remove" class="danger-button">Remove (show none)</button>
+    <button type="submit" name="action" value="reset">Back to the files' lyrics</button>
+  </div>
+</form>
+{% endblock %}

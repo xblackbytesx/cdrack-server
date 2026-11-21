@@ -704,12 +704,42 @@
   .queue-title { font-weight: var(--weight-medium); }
   .queue-artist { color: var(--text-muted); font-size: var(--step--1); font-weight: var(--weight-regular); }
   .queue-empty { padding-inline: var(--space-xs); }
+  /* Up next or lyrics: one at a time. */
+  .view-switch { display: flex; gap: var(--space-3xs); margin-inline-start: auto; }
+  .view-button { min-height: 2.25rem; padding: var(--space-3xs) var(--space-xs); border-color: transparent; color: var(--text-muted); white-space: nowrap; }
+  .view-button[aria-pressed="true"] { background: color-mix(in oklab, var(--surface) 80%, transparent); color: var(--text); }
+  .lyrics-view { width: min(100%, 40rem); }
+  .lyrics-view[hidden] { display: none; }
+  .lyrics-lines { list-style: none; margin: 0; padding: 0; }
+  .lyric-line {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: var(--space-3xs) var(--space-xs);
+    border: none;
+    border-radius: var(--radius-m);
+    text-align: left;
+    font-size: var(--step-1);
+    font-weight: var(--weight-bold);
+    line-height: 1.35;
+    color: var(--text-muted);
+    min-height: 1.6em;
+    transition: color var(--duration-quick) var(--ease-standard), transform var(--duration-quick) var(--ease-standard);
+  }
+  button.lyric-line:hover { background: color-mix(in oklab, var(--surface) 70%, transparent); }
+  .lyric-line[data-state="past"] { color: var(--text-faint); }
+  .lyric-line[data-state="current"] { color: var(--text); transform: scale(1.03); transform-origin: left center; }
+  .lyrics-lines[data-synced="false"] .lyric-line { color: var(--text); font-weight: var(--weight-medium); font-size: var(--step-0); }
+  .lyrics-meta { color: var(--text-faint); font-size: var(--step--1); }
+  .lyrics-empty { padding-inline: var(--space-xs); }
+  .lyrics-source { font-style: italic; }
+  .lyrics-edit { margin-inline-start: var(--space-2xs); }
   /* The player stays above the panel so its controls work there too. */
   :root[data-now-playing] .player-bar { position: relative; z-index: 11; }
   @media (min-width: 48rem) {
     .now-playing-body { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); justify-items: start; align-items: start; padding-inline: var(--space-xl); }
     .now-playing-meta { text-align: left; grid-column: 1; }
-    .up-next { grid-column: 2; grid-row: 1 / span 2; }
+    .up-next, .lyrics-view { grid-column: 2; grid-row: 1 / span 2; }
   }
   @keyframes rise { from { opacity: 0; transform: translateY(2rem); } }
 
@@ -853,6 +883,10 @@
   .diff-after { color: var(--text); font-weight: var(--weight-medium); }
   .diff-file { color: var(--text-faint); }
   .diff-tracks summary { cursor: pointer; color: var(--text-muted); }
+  /* The owner's lyrics editor. */
+  .lyrics-form { max-width: 48rem; }
+  .lyrics-form textarea { width: 100%; font-family: ui-monospace, monospace; font-size: var(--step--1); }
+
   /* Issues (phase 2 step 4): albums side by side, same-audio groups. */
   .issue-table td:last-child { white-space: nowrap; }
   .compare-audio { margin-block-start: var(--space-s); }

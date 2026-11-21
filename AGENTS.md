@@ -49,7 +49,7 @@ apply, history, revert) built, decision 38; step 3 (the editor, covers
 included) built, decision 39; step 4 (issues, relink, purge) built,
 decision 40; step 5 (write to files and the leftover cleanup) built,
 decision 41. Step 6 (the ReplayGain job) built, decision 42; step 7
-(lyrics) is next. v0.1.1 fixed the
+(lyrics) built, decision 43. Step 8 (release and hand-off) is next. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -77,13 +77,15 @@ a week of household use.
   `stream` (exact sample counts), `accent`, `normalize`, `genres`,
   `overlay` (the owner's edits and `effective`, phase 2), `editor`
   (labels, typed values, shared values, helpers, album effects),
-  `tagwrite` (which keys each field writes per format, ID3v2.3 limits).
+  `tagwrite` (which keys each field writes per format, ID3v2.3 limits),
+  `lyrics` (LRC parsing).
   Planned: smart
   playlist rules, quality selection. Shared with Android through
   ffi.
 - `cdrack-server`: storage (sqlx, Postgres), scanner, jobs, streaming and
   transcoding, auth, the web app (askama templates + HTMX), the API. The
   binary. Built: `probe` (lofty reader), `walk`, `scan`, `art`, `report`,
+  `lyrics` (which lyrics a track shows, the owner's text, LRCLIB),
   `loudness` (decode and measure, EBU R128), `jobs` (the background
   ReplayGain queue and runners),
   `write` (one file's tags, edited in memory, checked, replaced
@@ -125,7 +127,8 @@ Runtime: `DATABASE_URL`, `CDRACK_BIND` (`0.0.0.0:8080`), `CDRACK_CACHE_DIR`
 `CDRACK_SCAN_WORKERS` (4), `CDRACK_COOKIE_SECURE` (on),
 `CDRACK_BEHIND_PROXY` (off), `CDRACK_FFMPEG` (`ffmpeg`),
 `CDRACK_TRANSCODE_CACHE` (`20G`), `CDRACK_TRANSCODE_JOBS` (2),
-`CDRACK_JOB_WORKERS` (1; ReplayGain measuring, `0` off). Commands: `serve` (default), `user add <name>
+`CDRACK_JOB_WORKERS` (1; ReplayGain measuring, `0` off), `CDRACK_LRCLIB`
+(off; lyrics lookups at LRCLIB), `CDRACK_LRCLIB_URL` (`https://lrclib.net`). Commands: `serve` (default), `user add <name>
 [--admin]`, `user reset`, `user list`, `library add`, `library list`,
 `scan [<library>]`, `report <folder>` (no database). The library is mounted read-only at
 `/music`. Traefik's gzip middleware is left off in `deploy/`: audio must
@@ -1000,6 +1003,36 @@ Settled 2026-11-21 in phase 2 step 6 (the ReplayGain job):
       it was measured with.
     - Progress (measured, could not be, albums to go) on the owner's issues
       page and the admin's library page.
+
+Settled 2026-11-21 in phase 2 step 7 (lyrics):
+
+43. **Lyrics, as built.**
+    - Sources, first that has text: the owner's text (or none, when the
+      owner removed them); synced local lyrics; plain local lyrics;
+      LRCLIB's. Local is the embedded tag (`LYRICS`, `USLT`, read as the
+      file says) and an `.lrc` file beside the audio with the same name.
+      `core::lyrics` parses LRC (several time tags per line, `[offset:]`,
+      metadata lines dropped); text without time tags is plain.
+    - `.lrc` files: the walker lists them, every scan reads new or changed
+      ones (up to 256 KB) into `lyrics` (source `sidecar`, with size and
+      mtime) and drops the rows of files that went. The report counts them.
+    - LRCLIB: only with `CDRACK_LRCLIB=on` (off by default: it sends the
+      artist, title, album and duration out; the deploy guide says so). One
+      request a second for present tracks with a title, artist and length
+      and no lyrics of their own; a `CDRack/<version>` user agent; answers
+      kept, "not found" asked again after 30 days. reqwest with rustls on
+      ring and the system certificates (no aws-lc build). Tested against a
+      stand-in server.
+    - The owner replaces, removes or restores a track's lyrics at
+      `/tracks/{id}/lyrics` (linked from the lyrics view); kept in CDRack,
+      never written to files.
+    - The player: `/api/lyrics/{id}` for readers of the track's library
+      (`editable` for its owner). The now-playing panel switches between Up
+      next and Lyrics (remembered); synced lines follow playback, the
+      current one centered unless the listener scrolled in the last 4 s
+      (no smooth scroll under reduced motion), a tap seeks to the line;
+      plain lyrics are a static list; the source is named. Checked in
+      headless Chromium at 360 and 1280 px in both themes.
 
 ## Roadmap
 

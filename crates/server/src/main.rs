@@ -93,6 +93,12 @@ async fn main() -> Result<()> {
                 tracing::info!("ReplayGain measuring off (CDRACK_JOB_WORKERS=0)");
                 std::sync::Arc::default()
             };
+            if cfg.lrclib {
+                cdrack_server::lyrics::spawn_lrclib(pool.clone(), cfg.lrclib_url.clone())?;
+                tracing::info!(url = %cfg.lrclib_url, "LRCLIB lyrics lookups on (CDRACK_LRCLIB): artist, title, album and duration are sent out");
+            } else {
+                tracing::info!("LRCLIB lyrics lookups off (CDRACK_LRCLIB)");
+            }
             match cfg.scan_interval {
                 Some(every) => {
                     tracing::info!(every = ?every, "scheduled scans on");

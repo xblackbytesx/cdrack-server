@@ -109,3 +109,40 @@ pub async fn tracks(State(st): State<AppState>, me: WebUser, Query(q): Query<Ids
     let by_id: std::collections::HashMap<i64, QueueItem> = found.into_iter().map(|t| (t.id, t)).collect();
     Json(ids.iter().filter_map(|id| by_id.get(id).cloned()).collect::<Vec<_>>()).into_response()
 }
+
+/// A track's lyrics for the now-playing panel (phase 2 step 7): synced
+/// lines with their start in milliseconds, or plain lines; `editable` when
+/// the reader owns the track's library.
+pub async fn lyrics(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>) -> Response {
+    let libs = match libraries::readable(&st.pool, me.user.id).await {
+        Ok(l) => l,
+        Err(e) => return fail(e),
+    };
+    let owner: Option<Option<i64>> = match sqlx::query_scalar(
+        "SELECT l.owner_id FROM tracks t JOIN libraries l ON l.id = t.library_id WHERE t.id = $1 AND t.library_id = ANY($2)",
+    )
+    .bind(id)
+    .bind(&libs)
+    .fetch_optional(&st.pool)
+    .await
+    {
+        Ok(o) => o,
+        Err(e) => return fail(e),
+    };
+    let Some(owner) = owner else {
+        return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "No such track." }))).into_response();
+    };
+    let editable = owner == Some(me.user.id);
+    match crate::lyrics::shown(&st.pool, id).await {
+        Ok(Some(s)) => Json(serde_json::json!({
+            "source": s.source,
+            "synced": s.parsed.synced,
+            "lines": s.parsed.lines,
+            "editable": editable,
+        }))
+        .into_response(),
+        Ok(None) => Json(serde_json::json!({ "source": null, "synced": false, "lines": [], "editable": editable }))
+            .into_response(),
+        Err(e) => fail(e),
+    }
+}

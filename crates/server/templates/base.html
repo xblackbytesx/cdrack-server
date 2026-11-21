@@ -89,6 +89,10 @@
     <header class="now-playing-header">
       <button type="button" class="icon-button" data-action="collapse" aria-label="Close">{% call icons::icon("chevron-down") %}{% endcall %}</button>
       <p class="hero-kicker">Now playing</p>
+      <div class="view-switch" role="group" aria-label="Show">
+        <button type="button" class="view-button" data-action="view" data-view="queue" aria-pressed="true">Up next</button>
+        <button type="button" class="view-button" data-action="view" data-view="lyrics" aria-pressed="false">Lyrics</button>
+      </div>
     </header>
     <div class="now-playing-body">
       <div class="now-playing-art"><img alt="" hidden></div>
@@ -100,6 +104,12 @@
         <h3 id="up-next-title">Up next</h3>
         <ol class="queue-list"></ol>
         <p class="empty-state queue-empty">Nothing queued after this.</p>
+      </section>
+      <section class="lyrics-view" aria-labelledby="lyrics-title" hidden>
+        <h3 id="lyrics-title">Lyrics</h3>
+        <ol class="lyrics-lines"></ol>
+        <p class="empty-state lyrics-empty">No lyrics for this track.</p>
+        <p class="lyrics-meta"><span class="lyrics-source"></span> <a class="lyrics-edit" hidden>Edit lyrics</a></p>
       </section>
     </div>
   </section>

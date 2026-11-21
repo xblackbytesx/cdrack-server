@@ -12,6 +12,7 @@ pub mod issues;
 pub mod jobs;
 pub mod libraries;
 pub mod loudness;
+pub mod lyrics;
 pub mod probe;
 pub mod report;
 pub mod scan;

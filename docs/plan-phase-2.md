@@ -221,6 +221,9 @@ is missing). FLAC and MP3 only, as S3 settled.
 
 ## Step 7: lyrics
 
+**Done 2026-11-21** (decision 43). The owner edits lyrics on the track's
+lyrics page (linked from the player), not in the batch editor.
+
 - Local first: embedded lyrics (already read) and `.lrc` sidecars next to
   the audio file with the same name (the walker and the report pick them
   up).

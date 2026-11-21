@@ -32,6 +32,15 @@ function start(bar) {
     quality === "original" && typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(MSE_TYPE);
 
   const panel = document.getElementById("now-playing");
+  // Lyrics in the now-playing panel (phase 2 step 7).
+  const ly = {
+    view: localStorage.getItem("cdrack.panelView") === "lyrics" ? "lyrics" : "queue",
+    cache: new Map(), // track id -> { source, synced, lines, editable }
+    shownFor: undefined, // the track id whose lyrics are rendered
+    lines: [], // synced lines: [{ ms, el }]
+    current: -2,
+    userScrolled: 0, // when the listener last scrolled the panel
+  };
   const $ = (sel, root = bar) => root.querySelector(sel);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -583,6 +592,7 @@ function start(bar) {
     $('[data-time="duration"]').textContent = clock(len);
     if (!seeking) seekInput.value = len ? Math.round((pos / len) * 1000) : 0;
     bar.querySelector(".player-line").style.setProperty("--progress", len ? `${(pos / len) * 100}%` : "0%");
+    followLyrics(false);
     if ("mediaSession" in navigator && item && len && navigator.mediaSession.setPositionState) {
       try {
         navigator.mediaSession.setPositionState({ duration: len, position: Math.min(pos, len), playbackRate: 1 });
@@ -684,6 +694,115 @@ function start(bar) {
       list.append(li);
     }
     panel.querySelector(".queue-empty").hidden = list.children.length > 0;
+    showLyrics();
+  }
+
+  // ----------------------------------------------------------------- lyrics
+  function setView(v) {
+    ly.view = v;
+    try {
+      localStorage.setItem("cdrack.panelView", v);
+    } catch (_) {
+      /* storage off */
+    }
+    if (!panel) return;
+    panel.querySelector(".up-next").hidden = v !== "queue";
+    panel.querySelector(".lyrics-view").hidden = v !== "lyrics";
+    for (const b of panel.querySelectorAll('[data-action="view"]')) {
+      b.setAttribute("aria-pressed", b.dataset.view === v ? "true" : "false");
+    }
+    showLyrics();
+  }
+
+  const SOURCES = { embedded: "From the file", sidecar: "From the .lrc file", lrclib: "From LRCLIB", owner: "Edited" };
+
+  /** Render the playing track's lyrics, fetched once per track. */
+  async function showLyrics() {
+    if (!panel || panel.hidden || ly.view !== "lyrics") return;
+    const view = panel.querySelector(".lyrics-view");
+    const item = host.current;
+    const id = item ? item.id : null;
+    if (id === ly.shownFor) return followLyrics(true);
+    ly.shownFor = id;
+    ly.lines = [];
+    ly.current = -2;
+    const list = view.querySelector(".lyrics-lines");
+    const empty = view.querySelector(".lyrics-empty");
+    const edit = view.querySelector(".lyrics-edit");
+    list.replaceChildren();
+    empty.hidden = true;
+    edit.hidden = true;
+    view.querySelector(".lyrics-source").textContent = "";
+    if (id === null) {
+      empty.hidden = false;
+      return;
+    }
+    let data = ly.cache.get(id);
+    if (!data) {
+      try {
+        data = await api(`/api/lyrics/${id}`);
+      } catch (_) {
+        data = { source: null, synced: false, lines: [], editable: false };
+      }
+      ly.cache.set(id, data);
+    }
+    if (ly.shownFor !== id) return; // the track changed meanwhile
+    list.dataset.synced = data.synced ? "true" : "false";
+    for (const l of data.lines) {
+      const li = document.createElement("li");
+      let el;
+      if (data.synced && l.ms !== null) {
+        el = document.createElement("button");
+        el.type = "button";
+        el.dataset.lyricMs = String(l.ms);
+        ly.lines.push({ ms: l.ms, el });
+      } else {
+        el = document.createElement("p");
+      }
+      el.className = "lyric-line";
+      el.textContent = l.text || (data.synced ? "\u266a" : "");
+      li.append(el);
+      list.append(li);
+    }
+    empty.hidden = data.lines.length > 0;
+    view.querySelector(".lyrics-source").textContent = SOURCES[data.source] || "";
+    if (data.editable) {
+      edit.href = `/tracks/${id}/lyrics`;
+      edit.hidden = false;
+    }
+    followLyrics(true);
+  }
+
+  /** Mark the line playing now and keep it in view (unless the listener
+   *  scrolled in the last few seconds). */
+  function followLyrics(force) {
+    if (!ly.lines.length || !panel || panel.hidden || ly.view !== "lyrics") return;
+    const ms = engine.position() * 1000;
+    let lo = 0;
+    let hi = ly.lines.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (ly.lines[mid].ms <= ms) lo = mid + 1;
+      else hi = mid;
+    }
+    const idx = lo - 1;
+    if (idx === ly.current && !force) return;
+    ly.current = idx;
+    ly.lines.forEach((l, i) => {
+      if (i < idx) l.el.dataset.state = "past";
+      else if (i === idx) l.el.dataset.state = "current";
+      else delete l.el.dataset.state;
+    });
+    if (idx >= 0 && Date.now() - ly.userScrolled > 4000) {
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      ly.lines[idx].el.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    }
+  }
+
+  if (panel) {
+    const mark = () => (ly.userScrolled = Date.now());
+    panel.addEventListener("wheel", mark, { passive: true });
+    panel.addEventListener("touchmove", mark, { passive: true });
   }
 
   function media(item) {
@@ -737,7 +856,10 @@ function start(bar) {
     if (!panel) return;
     panel.hidden = !open;
     document.documentElement.toggleAttribute("data-now-playing", open);
-    if (open) panel.querySelector('[data-action="collapse"]').focus();
+    if (open) {
+      panel.querySelector('[data-action="collapse"]').focus();
+      setView(ly.view);
+    }
   }
 
   // ----------------------------------------------------------- persistence
@@ -825,6 +947,10 @@ function start(bar) {
       ev.preventDefault();
       return act(async () => enqueue(await api(`/api/queue/tracks?ids=${qt.dataset.queueTracks}`), qt.dataset.mode));
     }
+    const lyric = t.closest("[data-lyric-ms]");
+    if (lyric) return engine.seek(parseInt(lyric.dataset.lyricMs, 10) / 1000);
+    // Editing lyrics is a page: the panel makes way for it.
+    if (t.closest(".lyrics-edit")) expand(false);
     const jumpTo = t.closest("[data-queue-index]");
     if (jumpTo) return engine.jump(parseInt(jumpTo.dataset.queueIndex, 10));
     const action = t.closest("[data-action]");
@@ -842,6 +968,7 @@ function start(bar) {
         },
         expand: () => expand(panel.hidden),
         collapse: () => expand(false),
+        view: () => setView(action.dataset.view),
       })[action.dataset.action]?.();
       return;
     }

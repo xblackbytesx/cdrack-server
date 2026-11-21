@@ -541,3 +541,141 @@ pub async fn edits(State(st): State<AppState>, me: WebUser, Query(d): Query<Done
     };
     render(&EditsPage { nav: Nav::of(&me.user), notice, libraries })
 }
+
+// ---------------------------------------------------------------------------
+// A track's lyrics, for the owner (phase 2 step 7).
+
+#[derive(Template)]
+#[template(path = "lyrics.html")]
+struct LyricsPage {
+    nav: Option<Nav>,
+    notice: Option<&'static str>,
+    error: Option<String>,
+    track: i64,
+    title: String,
+    album: Option<i64>,
+    source: Option<&'static str>,
+    text: String,
+}
+
+impl LyricsPage {
+    fn source_label(&self) -> &'static str {
+        match self.source {
+            Some("owner") => "your text",
+            Some("embedded") => "the file's tags",
+            Some("sidecar") => "the .lrc file beside it",
+            Some("lrclib") => "LRCLIB",
+            _ => "none",
+        }
+    }
+}
+
+/// The track, when the user owns its library: title and album.
+async fn owned_track(st: &AppState, user: i64, track: i64) -> Result<(String, Option<i64>), sqlx::Error> {
+    let row: Option<(Option<String>, Option<i64>)> = sqlx::query_as(
+        "SELECT t.title, t.album_id FROM tracks t JOIN libraries l ON l.id = t.library_id \
+         WHERE t.id = $1 AND l.owner_id = $2",
+    )
+    .bind(track)
+    .bind(user)
+    .fetch_optional(&st.pool)
+    .await?;
+    row.map(|(t, a)| (t.unwrap_or_else(|| "Untitled".into()), a)).ok_or(sqlx::Error::RowNotFound)
+}
+
+async fn lyrics_view(
+    st: &AppState,
+    me: &WebUser,
+    track: i64,
+    notice: Option<&'static str>,
+    error: Option<String>,
+    typed: Option<String>,
+) -> Response {
+    let (title, album) = match owned_track(st, me.user.id, track).await {
+        Ok(x) => x,
+        Err(sqlx::Error::RowNotFound) => {
+            return error_page(
+                StatusCode::NOT_FOUND,
+                Nav::of(&me.user),
+                "Not here",
+                "No such track in a library you own.",
+            );
+        }
+        Err(e) => return internal(e),
+    };
+    let shown = match crate::lyrics::shown(&st.pool, track).await {
+        Ok(s) => s,
+        Err(e) => return internal(e),
+    };
+    let status = if error.is_some() { StatusCode::UNPROCESSABLE_ENTITY } else { StatusCode::OK };
+    let page = LyricsPage {
+        nav: Nav::of(&me.user),
+        notice,
+        error,
+        track,
+        title,
+        album,
+        source: shown.as_ref().map(|s| s.source),
+        text: typed.unwrap_or_else(|| shown.map(|s| s.raw).unwrap_or_default()),
+    };
+    render_status(status, &page)
+}
+
+pub async fn lyrics_page(
+    State(st): State<AppState>,
+    me: WebUser,
+    Path(track): Path<i64>,
+    Query(d): Query<Done>,
+) -> Response {
+    let notice = match d.done.as_deref() {
+        Some("saved") => Some("Saved. The player shows your text."),
+        Some("removed") => Some("Removed. The player shows no lyrics for this track."),
+        Some("reset") => Some("Back to the lyrics from the files (or LRCLIB)."),
+        _ => None,
+    };
+    lyrics_view(&st, &me, track, notice, None, None).await
+}
+
+#[derive(Deserialize)]
+pub struct LyricsForm {
+    action: String,
+    text: Option<String>,
+}
+
+pub async fn lyrics_save(
+    State(st): State<AppState>,
+    me: WebUser,
+    Path(track): Path<i64>,
+    Form(f): Form<LyricsForm>,
+) -> Response {
+    match owned_track(&st, me.user.id, track).await {
+        Ok(_) => {}
+        Err(sqlx::Error::RowNotFound) => {
+            return error_page(
+                StatusCode::NOT_FOUND,
+                Nav::of(&me.user),
+                "Not here",
+                "No such track in a library you own.",
+            );
+        }
+        Err(e) => return internal(e),
+    }
+    let text = f.text.unwrap_or_default().replace("\r\n", "\n");
+    let result = match f.action.as_str() {
+        "save" if text.trim().is_empty() => {
+            let msg = "There is no text. To show no lyrics, use Remove.".to_string();
+            return lyrics_view(&st, &me, track, None, Some(msg), Some(text)).await;
+        }
+        "save" if text.len() > crate::lyrics::MAX_TEXT => {
+            let msg = "That is too long for lyrics (256 KB at most).".to_string();
+            return lyrics_view(&st, &me, track, None, Some(msg), None).await;
+        }
+        "save" => crate::lyrics::set_owner_text(&st.pool, track, Some(&text)).await.map(|()| "saved"),
+        "remove" => crate::lyrics::set_owner_text(&st.pool, track, None).await.map(|()| "removed"),
+        _ => crate::lyrics::reset_owner(&st.pool, track).await.map(|()| "reset"),
+    };
+    match result {
+        Ok(key) => Redirect::to(&format!("/tracks/{track}/lyrics?done={key}")).into_response(),
+        Err(e) => internal(e),
+    }
+}

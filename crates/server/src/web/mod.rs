@@ -46,6 +46,8 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/settings/playback", post(auth::set_playback))
         .route("/api/queue/album/{id}", get(api::album))
         .route("/api/queue/tracks", get(api::tracks))
+        .route("/api/lyrics/{id}", get(api::lyrics))
+        .route("/tracks/{id}/lyrics", get(edit::lyrics_page).post(edit::lyrics_save))
         .route("/design", get(auth::design))
         .route("/selection", post(edit::select))
         .route("/selection/clear", post(edit::clear_selection))

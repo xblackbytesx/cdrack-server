@@ -37,6 +37,11 @@ pub struct Config {
     /// `CDRACK_JOB_WORKERS`, default 1: albums measured for ReplayGain at
     /// a time, at the lowest CPU priority (`0`: no measuring).
     pub job_workers: usize,
+    /// `CDRACK_LRCLIB`, default off: look up lyrics at LRCLIB for tracks
+    /// without their own (sends artist, title, album and duration out).
+    pub lrclib: bool,
+    /// `CDRACK_LRCLIB_URL`, default `https://lrclib.net`.
+    pub lrclib_url: String,
 }
 
 impl Config {
@@ -68,6 +73,8 @@ impl Config {
                     .filter(|n| *n <= 16)
                     .with_context(|| format!("CDRACK_JOB_WORKERS must be 0 to 16, not {v:?}"))?,
             },
+            lrclib: switch("CDRACK_LRCLIB", var("CDRACK_LRCLIB").as_deref(), false)?,
+            lrclib_url: var("CDRACK_LRCLIB_URL").unwrap_or_else(|| "https://lrclib.net".into()),
             cookie_secure: switch("CDRACK_COOKIE_SECURE", var("CDRACK_COOKIE_SECURE").as_deref(), true)?,
             behind_proxy: switch("CDRACK_BEHIND_PROXY", var("CDRACK_BEHIND_PROXY").as_deref(), false)?,
             scan_interval: interval("CDRACK_SCAN_INTERVAL", var("CDRACK_SCAN_INTERVAL").as_deref().unwrap_or("1h"))?,

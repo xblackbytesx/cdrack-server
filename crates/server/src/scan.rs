@@ -426,7 +426,75 @@ async fn run(pool: &PgPool, library_id: i64, scan_id: i64, settings: &Settings) 
 
     // 7. Covers (outside the transaction: slow, and safe to redo).
     covers(pool, jobs, &roots, settings).await?;
+
+    // 8. Lyrics files next to the audio (phase 2 step 7).
+    sidecars(pool, library_id, &roots).await?;
     Ok(summary)
+}
+
+/// The largest lyrics file read; longer ones are skipped.
+const MAX_LYRICS_BYTES: u64 = 256 * 1024;
+
+/// Keep the `lyrics` rows of source `sidecar` in step with the `.lrc` files
+/// beside the library's present tracks: read new or changed ones, drop the
+/// rows of files that went.
+async fn sidecars(pool: &PgPool, library_id: i64, roots: &[Root]) -> Result<()> {
+    type Row = (i64, i64, String, Option<i64>, Option<i64>);
+    let tracks: Vec<Row> = sqlx::query_as(
+        "SELECT t.id, t.root_id, t.path, l.sidecar_size, l.sidecar_mtime FROM tracks t \
+         LEFT JOIN lyrics l ON l.track_id = t.id AND l.source = 'sidecar' \
+         WHERE t.library_id = $1 AND t.missing_since IS NULL",
+    )
+    .bind(library_id)
+    .fetch_all(pool)
+    .await?;
+    let by_root: HashMap<i64, &Root> = roots.iter().map(|r| (r.id, r)).collect();
+    let mut gone = Vec::new();
+    let mut read: Vec<(i64, PathBuf, i64, i64)> = Vec::new();
+    for (id, root_id, path, size, mtime) in tracks {
+        let Some(root) = by_root.get(&root_id) else { continue };
+        match root.walked.lyrics.get(walk::stem(&path)) {
+            Some(f) if f.size <= MAX_LYRICS_BYTES => {
+                if size != Some(f.size as i64) || mtime != Some(f.mtime_ns) {
+                    read.push((id, root.path.join(&f.rel), f.size as i64, f.mtime_ns));
+                }
+            }
+            _ if size.is_some() => gone.push(id),
+            _ => {}
+        }
+    }
+    if !gone.is_empty() {
+        sqlx::query("DELETE FROM lyrics WHERE source = 'sidecar' AND track_id = ANY($1)")
+            .bind(&gone)
+            .execute(pool)
+            .await?;
+    }
+    if read.is_empty() {
+        return Ok(());
+    }
+    let texts = tokio::task::spawn_blocking(move || {
+        read.into_iter()
+            .filter_map(|(id, p, size, mtime)| {
+                let bytes = std::fs::read(&p).ok()?;
+                Some((id, String::from_utf8_lossy(&bytes).replace('\0', ""), size, mtime))
+            })
+            .collect::<Vec<_>>()
+    })
+    .await?;
+    for (id, text, size, mtime) in texts {
+        sqlx::query(
+            "INSERT INTO lyrics (track_id, source, text, sidecar_size, sidecar_mtime) VALUES ($1, 'sidecar', $2, $3, $4) \
+             ON CONFLICT (track_id, source) DO UPDATE SET text = EXCLUDED.text, sidecar_size = EXCLUDED.sidecar_size, \
+               sidecar_mtime = EXCLUDED.sidecar_mtime, updated_at = now()",
+        )
+        .bind(id)
+        .bind(text)
+        .bind(size)
+        .bind(mtime)
+        .execute(pool)
+        .await?;
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

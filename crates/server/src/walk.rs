@@ -26,8 +26,20 @@ pub struct Walked {
     pub audio: Vec<FileEntry>,
     /// Cover candidates per directory (relative, `""` for the root).
     pub images: HashMap<String, Vec<FileEntry>>,
+    /// `.lrc` lyrics files, by their path without the extension (the audio
+    /// file `A/01.flac` pairs with `A/01.lrc`).
+    pub lyrics: HashMap<String, FileEntry>,
     /// Entries skipped because their name is not valid UTF-8.
     pub bad_names: usize,
+}
+
+/// The key a lyrics sidecar and its audio file share: the path without
+/// the extension.
+pub fn stem(rel: &str) -> &str {
+    match rel.rsplit_once('.') {
+        Some((s, _)) if !s.ends_with('/') && !s.is_empty() => s,
+        _ => rel,
+    }
 }
 
 const SKIP_DIRS: &[&str] = &["@eaDir", "#recycle", "#snapshot", "$RECYCLE.BIN", "lost+found"];
@@ -73,13 +85,16 @@ pub fn walk(root: &Path) -> io::Result<Walked> {
             } else if ft.is_file() {
                 let audio = is_audio(&name);
                 let image = !audio && cover_rank(&name).is_some();
-                if audio || image {
+                let lrc = name.rsplit_once('.').is_some_and(|(_, x)| x.eq_ignore_ascii_case("lrc"));
+                if audio || image || lrc {
                     let m = e.metadata()?;
                     let f = FileEntry { rel, size: m.len(), mtime_ns: mtime_ns(&m) };
                     if audio {
                         out.audio.push(f);
-                    } else {
+                    } else if image {
                         out.images.entry(rel_dir.clone()).or_default().push(f);
+                    } else {
+                        out.lyrics.insert(stem(&f.rel).to_string(), f);
                     }
                 }
             }
@@ -92,6 +107,14 @@ pub fn walk(root: &Path) -> io::Result<Walked> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stems_pair_lyrics_with_audio() {
+        assert_eq!(stem("A/Rec/01 - One.flac"), "A/Rec/01 - One");
+        assert_eq!(stem("A/Rec/01 - One.LRC"), "A/Rec/01 - One");
+        assert_eq!(stem("noext"), "noext");
+        assert_eq!(stem("A/.hidden"), "A/.hidden");
+    }
 
     #[test]
     fn cover_names() {
