@@ -128,6 +128,22 @@ impl Browser {
         self.send(req).await
     }
 
+    /// A multipart form post with one file field, as a browser sends it.
+    pub async fn post_file(&mut self, path: &str, field: &str, file_name: &str, bytes: &[u8]) -> Reply {
+        let boundary = "cdrack-test-boundary-7d9f";
+        let mut body = Vec::new();
+        body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{file_name}\"\r\nContent-Type: application/octet-stream\r\n\r\n").as_bytes());
+        body.extend(bytes);
+        body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+        let req = self
+            .builder("POST", path)
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+            .header("origin", format!("https://{HOST}"))
+            .body(Body::from(body))
+            .unwrap();
+        self.send(req).await
+    }
+
     pub async fn sign_in(&mut self, name: &str, passphrase: &str) -> Reply {
         self.post("/login", &[("name", name), ("passphrase", passphrase)]).await
     }

@@ -29,6 +29,7 @@ pub fn label(f: Field) -> &'static str {
         Field::SortArtist => "Sort artist",
         Field::SortAlbum => "Sort album",
         Field::SortAlbumArtist => "Sort album artist",
+        Field::Cover => "Cover",
     }
 }
 

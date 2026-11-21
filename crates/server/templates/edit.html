@@ -41,6 +41,22 @@
   <div class="button-row"><button type="submit" class="primary-button">Stage changes</button></div>
 </form>
 
+<section class="panel" aria-labelledby="cover-title">
+  <h2 id="cover-title">Cover</h2>
+  {% if covers.is_empty() %}<p class="empty-state">The selected albums have no cover.</p>{% else %}
+  <ul class="cover-strip">{% for h in covers %}<li><img src="/art/{{ h }}/256" alt="The album's cover now" width="96" height="96" loading="lazy"></li>{% endfor %}</ul>
+  {% endif %}
+  {% if let Some(e) = cover_error %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endif %}
+  <form method="post" action="/edit/cover" enctype="multipart/form-data" class="stacked-form">
+    <label>Upload a new cover <input type="file" name="cover" accept="image/jpeg,image/png,image/webp" required></label>
+    <button type="submit">Upload and stage</button>
+  </form>
+  {% if cover_edited %}
+  <form method="post" action="/edit/helpers/cover-from-files" class="inline-form"><button type="submit">Back to the files' cover</button></form>
+  {% endif %}
+  <p class="hint">The cover goes on every selected track and shows on their albums once applied. It is kept in CDRack's database; your files are not touched.</p>
+</section>
+
 <section class="panel">
   <h2>Helpers</h2>
   <p class="hint">Each stages ordinary changes you review before applying.</p>

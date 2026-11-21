@@ -352,6 +352,8 @@ pub enum Helper {
     NumberByOrder,
     TitlesFromFileNames,
     AlbumArtistFromArtist,
+    /// Drop the uploaded cover: back to the files' cover.
+    CoverFromFiles,
 }
 
 impl Helper {
@@ -360,6 +362,7 @@ impl Helper {
             "number" => Some(Helper::NumberByOrder),
             "titles" => Some(Helper::TitlesFromFileNames),
             "album-artist" => Some(Helper::AlbumArtistFromArtist),
+            "cover-from-files" => Some(Helper::CoverFromFiles),
             _ => None,
         }
     }
@@ -383,6 +386,12 @@ pub fn helper_changes(sel: &Selection, helper: Helper) -> Vec<(i64, Field, Field
                 editor::title_from_file(&t.file, &t.overlay, &t.path).map(|v| (t.id, Field::Title, FieldEdit::Set(v)))
             })
             .collect(),
+        Helper::CoverFromFiles => sel
+            .tracks
+            .iter()
+            .filter(|t| t.overlay.get(Field::Cover).is_some())
+            .map(|t| (t.id, Field::Cover, FieldEdit::Unset))
+            .collect(),
         Helper::AlbumArtistFromArtist => sel
             .tracks
             .iter()
@@ -391,6 +400,86 @@ pub fn helper_changes(sel: &Selection, helper: Helper) -> Vec<(i64, Field, Field
             })
             .collect(),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Covers.
+
+#[derive(Debug, thiserror::Error)]
+pub enum UploadError {
+    #[error("That file is not an image CDRack can use: JPEG, PNG or WebP, up to 50 MB and 12000 pixels a side.")]
+    Image,
+    #[error(transparent)]
+    Db(#[from] sqlx::Error),
+}
+
+/// Keep an uploaded cover: decoded with the scan's limits (decision 29),
+/// thumbnails made in the cache, the bytes stored in the database. Returns
+/// its hash. The same image uploaded twice is stored once.
+pub async fn upload_cover(
+    pool: &PgPool,
+    cache_dir: &std::path::Path,
+    user: i64,
+    bytes: Vec<u8>,
+) -> std::result::Result<String, UploadError> {
+    let cache = cache_dir.to_path_buf();
+    let (made, bytes) = tokio::task::spawn_blocking(move || (crate::art::make(&cache, &bytes), bytes))
+        .await
+        .map_err(|_| UploadError::Image)?;
+    let cover = made.map_err(|e| {
+        tracing::info!(error = %format!("{e:#}"), "cover upload refused");
+        UploadError::Image
+    })?;
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO uploaded_covers (hash, bytes, width, height, uploaded_by) VALUES ($1, $2, $3, $4, $5)          ON CONFLICT (hash) DO NOTHING",
+    )
+    .bind(&cover.hash)
+    .bind(&bytes)
+    .bind(cover.width as i32)
+    .bind(cover.height as i32)
+    .bind(user)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO covers (hash, width, height, accent) VALUES ($1, $2, $3, $4) ON CONFLICT (hash) DO NOTHING",
+    )
+    .bind(&cover.hash)
+    .bind(cover.width as i32)
+    .bind(cover.height as i32)
+    .bind(&cover.accent)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(cover.hash)
+}
+
+/// A cover the user may see before it is applied: one they uploaded, or
+/// one an overlay in a library they own names.
+pub async fn may_preview(pool: &PgPool, user: i64, hash: &str) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM uploaded_covers WHERE hash = $1 AND uploaded_by = $2)          OR EXISTS (SELECT 1 FROM overlays o JOIN tracks t ON t.id = o.track_id            JOIN libraries l ON l.id = t.library_id            WHERE o.field = 'cover' AND o.value = to_jsonb($1::text) AND l.owner_id = $2)",
+    )
+    .bind(hash)
+    .bind(user)
+    .fetch_one(pool)
+    .await
+}
+
+/// The covers the selected tracks' albums show now (distinct).
+pub async fn selection_covers(pool: &PgPool, sel: &Selection) -> sqlx::Result<Vec<String>> {
+    let ids: Vec<i64> = sel.tracks.iter().map(|t| t.id).collect();
+    sqlx::query_scalar(
+        "SELECT c.hash FROM tracks t JOIN albums a ON a.id = t.album_id JOIN covers c ON c.id = a.cover_id          WHERE t.id = ANY($1) GROUP BY c.hash ORDER BY min(t.id) LIMIT 12",
+    )
+    .bind(&ids)
+    .fetch_all(pool)
+    .await
+}
+
+/// Set an uploaded cover on every selected track.
+pub fn cover_changes(sel: &Selection, hash: &str) -> Vec<(i64, Field, FieldEdit)> {
+    sel.tracks.iter().map(|t| (t.id, Field::Cover, FieldEdit::Set(Value::Text(hash.to_string())))).collect()
 }
 
 /// The user's open draft in a library (not a revert), or a new one.
@@ -458,6 +547,10 @@ pub struct ChangeGroup {
 }
 
 impl ChangeGroup {
+    pub fn is_cover(&self) -> bool {
+        self.field == Field::Cover
+    }
+
     /// The changes' keys, for removing the group from a draft.
     pub fn keys(&self) -> Vec<String> {
         self.tracks.iter().map(|t| format!("{}:{}", t.0, self.field.name())).collect()
@@ -487,7 +580,7 @@ pub fn group_changes(tracks: &[TrackDiff]) -> Vec<ChangeGroup> {
         }
     }
     // Stable: within a field, the order tracks first appeared.
-    groups.sort_by_key(|g| FORM_FIELDS.iter().position(|x| *x == g.field));
+    groups.sort_by_key(|g| FORM_FIELDS.iter().position(|x| *x == g.field).unwrap_or(FORM_FIELDS.len()));
     groups
 }
 
@@ -537,7 +630,7 @@ pub async fn review(pool: &PgPool, user: i64, id: i64) -> Result<Review> {
                     FieldDiff { field: c.field, label: editor::label(c.field), before: shown(&c.before), after, edit }
                 })
                 .collect();
-            fields.sort_by_key(|f| FORM_FIELDS.iter().position(|x| *x == f.field));
+            fields.sort_by_key(|f| FORM_FIELDS.iter().position(|x| *x == f.field).unwrap_or(FORM_FIELDS.len()));
             TrackDiff {
                 id: t.id,
                 title: t.title().to_string(),

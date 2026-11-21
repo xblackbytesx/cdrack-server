@@ -344,7 +344,12 @@ pub async fn cover(State(st): State<AppState>, me: WebUser, Path((hash, size)): 
     };
     match browse::cover_readable(&st.pool, &libs, &hash).await {
         Ok(true) => {}
-        Ok(false) => return StatusCode::NOT_FOUND.into_response(),
+        // A cover the owner uploaded or staged, before any album uses it.
+        Ok(false) => match editor::may_preview(&st.pool, me.user.id, &hash).await {
+            Ok(true) => {}
+            Ok(false) => return StatusCode::NOT_FOUND.into_response(),
+            Err(e) => return internal(e),
+        },
         Err(e) => return internal(e),
     }
     match tokio::fs::read(art::thumb_path(&st.scan.cache_dir, &hash, size)).await {

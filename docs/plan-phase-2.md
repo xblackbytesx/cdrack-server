@@ -137,8 +137,9 @@ come with the editor in step 3.
 
 ## Step 3: the editor
 
-**Built 2026-11-21 except covers** (decision 39). Issues lists as a place
-to select from come with step 4.
+**Done 2026-11-21** (decision 39), covers included. Issues lists as a
+place to select from come with step 4; embedding an uploaded cover in the
+files is step 5's.
 
 - Select tracks anywhere the owner sees them: an album (all, a disc, some
   tracks), search results, an issues list. A selection bar collects them

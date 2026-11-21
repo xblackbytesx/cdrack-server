@@ -67,8 +67,13 @@
   {% for g in r.groups %}
   <tr>
     <th scope="row">{{ g.label }}</th>
+    {% if g.is_cover() %}
+    <td class="diff-before">{% if g.before.is_empty() %}<span class="diff-empty">the files' cover</span>{% else %}<img class="diff-cover" src="/art/{{ g.before }}/256" alt="The uploaded cover before" width="64" height="64">{% endif %}</td>
+    <td class="diff-after">{% if g.edit == "set" %}<img class="diff-cover" src="/art/{{ g.after }}/256" alt="The new cover" width="64" height="64">{% else %}<span class="diff-empty">the files' cover</span>{% endif %}</td>
+    {% else %}
     <td class="diff-before">{% if g.before.is_empty() %}<span class="diff-empty">empty</span>{% else %}<del>{{ g.before }}</del>{% endif %}</td>
     <td class="diff-after">{% if g.edit == "clear" %}<span class="diff-empty">cleared</span>{% else if g.edit == "unset" %}{% if g.after.is_empty() %}<span class="diff-empty">the file's value: empty</span>{% else %}{{ g.after }} <span class="diff-empty">(the file's value)</span>{% endif %}{% else %}{{ g.after }}{% endif %}</td>
+    {% endif %}
     <td>
       {%- if g.tracks.len() == 1 %}{% let t = g.tracks[0] %}{{ t.1 }} <span class="diff-file">{{ t.2 }}</span>
       {%- else %}<details class="diff-tracks"><summary>{{ g.tracks.len() }} tracks</summary><ul>{% for t in g.tracks %}<li>{{ t.1 }} <span class="diff-file">{{ t.2 }}</span></li>{% endfor %}</ul></details>{% endif -%}

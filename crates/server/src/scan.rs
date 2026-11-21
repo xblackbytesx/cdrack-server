@@ -663,6 +663,9 @@ pub struct CoverJob {
     current_hash: Option<String>,
     /// Folders to look in for a cover image, best first (`<root id>/<dir>`).
     dirs: Vec<String>,
+    /// The owner's uploaded cover (overlay `cover`), which wins over the
+    /// files: the one most of the album's tracks carry, the first on a tie.
+    upload: Option<String>,
     /// Tracks in play order: id, absolute path, size, mtime, front cover,
     /// any picture.
     tracks: Vec<(i64, PathBuf, i64, i64, bool, bool)>,
@@ -966,11 +969,23 @@ async fn regroup(
                 dirs.push(d);
             }
         }
+        let mut uploads: Vec<(&String, usize)> = Vec::new();
+        for &ti in &order {
+            if let Some(h) = &tracks[ti].cover {
+                match uploads.iter_mut().find(|(x, _)| *x == h) {
+                    Some(e) => e.1 += 1,
+                    None => uploads.push((h, 1)),
+                }
+            }
+        }
+        // max_by_key keeps the last of equals: reverse so the first wins.
+        let upload = uploads.iter().rev().max_by_key(|(_, n)| *n).map(|(h, _)| (*h).clone());
         jobs.push(CoverJob {
             album_id: id,
             current_source,
             current_hash,
             dirs,
+            upload,
             tracks: order
                 .iter()
                 .map(|&ti| {
@@ -1082,6 +1097,8 @@ async fn regroup(
 enum CoverSource {
     File(PathBuf),
     Embedded(PathBuf),
+    /// An uploaded cover, by hash; the bytes come from the database.
+    Upload(String),
 }
 
 /// The cover to use: a cover image in the album's folders (`cover` before
@@ -1089,6 +1106,9 @@ enum CoverSource {
 /// folders), else the first embedded front cover, else any embedded
 /// picture. The signature changes when the source does.
 fn pick(job: &CoverJob, images: &HashMap<String, (PathBuf, Vec<FileEntry>)>) -> (String, Option<CoverSource>) {
+    if let Some(h) = &job.upload {
+        return (format!("upload:{h}"), Some(CoverSource::Upload(h.clone())));
+    }
     for d in &job.dirs {
         if let Some((root, files)) = images.get(d)
             && let Some(f) = files
@@ -1136,11 +1156,29 @@ async fn covers(pool: &PgPool, jobs: Vec<CoverJob>, roots: &[Root], settings: &S
     if todo.is_empty() {
         return Ok(());
     }
+    let wanted: Vec<String> = todo
+        .iter()
+        .filter_map(|(_, _, s)| match s {
+            Some(CoverSource::Upload(h)) => Some(h.clone()),
+            _ => None,
+        })
+        .collect();
+    let uploads: HashMap<String, Vec<u8>> = if wanted.is_empty() {
+        HashMap::new()
+    } else {
+        sqlx::query_as::<_, (String, Vec<u8>)>("SELECT hash, bytes FROM uploaded_covers WHERE hash = ANY($1)")
+            .bind(&wanted)
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .collect()
+    };
     let cache = settings.cache_dir.clone();
     let workers = settings.workers;
     let made = tokio::task::spawn_blocking(move || {
         let out = parallel_map(&todo, workers, |(_, _, src)| -> Option<Result<art::Cover>> {
             let bytes = match src.as_ref()? {
+                CoverSource::Upload(h) => uploads.get(h).cloned().context("the uploaded cover is gone"),
                 CoverSource::File(p) => read_capped(p),
                 CoverSource::Embedded(p) => probe::embedded_picture(p)
                     .map_err(anyhow::Error::from)

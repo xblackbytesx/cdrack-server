@@ -49,6 +49,11 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/selection/clear", post(edit::clear_selection))
         .route("/edit", get(edit::edit).post(edit::edit_submit))
         .route("/edit/helpers/{name}", post(edit::helper))
+        .route(
+            "/edit/cover",
+            post(edit::upload_cover)
+                .layer(axum::extract::DefaultBodyLimit::max(crate::art::MAX_SOURCE_BYTES + 64 * 1024)),
+        )
         .route("/edits", get(edit::edits))
         .route("/changesets/{id}", get(edit::changeset))
         .route("/changesets/{id}/apply", post(edit::apply))

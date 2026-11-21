@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use askama::Template;
-use axum::extract::{Form, Path, Query, State};
+use axum::extract::{Form, Multipart, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use cdrack_core::editor as core_editor;
@@ -144,6 +144,11 @@ struct EditPage {
     albums: Vec<SelectedAlbum>,
     groups: Vec<(&'static str, Vec<FormField>)>,
     draft: Option<i64>,
+    /// The covers the selected albums show now.
+    covers: Vec<String>,
+    /// Some selected track has an uploaded cover.
+    cover_edited: bool,
+    cover_error: Option<String>,
 }
 
 fn group_of(f: Field) -> usize {
@@ -208,6 +213,9 @@ async fn edit_page(
         albums: selected_albums(sel),
         groups,
         draft: current_draft(st, me.user.id, sel.library).await,
+        covers: editor::selection_covers(&st.pool, sel).await.unwrap_or_default(),
+        cover_edited: sel.tracks.iter().any(|t| t.overlay.get(Field::Cover).is_some()),
+        cover_error: None,
     }
 }
 
@@ -280,10 +288,52 @@ pub async fn helper(State(st): State<AppState>, me: WebUser, Path(name): Path<St
             Helper::TitlesFromFileNames => "Every selected track has a title tag already.",
             Helper::AlbumArtistFromArtist => "Every selected track has an album artist already.",
             Helper::NumberByOrder => "Nothing to number.",
+            Helper::CoverFromFiles => "No selected track has an uploaded cover.",
         };
         return render(&edit_page(&st, &me, &sel, None, &[], Some(msg), None).await);
     }
     match stage_into_draft(&st, &me, sel.library, &changes).await {
+        Ok(draft) => Redirect::to(&format!("/changesets/{draft}")).into_response(),
+        Err(r) => r,
+    }
+}
+
+/// Upload a cover for the selection: stored, then staged on every selected
+/// track. The body limit for this route is the scan's cover limit.
+pub async fn upload_cover(State(st): State<AppState>, me: WebUser, mut parts: Multipart) -> Response {
+    let sel = match editor::load_selection(&st.pool, me.user.id).await {
+        Ok(s) => s,
+        Err(e) => return empty(&me, e),
+    };
+    let mut bytes = None;
+    loop {
+        match parts.next_field().await {
+            Ok(Some(field)) if field.name() == Some("cover") => match field.bytes().await {
+                Ok(b) => bytes = Some(b.to_vec()),
+                Err(_) => break,
+            },
+            Ok(Some(_)) => {}
+            Ok(None) | Err(_) => break,
+        }
+    }
+    let refused = |page: &mut EditPage, msg: String| {
+        page.cover_error = Some(msg);
+    };
+    let Some(bytes) = bytes.filter(|b| !b.is_empty()) else {
+        let mut page = edit_page(&st, &me, &sel, None, &[], None, None).await;
+        refused(&mut page, "Choose an image to upload.".into());
+        return render_status(StatusCode::UNPROCESSABLE_ENTITY, &page);
+    };
+    let hash = match editor::upload_cover(&st.pool, &st.scan.cache_dir, me.user.id, bytes).await {
+        Ok(h) => h,
+        Err(editor::UploadError::Db(e)) => return internal(e),
+        Err(e) => {
+            let mut page = edit_page(&st, &me, &sel, None, &[], None, None).await;
+            refused(&mut page, e.to_string());
+            return render_status(StatusCode::UNPROCESSABLE_ENTITY, &page);
+        }
+    };
+    match stage_into_draft(&st, &me, sel.library, &editor::cover_changes(&sel, &hash)).await {
         Ok(draft) => Redirect::to(&format!("/changesets/{draft}")).into_response(),
         Err(r) => r,
     }

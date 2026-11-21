@@ -45,8 +45,8 @@ deployed on the owner's NAS 2026-11-21 (privacybox `apps/cdrack`, behind
 Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`; step 0
 (spikes S3 and S4) done 2026-11-21, decisions 35 and 36; step 1
 (overlay and effective tags) built, decision 37; step 2 (changesets,
-apply, history, revert) built, decision 38; step 3 (the editor) built
-except covers, decision 39. v0.1.1 fixed the
+apply, history, revert) built, decision 38; step 3 (the editor, covers
+included) built, decision 39. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -839,9 +839,18 @@ Settled 2026-11-21 in phase 2 step 3 (the editor):
       checkbox swaps only the bar, Edit album opens the form, stage,
       review and apply, the refused form, clear; no overflow, no console
       errors, no CSP violations.
-    - Not built yet: covers for a selection (uploads stored in the
-      database, thumbnails in the cache), which joins the cover choice of
-      decision 29.
+    - Covers: the owner uploads an image for the selection (`/edit/cover`,
+      the only route with a larger body limit: the scan's 50 MB). It is
+      decoded with the scan's limits (12000 px a side), its bytes stored in
+      `uploaded_covers` (not derived data, so never in the cache or a
+      library folder), its thumbnails made in the cache, and staged as the
+      overlay field `cover` (the image's SHA-256; `Track::cover`, never set
+      by file tags) on every selected track. An album's cover is then the
+      upload most of its tracks carry, ahead of folder images and embedded
+      pictures (decision 29); a rescan keeps it. "Back to the files' cover"
+      stages unset. Before an album uses an upload, only its uploader (or
+      the owner whose overlay names it) can fetch its thumbnails. Writing
+      an upload into the files is step 5's.
 
 ## Roadmap
 

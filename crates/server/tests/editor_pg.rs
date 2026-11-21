@@ -261,3 +261,75 @@ async fn nobody_but_the_owner_edits() {
     assert_eq!(album_title(&db, f.album).await, "Rec");
     db.drop().await;
 }
+
+/// A noisy JPEG well over the 64 KB form limit, so the upload route's own
+/// limit is what lets it through.
+fn big_jpeg() -> Vec<u8> {
+    let mut seed = 7u32;
+    let img = image::RgbImage::from_fn(700, 700, |_, _| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        image::Rgb([(seed >> 16) as u8, (seed >> 8) as u8, seed as u8])
+    });
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92).encode_image(&img).unwrap();
+    assert!(out.len() > 64 * 1024);
+    out
+}
+
+async fn album_cover(db: &common::Db, album: i64) -> Option<String> {
+    sqlx::query_scalar("SELECT c.hash FROM albums a LEFT JOIN covers c ON c.id = a.cover_id WHERE a.id = $1")
+        .bind(album)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn an_uploaded_cover_is_staged_applied_and_taken_back() {
+    let Some(db) = common::Db::new().await else { return };
+    let mut f = setup(&db).await;
+    let ids: Vec<String> = f.tracks.iter().map(i64::to_string).collect();
+    assert_eq!(album_cover(&db, f.album).await, None, "the fixture has no cover");
+
+    // Not an image: refused with the reason, nothing stored.
+    f.owner.post("/selection", &select_all(&ids, "replace", None)).await;
+    let r = f.owner.post_file("/edit/cover", "cover", "x.jpg", b"not an image at all").await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(r.body.contains("not an image CDRack can use"), "{}", r.body);
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM uploaded_covers").fetch_one(&db.pool).await.unwrap();
+    assert_eq!(stored, 0);
+
+    let jpeg = big_jpeg();
+    let hash = cdrack_server::art::hash(&jpeg);
+    let r = f.owner.post_file("/edit/cover", "cover", "front.jpg", &jpeg).await;
+    let location = r.location().unwrap_or_else(|| panic!("{} {}", r.status, r.body));
+    let draft = changeset_id(&location);
+    let review = f.owner.get(&location).await.body;
+    assert!(review.contains(&format!("/art/{hash}/256")) && review.contains("the files' cover"), "{review}");
+
+    // The owner previews it; a reader cannot until an album uses it.
+    let art = format!("/art/{hash}/256");
+    assert_eq!(f.owner.get(&art).await.status, StatusCode::OK);
+    assert_eq!(f.reader.get(&art).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(album_cover(&db, f.album).await, None, "nothing applied yet");
+
+    f.owner.post(&format!("/changesets/{draft}/apply"), &[]).await;
+    assert_eq!(album_cover(&db, f.album).await, Some(hash.clone()));
+    assert_eq!(f.reader.get(&art).await.status, StatusCode::OK);
+    assert!(f.reader.get(&format!("/albums/{}", f.album)).await.body.contains(&hash));
+    // A rescan keeps it: the overlay wins over the files.
+    assert!(matches!(scan::scan_library(&db.pool, f.library, &f.lib.settings).await.unwrap(), Outcome::Done(_)));
+    assert_eq!(album_cover(&db, f.album).await, Some(hash.clone()));
+
+    // Back to the files' cover (none here).
+    assert!(f.owner.get("/edit").await.body.contains("Back to the files' cover"));
+    let r = f.owner.post("/edit/helpers/cover-from-files", &[]).await;
+    let back = changeset_id(&r.location().unwrap());
+    f.owner.post(&format!("/changesets/{back}/apply"), &[]).await;
+    assert_eq!(album_cover(&db, f.album).await, None);
+
+    // Someone who owns nothing uploads nothing.
+    let r = f.reader.post_file("/edit/cover", "cover", "front.jpg", &jpeg).await;
+    assert!(r.body.contains("Nothing is selected"));
+    db.drop().await;
+}

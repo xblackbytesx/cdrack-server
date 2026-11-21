@@ -39,6 +39,9 @@ pub struct Track {
     pub replay_gain: ReplayGain,
     pub lyrics: Option<Lyrics>,
     pub has_picture: bool,
+    /// The owner's uploaded cover (its SHA-256), from the overlay only:
+    /// file tags never set it.
+    pub cover: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -266,6 +269,7 @@ impl Track {
             replay_gain,
             lyrics,
             has_picture: bags.iter().any(|x| !x.pictures.is_empty()),
+            cover: None,
         }
     }
 }

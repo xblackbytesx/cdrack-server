@@ -30,6 +30,8 @@ pub enum Field {
     SortArtist,
     SortAlbum,
     SortAlbumArtist,
+    /// An uploaded cover for the track's album, by the image's SHA-256.
+    Cover,
 }
 
 /// The kind of value a field holds.
@@ -42,7 +44,7 @@ pub enum Kind {
 }
 
 impl Field {
-    pub const ALL: [Field; 17] = [
+    pub const ALL: [Field; 18] = [
         Field::Title,
         Field::Artists,
         Field::Album,
@@ -60,6 +62,7 @@ impl Field {
         Field::SortArtist,
         Field::SortAlbum,
         Field::SortAlbumArtist,
+        Field::Cover,
     ];
 
     pub fn kind(self) -> Kind {
@@ -91,6 +94,7 @@ impl Field {
             Field::SortArtist => "sort_artist",
             Field::SortAlbum => "sort_album",
             Field::SortAlbumArtist => "sort_album_artist",
+            Field::Cover => "cover",
         }
     }
 
@@ -133,6 +137,14 @@ impl Value {
             Kind::Flag => "yes or no",
         };
         match (field.kind(), self) {
+            (Kind::Text, Value::Text(s)) if field == Field::Cover => {
+                let ok = s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+                if ok {
+                    Ok(Value::Text(s))
+                } else {
+                    Err(OverlayError::WrongKind { field: name, expected: "an uploaded cover" })
+                }
+            }
             (Kind::Text, Value::Text(s)) => {
                 let s = s.trim();
                 if s.is_empty() { Err(OverlayError::Empty(name)) } else { Ok(Value::Text(s.to_string())) }
@@ -263,6 +275,7 @@ impl Overlay {
                 Field::SortArtist => t.sort.artist = text(),
                 Field::SortAlbum => t.sort.album = text(),
                 Field::SortAlbumArtist => t.sort.album_artist = text(),
+                Field::Cover => t.cover = text(),
             }
         }
         t
@@ -358,6 +371,7 @@ pub fn value_of(t: &Track, field: Field) -> Option<Value> {
         Field::SortArtist => text(&t.sort.artist),
         Field::SortAlbum => text(&t.sort.album),
         Field::SortAlbumArtist => text(&t.sort.album_artist),
+        Field::Cover => text(&t.cover),
     }
 }
 
