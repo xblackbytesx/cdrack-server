@@ -53,6 +53,7 @@
 {% else if r.changeset.state == "applied" %}
 <div class="button-row changeset-actions">
   <form method="post" action="/changesets/{{ r.changeset.id }}/revert" class="inline-form"><button type="submit">Revert…</button></form>
+  <a href="/libraries/{{ r.library }}/write?scope=changeset:{{ r.changeset.id }}">Write these to files</a>
   <p class="hint">Reverting stages a new draft that puts the earlier values back; you review it before it applies.</p>
 </div>
 {% endif %}

@@ -66,6 +66,12 @@ async fn main() -> Result<()> {
                 "writing to library files is {}",
                 if cfg.allow_file_writes { "allowed (CDRACK_ALLOW_FILE_WRITES)" } else { "off" }
             );
+            if cfg.allow_file_writes {
+                let cut = cdrack_server::writeback::recover(&pool).await?;
+                if cut > 0 {
+                    tracing::warn!(count = cut, "writes cut short by the last shutdown; see the write history");
+                }
+            }
             let stale = scan::mark_interrupted(&pool).await?;
             if stale > 0 {
                 tracing::warn!(count = stale, "scans interrupted by the last shutdown; the next scan picks up");
@@ -89,6 +95,7 @@ async fn main() -> Result<()> {
             let state = AppState {
                 cookie_secure: cfg.cookie_secure,
                 behind_proxy: cfg.behind_proxy,
+                allow_file_writes: cfg.allow_file_writes,
                 transcoder: std::sync::Arc::new(cdrack_server::transcode::Transcoder::new(
                     cfg.ffmpeg.clone(),
                     cfg.cache_dir.clone(),

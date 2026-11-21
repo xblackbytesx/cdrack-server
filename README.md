@@ -46,8 +46,11 @@ friends; nothing is ever public. An Android app joins later.
 - **Plays gaplessly, sample-exact.** Live albums and DJ mixes flow on,
   FLAC and MP3 alike (MP3s by their LAME gapless header). Measured, not
   hoped: a sweep split across two tracks plays with no gap and no click.
-- **Your originals are never touched.** The library is mounted read-only.
-  Covers, transcodes and everything else CDRack derives live in a cache.
+- **Your originals are never touched unless you say so.** The library is
+  mounted read-only; covers, transcodes and everything else CDRack derives
+  live in a cache. Edits stay in CDRack until the owner writes them into
+  the files, which the operator has to allow; every write is checked first
+  and can be undone.
 - **Albums the way you tagged them.** Multi-disc albums from tags, disc
   folders (`CD1`, `Disc 2 - Live`) or title suffixes; disc subtitles;
   compilations. Albums that need a look (a missing disc, a duplicate track

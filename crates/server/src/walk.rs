@@ -42,7 +42,7 @@ pub fn cover_rank(name: &str) -> Option<usize> {
     ["cover", "folder", "front", "album"].iter().position(|s| s.eq_ignore_ascii_case(stem))
 }
 
-fn mtime_ns(m: &std::fs::Metadata) -> i64 {
+pub fn mtime_ns(m: &std::fs::Metadata) -> i64 {
     m.modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())

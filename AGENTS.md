@@ -47,7 +47,8 @@ Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`; step 0
 (overlay and effective tags) built, decision 37; step 2 (changesets,
 apply, history, revert) built, decision 38; step 3 (the editor, covers
 included) built, decision 39; step 4 (issues, relink, purge) built,
-decision 40. v0.1.1 fixed the
+decision 40; step 5 (write to files) built except the leftover cleanup,
+decision 41. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -74,12 +75,16 @@ a week of household use.
   `identity` (audio identity over a `Source` trait, the ladder),
   `stream` (exact sample counts), `accent`, `normalize`, `genres`,
   `overlay` (the owner's edits and `effective`, phase 2), `editor`
-  (labels, typed values, shared values, helpers, album effects). Planned: smart
+  (labels, typed values, shared values, helpers, album effects),
+  `tagwrite` (which keys each field writes per format, ID3v2.3 limits).
+  Planned: smart
   playlist rules, quality selection. Shared with Android through
   ffi.
 - `cdrack-server`: storage (sqlx, Postgres), scanner, jobs, streaming and
   transcoding, auth, the web app (askama templates + HTMX), the API. The
   binary. Built: `probe` (lofty reader), `walk`, `scan`, `art`, `report`,
+  `write` (one file's tags, edited in memory, checked, replaced
+  atomically; undo), `writeback` (batches, journal, catalog in step),
   `changesets` (the owner's edits: stage, apply, revert), `editor`
   (selection, batch form, helpers, review), `issues` (what the owner
   fixes: albums to look at, compare, relink, purge),
@@ -883,6 +888,64 @@ Settled 2026-11-21 in phase 2 step 4 (issues and missing tracks):
       the tick and removes the history, a present track is never purged,
       readers and non-owning admins get not found. Checked in headless
       Chromium at 360 and 1280 px in both themes.
+
+Settled 2026-11-21 in phase 2 step 5 (write to files):
+
+41. **Writing to files, as built.**
+    - Runs only with `CDRACK_ALLOW_FILE_WRITES` and every library folder
+      taking a write (a hidden file created and removed each time); the
+      page says which is missing. Only the library's owner, FLAC and MP3
+      only. Scope: everything pending, a changeset, or an album; the
+      preview lists each file and field, and what will be refused, from
+      the catalog alone (no file is read).
+    - `core::tagwrite`: each field owns the keys `model` reads it from;
+      writing drops them all and sets the primary ones (Vorbis: `TITLE`,
+      `ARTIST` once per name, `TRACKNUMBER` and `TRACKTOTAL` from the
+      effective pair; ID3v2.4: `TPE1` with NUL-separated names, `TRCK`
+      `n/total`, `TDRC`). ID3v2.3 stays 2.3 (decision 23): a full date
+      becomes `TYER` and `TDAT`, a disc subtitle `TXXX:DISCSUBTITLE`, sort
+      names `XSOT`/`XSOP`/`XSOA`, genres one `;`-joined `TCON`; several
+      artists or album artists are refused with the reason (2.4 needed).
+      The cover writes the front cover picture (FLAC picture block, ID3v2
+      `APIC`).
+    - `write`: the file is read whole (refused above 1 GiB, or when its
+      size or mtime differs from the catalog: scan first), edited in memory
+      through lofty's format types (Vorbis comments rebuilt in order, ID3v2
+      frames dropped with `retain`: lofty's `remove` reorders both), a
+      FLAC's leading ID3v2 tag set aside and put back verbatim, and the
+      ID3v2 tag saved alone (`TagExt::save_to`, decision 35). Checked
+      before the disk is touched: audio identity, every byte after the tag
+      region (FLAC frames; MP3 audio, APE and ID3v1 tails), the FLAC's
+      leading tag, every field read back the catalog's way equal to the
+      intent (a clear that a leftover tag would undo is refused, naming the
+      leftover cleanup), MusicBrainz ids, ReplayGain and lyrics unchanged,
+      every entry outside the written keys unchanged and in order, other
+      tag blocks and non-front pictures unchanged. Then a hidden
+      `.cdrack-write-*` file, fsync, the original's permission bits,
+      rename, folder fsync, and a read-back compare.
+    - `writeback`: a batch runs under the library's scan lock with its
+      regroup. Per file a `write_journal` row (the original tag region,
+      size, mtime, tags, the new region's SHA-256) is committed before the
+      file is touched; after the write the track row takes the new file
+      (the next scan has nothing to do) and the overlay fields the file now
+      carries are deleted and kept in the journal. A refused file is
+      skipped with its reason; a failed check or a failed replace stops
+      the batch (the original is put back when the disk holds neither).
+      Undo per batch: only when the file's tag region is still the one the
+      write left, the journaled region goes back in front of the rest,
+      checked to read exactly the journaled tags, and the cleared overlay
+      rows return unless the field was edited since. At start with writes
+      on, a pending row (a crash) loses its temporary file and is marked
+      written or failed by comparing the file to the expected region.
+    - Known: after a write, reverting the changeset that made the edit
+      skips its fields (the overlay no longer holds them); undo the write
+      first, or edit again.
+    - Tests on real bytes (`write_files.rs`) and through the pages
+      (`writeback_pg.rs`): undo returns the exact original bytes for FLAC
+      and MP3; disabling the check makes the leftover tests fail. Four
+      write and undo rounds in headless Chromium left the file's checksum
+      unchanged.
+    - Not built yet: the leftover tag cleanup (step 5's last item).
 
 ## Roadmap
 

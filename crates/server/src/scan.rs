@@ -650,6 +650,23 @@ async fn insert_track(
     Ok(())
 }
 
+/// After a write to a file: its row takes the new size, mtime and tags,
+/// so the next scan sees nothing to do. The regroup lays the overlay on.
+#[allow(clippy::too_many_arguments)]
+pub async fn rewrite_track_file(
+    tx: &mut Transaction<'_, Postgres>,
+    id: i64,
+    root_id: i64,
+    abs: PathBuf,
+    rel: String,
+    size: u64,
+    mtime: i64,
+    p: &Probe,
+) -> Result<()> {
+    let f = Found { path: format!("{root_id}/{rel}"), size, mtime, identity: Some(p.identity) };
+    update_track(tx, id, &(root_id, abs, rel), &f, p).await
+}
+
 async fn update_track(
     tx: &mut Transaction<'_, Postgres>,
     id: i64,

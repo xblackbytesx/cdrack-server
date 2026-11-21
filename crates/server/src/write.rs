@@ -1,0 +1,483 @@
+//! Writing tags into a library file (decisions 8, 23 and 35): the file is
+//! read into memory, only its own tag is edited (Vorbis comments in a
+//! FLAC, ID3v2 in an MP3), the new bytes are checked against the original,
+//! and only then written to a hidden file in the same folder and renamed
+//! over the original. Blocking: run it off the async threads.
+//!
+//! The checks, before anything reaches the disk:
+//! - the audio is byte-identical (FLAC: every frame after the metadata;
+//!   MP3: everything after the ID3v2 tag, so APE and ID3v1 tails too), and
+//!   a FLAC's leading ID3v2 tag is put back verbatim;
+//! - read back the way the catalog reads it, every field is what the write
+//!   intended and every other field (and MusicBrainz ids, ReplayGain,
+//!   lyrics) is as before;
+//! - every tag entry outside the written fields' keys is unchanged and in
+//!   order, every other tag block is unchanged, pictures other than the
+//!   front cover are unchanged.
+
+use std::borrow::Cow;
+use std::fs::{self, File};
+use std::io::{self, Cursor, Write as _};
+use std::path::{Path, PathBuf};
+
+use cdrack_core::identity::Container;
+use cdrack_core::model::Track;
+use cdrack_core::overlay::{Field, Value, value_of};
+use cdrack_core::tags::{TagBag, TagFormat};
+use cdrack_core::tagwrite::{self, Plan, Target};
+use lofty::TextEncoding;
+use lofty::config::{ParseOptions, ParsingMode, WriteOptions};
+use lofty::file::AudioFile as _;
+use lofty::flac::FlacFile;
+use lofty::id3::v2::{ExtendedTextFrame, Frame, FrameId, Id3v2Tag, TextInformationFrame};
+use lofty::mpeg::MpegFile;
+use lofty::ogg::OggPictureStorage as _;
+use lofty::ogg::tag::VorbisComments;
+use lofty::picture::{Picture, PictureInformation, PictureType};
+use lofty::tag::TagExt as _;
+use sha2::{Digest, Sha256};
+
+use crate::probe;
+
+/// Files are edited in memory; larger ones are refused (decision 35).
+pub const MAX_FILE: u64 = 1 << 30;
+
+#[derive(Debug, thiserror::Error)]
+pub enum WriteError {
+    #[error("only FLAC and MP3 files are written")]
+    Unsupported,
+    #[error("the file is larger than 1 GiB")]
+    TooLarge,
+    #[error("{0}")]
+    Refused(String),
+    #[error("the file changed on disk since the last scan; scan the library, then write again")]
+    Changed,
+    #[error("the check after editing failed, so nothing was written: {0}")]
+    Verify(String),
+    #[error("the file could not be read: {0}")]
+    Read(String),
+    #[error("the tag could not be written: {0}")]
+    Lofty(String),
+    #[error("disk: {0}")]
+    Io(#[from] io::Error),
+}
+
+type Result<T> = std::result::Result<T, WriteError>;
+
+fn options() -> ParseOptions {
+    ParseOptions::new().implicit_conversions(false).parsing_mode(ParsingMode::BestAttempt).read_cover_art(true)
+}
+
+fn lofty_err(e: impl std::fmt::Display) -> WriteError {
+    WriteError::Lofty(e.to_string())
+}
+
+/// The length of a leading ID3v2 tag (header, body, footer), or 0.
+pub fn id3_len(b: &[u8]) -> usize {
+    if b.len() < 10 || &b[..3] != b"ID3" {
+        return 0;
+    }
+    let size = b[6..10].iter().fold(0usize, |acc, x| (acc << 7) | (*x as usize & 0x7f));
+    let footer = if b[5] & 0x10 != 0 { 10 } else { 0 };
+    (10 + size + footer).min(b.len())
+}
+
+/// Where a FLAC's audio frames start (after a leading ID3v2 tag, `fLaC`
+/// and every metadata block).
+pub fn flac_audio_offset(b: &[u8]) -> Option<usize> {
+    let mut pos = id3_len(b);
+    if b.get(pos..pos + 4)? != b"fLaC" {
+        return None;
+    }
+    pos += 4;
+    loop {
+        let h = b.get(pos..pos + 4)?;
+        let len = ((h[1] as usize) << 16) | ((h[2] as usize) << 8) | h[3] as usize;
+        pos += 4 + len;
+        if pos > b.len() {
+            return None;
+        }
+        if h[0] & 0x80 != 0 {
+            return Some(pos);
+        }
+    }
+}
+
+/// The region a write may change, from the start of the file: FLAC up to
+/// the audio frames, MP3 its leading ID3v2 tag (0 when it has none).
+pub fn head_len(container: Container, b: &[u8]) -> Option<usize> {
+    match container {
+        Container::Flac => flac_audio_offset(b),
+        Container::Mpeg => Some(id3_len(b)),
+        _ => None,
+    }
+}
+
+pub fn sha256(b: &[u8]) -> String {
+    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// The file's own tag, where writes go.
+pub fn target(container: Container, bags: &[TagBag]) -> Result<Target> {
+    match container {
+        Container::Flac => Ok(Target::Vorbis),
+        Container::Mpeg => Ok(Target::Id3v2(
+            bags.iter()
+                .find_map(|b| match b.format {
+                    TagFormat::Id3v2(v) => Some(v),
+                    _ => None,
+                })
+                .unwrap_or(4),
+        )),
+        _ => Err(WriteError::Unsupported),
+    }
+}
+
+/// A checked edit of one file, not yet on disk.
+pub struct Prepared {
+    pub container: Container,
+    pub new: Vec<u8>,
+    pub tags_before: Vec<TagBag>,
+    pub head_before: Vec<u8>,
+    pub head_after_sha256: String,
+}
+
+/// Edit a file's bytes: the overlay's fields (`None`: cleared) and, for a
+/// cover, the uploaded image. Checked as the module says; any doubt is an
+/// error and nothing is returned to write.
+pub fn prepare(original: &[u8], writes: &[(Field, Option<Value>)], cover: Option<&[u8]>) -> Result<Prepared> {
+    let before = probe::probe_bytes(original).map_err(|e| WriteError::Read(e.to_string()))?;
+    let target = target(before.container, &before.bags)?;
+    let track = Track::from_tags(&before.bags);
+    let (plan, refused) = tagwrite::plan(target, &track, writes);
+    if !refused.is_empty() {
+        let why: Vec<String> =
+            refused.iter().map(|r| format!("{}: {}", cdrack_core::editor::label(r.field), r.reason)).collect();
+        return Err(WriteError::Refused(why.join("; ")));
+    }
+    if plan.cover.is_some() && cover.is_none() {
+        return Err(WriteError::Refused("the uploaded cover is gone".into()));
+    }
+    let new = match before.container {
+        Container::Flac => edit_flac(original, &plan, cover)?,
+        Container::Mpeg => edit_mpeg(original, &plan, target, cover)?,
+        _ => return Err(WriteError::Unsupported),
+    };
+    let fields: Vec<Field> = writes.iter().map(|(f, _)| *f).collect();
+    verify(&before, original, &new, target, writes, &fields, &plan, cover)?;
+    let head_before = &original[..head_len(before.container, original).ok_or(WriteError::Unsupported)?];
+    let head_after =
+        &new[..head_len(before.container, &new).ok_or_else(|| WriteError::Verify("no tag region".into()))?];
+    Ok(Prepared {
+        container: before.container,
+        head_after_sha256: sha256(head_after),
+        head_before: head_before.to_vec(),
+        tags_before: before.bags,
+        new,
+    })
+}
+
+fn front_cover(bytes: &[u8]) -> Result<Picture> {
+    let p = Picture::from_reader(&mut &bytes[..]).map_err(lofty_err)?;
+    Ok(Picture::unchecked(bytes.to_vec())
+        .pic_type(PictureType::CoverFront)
+        .mime_type(
+            p.mime_type()
+                .cloned()
+                .ok_or_else(|| WriteError::Refused("the cover is not an image type a tag can hold".into()))?,
+        )
+        .build())
+}
+
+fn edit_flac(original: &[u8], plan: &Plan, cover: Option<&[u8]>) -> Result<Vec<u8>> {
+    // lofty will not save a FLAC that starts with an ID3v2 tag; it is set
+    // aside and put back byte for byte (decision 35).
+    let lead = id3_len(original);
+    let rest = &original[lead..];
+    let mut f = FlacFile::read_from(&mut Cursor::new(rest), options()).map_err(lofty_err)?;
+    let old = f.vorbis_comments().cloned().unwrap_or_default();
+    // Rebuilt in order: lofty's remove() reorders the other comments.
+    let dropped = |k: &str| plan.drop.iter().any(|d| d.eq_ignore_ascii_case(k));
+    let mut vc = VorbisComments::default();
+    vc.set_vendor(old.vendor().to_string());
+    let mut placed = false;
+    let place = |vc: &mut VorbisComments| {
+        for (k, values) in &plan.set {
+            for v in values {
+                vc.push(k.clone(), v.clone());
+            }
+        }
+    };
+    for (k, v) in old.items() {
+        if dropped(k) {
+            if !placed {
+                place(&mut vc);
+                placed = true;
+            }
+            continue;
+        }
+        vc.push(k.to_string(), v.to_string());
+    }
+    if !placed {
+        place(&mut vc);
+    }
+    f.set_vorbis_comments(vc);
+    if plan.cover.is_some() || plan.drop_cover {
+        f.remove_picture_type(PictureType::CoverFront);
+    }
+    if let (Some(_), Some(bytes)) = (&plan.cover, cover) {
+        let pic = front_cover(bytes)?;
+        let info = PictureInformation::from_picture(&pic).map_err(lofty_err)?;
+        f.insert_picture(pic, Some(info)).map_err(lofty_err)?;
+    }
+    let mut out = Cursor::new(rest.to_vec());
+    f.save_to(&mut out, WriteOptions::default()).map_err(lofty_err)?;
+    let mut bytes = original[..lead].to_vec();
+    bytes.extend(out.into_inner());
+    Ok(bytes)
+}
+
+/// A frame's key as the probe names it.
+fn frame_key(f: &Frame<'_>) -> String {
+    match f {
+        Frame::UserText(t) => format!("TXXX:{}", t.description),
+        f => f.id_str().to_string(),
+    }
+}
+
+fn edit_mpeg(original: &[u8], plan: &Plan, target: Target, cover: Option<&[u8]>) -> Result<Vec<u8>> {
+    let f = MpegFile::read_from(&mut Cursor::new(original), options()).map_err(lofty_err)?;
+    let mut tag: Id3v2Tag = f.id3v2().cloned().unwrap_or_default();
+    let v23 = target == Target::Id3v2(3);
+    let enc = if v23 { TextEncoding::UTF16 } else { TextEncoding::UTF8 };
+    tag.retain(|fr| !plan.drop.iter().any(|d| *d == frame_key(fr)));
+    for (k, values) in &plan.set {
+        // ID3v2.4 separates several values with NUL; 2.3 plans hold one.
+        let value = values.join("\0");
+        let frame = match k.strip_prefix("TXXX:") {
+            Some(desc) => Frame::UserText(ExtendedTextFrame::new(enc, desc.to_string(), value)),
+            None => Frame::Text(TextInformationFrame::new(
+                FrameId::new(Cow::Owned(k.clone())).map_err(lofty_err)?,
+                enc,
+                value,
+            )),
+        };
+        tag.insert(frame);
+    }
+    if plan.cover.is_some() || plan.drop_cover {
+        tag.remove_picture_type(PictureType::CoverFront);
+    }
+    if let (Some(_), Some(bytes)) = (&plan.cover, cover) {
+        tag.insert_picture(front_cover(bytes)?);
+    }
+    let mut out = Cursor::new(original.to_vec());
+    let mut opts = WriteOptions::default();
+    opts.use_id3v23(v23);
+    tag.save_to(&mut out, opts).map_err(lofty_err)?;
+    Ok(out.into_inner())
+}
+
+fn own(bags: &[TagBag], target: Target) -> Option<&TagBag> {
+    bags.iter().find(|b| match target {
+        Target::Vorbis => b.format == TagFormat::Vorbis,
+        Target::Id3v2(_) => b.format.is_id3v2(),
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn verify(
+    before: &probe::Probe,
+    original: &[u8],
+    new: &[u8],
+    target: Target,
+    writes: &[(Field, Option<Value>)],
+    fields: &[Field],
+    plan: &Plan,
+    cover: Option<&[u8]>,
+) -> Result<()> {
+    let fail = |m: String| Err(WriteError::Verify(m));
+    let after = probe::probe_bytes(new).map_err(|e| WriteError::Verify(format!("the new file does not read: {e}")))?;
+    if after.container != before.container || after.identity != before.identity {
+        return fail("the audio identity changed".into());
+    }
+    let c = before.container;
+    let (hb, ha) = (head_len(c, original), head_len(c, new));
+    let (Some(hb), Some(ha)) = (hb, ha) else { return fail("the tag region could not be found".into()) };
+    if original[hb..] != new[ha..] {
+        return fail("bytes after the tag changed (audio, or an APE or ID3v1 tail)".into());
+    }
+    if c == Container::Flac {
+        let (lb, la) = (id3_len(original), id3_len(new));
+        if original[..lb] != new[..la] {
+            return fail("the leading ID3v2 tag changed".into());
+        }
+    }
+
+    // Read back as the catalog reads it.
+    let was = Track::from_tags(&before.bags);
+    let now = Track::from_tags(&after.bags);
+    let want = tagwrite::expected(&was, writes);
+    for f in Field::ALL {
+        if f == Field::Cover {
+            continue;
+        }
+        let (got, exp) = (value_of(&now, f), value_of(&want, f));
+        if got != exp {
+            return fail(format!(
+                "{} reads {:?}, expected {:?}{}",
+                cdrack_core::editor::label(f),
+                got,
+                exp,
+                if exp.is_none() { " (a leftover tag may hold it: clean up leftover tags first)" } else { "" }
+            ));
+        }
+    }
+    if now.mbid != was.mbid || now.replay_gain != was.replay_gain || now.lyrics != was.lyrics {
+        return fail("MusicBrainz ids, ReplayGain or lyrics changed".into());
+    }
+
+    // Raw: outside the written keys, the own tag is unchanged and in order;
+    // the other tag blocks are unchanged.
+    let intended = tagwrite::intended_keys(target, fields);
+    let mine = |k: &str| match target {
+        Target::Vorbis => intended.iter().any(|i| i.eq_ignore_ascii_case(k)),
+        Target::Id3v2(_) => intended.iter().any(|i| i == k),
+    };
+    let (ob, oa) = (own(&before.bags, target), own(&after.bags, target));
+    let rest = |b: Option<&TagBag>| -> Vec<(String, String)> {
+        b.map(|b| b.entries.iter().filter(|e| !mine(&e.key)).map(|e| (e.key.clone(), e.value.clone())).collect())
+            .unwrap_or_default()
+    };
+    if rest(ob) != rest(oa) {
+        return fail("a tag entry outside the written fields changed".into());
+    }
+    let others = |bags: &[TagBag]| -> Vec<TagBag> {
+        bags.iter().filter(|b| own(std::slice::from_ref(*b), target).is_none()).cloned().collect()
+    };
+    if others(&before.bags) != others(&after.bags) {
+        return fail("another tag block changed".into());
+    }
+
+    // Pictures: all but the front cover unchanged; the front cover as planned.
+    let pics = |b: Option<&TagBag>| b.map(|b| b.pictures.clone()).unwrap_or_default();
+    let (pb, pa) = (pics(ob), pics(oa));
+    let not_front = |v: &[cdrack_core::tags::Picture]| v.iter().filter(|p| p.kind != 3).cloned().collect::<Vec<_>>();
+    if plan.cover.is_none() && !plan.drop_cover {
+        if pb != pa {
+            return fail("the pictures changed".into());
+        }
+    } else {
+        if not_front(&pb) != not_front(&pa) {
+            return fail("a picture other than the front cover changed".into());
+        }
+        let fronts: Vec<_> = pa.iter().filter(|p| p.kind == 3).collect();
+        let ok = match cover {
+            Some(bytes) if plan.cover.is_some() => fronts.len() == 1 && fronts[0].len == bytes.len(),
+            _ => fronts.is_empty(),
+        };
+        if !ok {
+            return fail("the front cover is not what was written".into());
+        }
+    }
+    Ok(())
+}
+
+/// Read a file whole, refusing one that changed since the scan or is too
+/// large.
+pub fn read_checked(path: &Path, size: u64, mtime_ns: i64) -> Result<Vec<u8>> {
+    let meta = fs::metadata(path)?;
+    if meta.len() > MAX_FILE {
+        return Err(WriteError::TooLarge);
+    }
+    if meta.len() != size || crate::walk::mtime_ns(&meta) != mtime_ns {
+        return Err(WriteError::Changed);
+    }
+    let bytes = fs::read(path)?;
+    if bytes.len() as u64 != size {
+        return Err(WriteError::Changed);
+    }
+    Ok(bytes)
+}
+
+/// The hidden temporary file a write to `path` uses (the walker skips
+/// hidden entries).
+pub fn temp_path(path: &Path) -> PathBuf {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    dir.join(format!(".cdrack-write-{}", uuid::Uuid::new_v4().simple()))
+}
+
+/// Put `bytes` in place of `path` atomically: a hidden file in the same
+/// folder, synced, given the original's permission bits, renamed over the
+/// original, the folder synced; then read back and compared. Returns the
+/// new size and mtime.
+pub fn replace(path: &Path, temp: &Path, bytes: &[u8]) -> Result<(u64, i64)> {
+    let perms = fs::metadata(path)?.permissions();
+    let result = (|| -> Result<()> {
+        let mut f = File::options().write(true).create_new(true).open(temp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        drop(f);
+        fs::set_permissions(temp, perms)?;
+        fs::rename(temp, path)?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        let _ = fs::remove_file(temp);
+        return Err(e);
+    }
+    if let Some(dir) = path.parent() {
+        File::open(dir)?.sync_all()?;
+    }
+    let back = fs::read(path)?;
+    if back != bytes {
+        return Err(WriteError::Verify("what landed on disk differs from what was written".into()));
+    }
+    let meta = fs::metadata(path)?;
+    Ok((meta.len(), crate::walk::mtime_ns(&meta)))
+}
+
+/// The file as it was: the journaled tag region in front of what follows
+/// the current one. Refused when the file is not what the write left.
+pub fn undo_bytes(
+    container: Container,
+    current: &[u8],
+    head_before: &[u8],
+    head_after_sha256: &str,
+) -> Result<Vec<u8>> {
+    let h = head_len(container, current).ok_or(WriteError::Changed)?;
+    if sha256(&current[..h]) != head_after_sha256 {
+        return Err(WriteError::Changed);
+    }
+    let mut out = head_before.to_vec();
+    out.extend_from_slice(&current[h..]);
+    Ok(out)
+}
+
+/// Check an undo before it is written: the same identity, and the tags as
+/// they were before the write.
+pub fn verify_undo(current: &[u8], restored: &[u8], tags_before: &[TagBag]) -> Result<()> {
+    let now = probe::probe_bytes(current).map_err(|e| WriteError::Read(e.to_string()))?;
+    let back = probe::probe_bytes(restored)
+        .map_err(|e| WriteError::Verify(format!("the restored file does not read: {e}")))?;
+    if back.identity != now.identity {
+        return Err(WriteError::Verify("the audio identity would change".into()));
+    }
+    if back.bags != tags_before {
+        return Err(WriteError::Verify("the restored tags differ from the journal".into()));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn id3_lengths() {
+        let mut b = b"ID3\x04\x00\x00\x00\x00\x01\x00".to_vec();
+        b.extend(vec![0u8; 128]);
+        b.extend(b"rest");
+        assert_eq!(id3_len(&b), 138);
+        assert_eq!(id3_len(b"fLaC"), 0);
+    }
+}

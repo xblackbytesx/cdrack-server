@@ -35,11 +35,12 @@ and run every hour by default.
 
 | Container path | Purpose | Mode |
 |---|---|---|
-| `/music` | your library (`CDRACK_MUSIC_DIR`) | read-only |
+| `/music` | your library (`CDRACK_MUSIC_DIR`) | read-only (read-write only to write tags, below) |
 | `/cache` | thumbnails and transcodes (capped by `CDRACK_TRANSCODE_CACHE`) | read-write, `PUID:PGID` |
 | Postgres data | catalog, accounts, settings | read-write |
 
-CDRack never writes to `/music`; keep it mounted read-only. Several
+CDRack never writes to `/music` unless you turn on writing tags to files
+(below); otherwise keep it mounted read-only. Several
 libraries are several folders under `/music` (or several mounts), each
 declared as its own library. `/cache` can be deleted at any time: the next
 scan makes the thumbnails again and transcodes are made on demand.
@@ -59,11 +60,29 @@ scan makes the thumbnails again and transcodes are made on demand.
 | `CDRACK_TRANSCODE_CACHE` | `20G` | transcode cache size (`500M`, `20G`, `0` for no cap) |
 | `CDRACK_TRANSCODE_JOBS` | `2` | ffmpeg encodes at a time |
 | `CDRACK_FFMPEG` | `ffmpeg` | the ffmpeg binary (the image ships one) |
-| `CDRACK_ALLOW_FILE_WRITES` | `false` | writing tags to files (phase 2; also needs a read-write mount) |
+| `CDRACK_ALLOW_FILE_WRITES` | `false` | writing tags to files (also needs a read-write mount, below) |
 | `RUST_LOG` | `info` | log level |
 
 Switches accept `on/off`, `true/false`, `1/0`, `yes/no`; anything else
 stops the server with an error.
+
+### Writing tags to files
+
+Edits live in CDRack's database until the library owner writes them into
+the files (Edits, Write to files). That needs both:
+
+1. `CDRACK_ALLOW_FILE_WRITES=true` in `.env`;
+2. the library mounted read-write: drop `:ro` from the `/music` line in
+   `docker-compose.yml`. The `PUID:PGID` the container runs as must be
+   able to write the music folders.
+
+Only FLAC and MP3 are written, only their own tag (Vorbis comments, ID3v2
+in the version the file has), checked in memory before anything reaches
+the disk, written to a hidden `.cdrack-write-*` file and renamed over the
+original. Every write keeps the original tags in the database and can be
+undone from the same page. Take a backup (or a ZFS snapshot) of the
+library before the first large write all the same; turn the switch back
+off and the mount back to `:ro` when you are done, if you like.
 
 ## DNS and ports
 

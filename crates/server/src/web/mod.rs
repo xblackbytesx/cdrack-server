@@ -14,6 +14,7 @@ mod edit;
 mod issues;
 pub mod session;
 mod stream;
+mod writes;
 
 use std::net::SocketAddr;
 use std::sync::LazyLock;
@@ -61,6 +62,8 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/libraries/{id}/missing/{track}", get(issues::missing))
         .route("/libraries/{id}/missing/{track}/relink", post(issues::relink))
         .route("/libraries/{id}/missing/{track}/purge", post(issues::purge))
+        .route("/libraries/{id}/write", get(writes::show).post(writes::write))
+        .route("/libraries/{id}/write/batches/{batch}/undo", post(writes::undo))
         .route("/changesets/{id}", get(edit::changeset))
         .route("/changesets/{id}/apply", post(edit::apply))
         .route("/changesets/{id}/remove", post(edit::remove))

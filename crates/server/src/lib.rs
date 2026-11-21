@@ -17,6 +17,8 @@ pub mod throttle;
 pub mod transcode;
 pub mod walk;
 pub mod web;
+pub mod write;
+pub mod writeback;
 
 use std::sync::Arc;
 
@@ -63,6 +65,8 @@ pub struct AppState {
     pub facets: Arc<browse::FacetCache>,
     /// Player stream and transcodes, with their cache.
     pub transcoder: Arc<transcode::Transcoder>,
+    /// `CDRACK_ALLOW_FILE_WRITES`: the write-back action may run (decision 4).
+    pub allow_file_writes: bool,
 }
 
 impl AppState {
@@ -76,6 +80,7 @@ impl AppState {
             scan,
             facets: Arc::default(),
             transcoder,
+            allow_file_writes: false,
         }
     }
 }

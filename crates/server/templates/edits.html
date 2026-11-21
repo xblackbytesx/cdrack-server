@@ -8,7 +8,7 @@
 {% for l in libraries %}
 <section class="panel" aria-label="{{ l.name }}">
   <h2>{{ l.name }}</h2>
-  <p><a href="/libraries/{{ l.id }}/issues">Issues and missing tracks</a></p>
+  <p><a href="/libraries/{{ l.id }}/issues">Issues and missing tracks</a> · <a href="/libraries/{{ l.id }}/write">Write to files</a></p>
   {% if l.changesets.is_empty() %}<p class="empty-state">No edits yet.</p>{% else %}
   <table class="data-table">
     <thead><tr><th scope="col">Changes</th><th scope="col">State</th><th scope="col">Tracks</th><th scope="col">Started</th><th scope="col">Applied</th><th scope="col">Note</th></tr></thead>

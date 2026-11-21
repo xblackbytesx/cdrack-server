@@ -109,9 +109,21 @@ fn options() -> ParseOptions {
 
 /// Read a file: identity, tags and stream facts.
 pub fn probe(path: &Path) -> Result<Probe, ProbeError> {
-    let mut src = FileSource::open(path)?;
+    probe_from(FileSource::open(path)?, || File::open(path))
+}
+
+/// The same from bytes in memory: a write is checked before it reaches the
+/// library (decision 35).
+pub fn probe_bytes(bytes: &[u8]) -> Result<Probe, ProbeError> {
+    probe_from(bytes, || Ok(io::Cursor::new(bytes)))
+}
+
+fn probe_from<S: Source, R: io::Read + io::Seek>(
+    mut src: S,
+    open: impl Fn() -> io::Result<R>,
+) -> Result<Probe, ProbeError> {
     let (container, identity) = identity::identify(&mut src)?;
-    let mut file = File::open(path)?;
+    let mut file = open()?;
     let (bags, stream) = match container {
         Container::Flac => {
             let f = FlacFile::read_from(&mut file, options())?;
@@ -195,7 +207,7 @@ pub fn probe(path: &Path) -> Result<Probe, ProbeError> {
                 };
                 (vec![vorbis_bag(f.vorbis_comments())], s)
             } else {
-                let mut file = File::open(path)?;
+                let mut file = open()?;
                 let f = VorbisFile::read_from(&mut file, options())?;
                 let p = f.properties();
                 let s = Stream {
