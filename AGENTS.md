@@ -45,7 +45,8 @@ deployed on the owner's NAS 2026-11-21 (privacybox `apps/cdrack`, behind
 Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`; step 0
 (spikes S3 and S4) done 2026-11-21, decisions 35 and 36; step 1
 (overlay and effective tags) built, decision 37; step 2 (changesets,
-apply, history, revert) built, decision 38. v0.1.1 fixed the
+apply, history, revert) built, decision 38; step 3 (the editor) built
+except covers, decision 39. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -71,13 +72,15 @@ a week of household use.
   (effective track, overlay hook), `album` (grouping, discs, issues),
   `identity` (audio identity over a `Source` trait, the ladder),
   `stream` (exact sample counts), `accent`, `normalize`, `genres`,
-  `overlay` (the owner's edits and `effective`, phase 2). Planned: smart
+  `overlay` (the owner's edits and `effective`, phase 2), `editor`
+  (labels, typed values, shared values, helpers, album effects). Planned: smart
   playlist rules, quality selection. Shared with Android through
   ffi.
 - `cdrack-server`: storage (sqlx, Postgres), scanner, jobs, streaming and
   transcoding, auth, the web app (askama templates + HTMX), the API. The
   binary. Built: `probe` (lofty reader), `walk`, `scan`, `art`, `report`,
-  `changesets` (the owner's edits: stage, apply, revert),
+  `changesets` (the owner's edits: stage, apply, revert), `editor`
+  (selection, batch form, helpers, review),
   `accounts`, `libraries`, `throttle`, `web` (sign-in, settings, admin
   pages; askama templates in `templates/`, embedded `static/`), `cli`,
   `config`.
@@ -796,6 +799,49 @@ Settled 2026-11-21 in phase 2 step 2 (changesets):
       when their guards are removed.
     - The editor and diff pages are step 3; this step is the service and
       its tests.
+
+Settled 2026-11-21 in phase 2 step 3 (the editor):
+
+39. **The editor, as built.**
+    - The selection is kept on the server (`selections`, per account, at
+      most 5000 tracks) and only ever holds present tracks of libraries the
+      account owns. The owner sees a checkbox on each track row of album
+      pages and search results (htmx posts it and swaps the selection bar;
+      the page stays), Select disc, Select all tracks, and Edit album
+      (replaces the selection and opens the form). A sticky bar shows the
+      count, Edit and Clear. Readers and admins who do not own the library
+      see none of it. "Edits" is in the navigation for owners only
+      (`users` session lookup carries `owns_library`).
+    - The form (`/edit`) shows each field once: the value every selected
+      track shares, or empty with "Several values". An input left as shown
+      or emptied changes nothing; Clear and "Back to the file's value" are
+      explicit choices per field (the latter only where an edit exists).
+      Lists are typed with `;` between entries (artists keep commas and
+      slashes). A bad value re-renders the form with the reason and what
+      was typed. One selection edits one library.
+    - Helpers stage ordinary changes: number tracks in order (per disc,
+      play order), titles from file names (only tracks whose file has no
+      title tag and no title edit), album artist from track artist (only
+      where none). Staging drops a change that sets a value the tags
+      already carry, so a review has no "1 to 1" rows; a title shown from
+      the file name is not a tag, so filling it is a change.
+    - Changes go into the owner's one open draft per library. The review
+      (`/changesets/{id}`) groups identical changes (field, before, after)
+      with the tracks they are on, each group removable, and says what
+      happens to albums: merges, splits, retitles, discs appearing or
+      going, from grouping the changed files' neighborhood (their
+      grandparent folder, enough for decision 27's sibling joins) before
+      and after. A stale Apply answers 409 with each stale change (staged
+      against, now) and two choices: keep my changes (restage) or drop
+      them. History (`/edits`) lists each owned library's changesets;
+      revert stages a draft and says how many changes it left out.
+    - Checked in headless Chromium at 360 and 1280 px in both themes: the
+      checkbox swaps only the bar, Edit album opens the form, stage,
+      review and apply, the refused form, clear; no overflow, no console
+      errors, no CSP violations.
+    - Not built yet: covers for a selection (uploads stored in the
+      database, thumbnails in the cache), which joins the cover choice of
+      decision 29.
 
 ## Roadmap
 

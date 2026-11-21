@@ -1,0 +1,12 @@
+{#- The owner's selection, collected across pages (phase 2 step 3). Needs
+    `selection_count` (None: not an owner here) and `back`. -#}
+{% if let Some(n) = selection_count -%}
+<div id="selection-bar" class="selection-bar"{% if *n == 0 %} hidden{% endif %} role="region" aria-label="Selection">
+  <p class="selection-count">{{ n }} selected</p>
+  <a class="primary-button" href="/edit">Edit</a>
+  <form method="post" action="/selection/clear" class="inline-form">
+    <input type="hidden" name="back" value="{{ back }}">
+    <button type="submit" class="quiet-button">Clear</button>
+  </form>
+</div>
+{%- endif %}

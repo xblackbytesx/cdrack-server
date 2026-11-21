@@ -145,9 +145,17 @@ async fn find(conn: &mut PgConnection, user: i64, id: i64, lock: bool) -> Result
     sqlx::query_as(&sql).bind(id).bind(user).fetch_optional(&mut *conn).await?.ok_or(ChangesetError::NotFound)
 }
 
-/// What a track looks like now: its effective track and overlay, for the
-/// present tracks of the library among `ids`.
-async fn current(conn: &mut PgConnection, library: i64, ids: &[i64]) -> Result<HashMap<i64, (Track, Overlay)>> {
+/// What a track looks like now, for the present tracks of the library among
+/// `ids`.
+struct Now {
+    /// What the catalog shows (a missing title falls back to the file name).
+    shown: Track,
+    overlay: Overlay,
+    /// The tags with the overlay, without that fallback.
+    tagged: Track,
+}
+
+async fn current(conn: &mut PgConnection, library: i64, ids: &[i64]) -> Result<HashMap<i64, Now>> {
     let rows: Vec<(i64, String, Json<Vec<TagBag>>)> = sqlx::query_as(
         "SELECT id, path, tags FROM tracks WHERE library_id = $1 AND id = ANY($2) AND missing_since IS NULL",
     )
@@ -169,7 +177,8 @@ async fn current(conn: &mut PgConnection, library: i64, ids: &[i64]) -> Result<H
         .map(|(id, path, bags)| {
             let rows = by_track.remove(&id).unwrap_or_default();
             let (overlay, _) = Overlay::from_rows(rows.iter().map(|(f, v)| (f.as_str(), v.as_ref())));
-            (id, (effective(&bags.0, &overlay, &path), overlay))
+            let tagged = overlay.apply(Track::from_tags(&bags.0));
+            (id, Now { shown: effective(&bags.0, &overlay, &path), overlay, tagged })
         })
         .collect())
 }
@@ -192,8 +201,9 @@ pub async fn create(pool: &PgPool, user: i64, library: i64, note: Option<&str>) 
 
 /// Stage changes in a draft, each against the track's value now. Staging a
 /// field again replaces the earlier change; a change that leaves the
-/// overlay as it is drops out. All or nothing: a bad value or a track that
-/// is not present in the library stages none. Returns how many are staged.
+/// overlay as it is, or sets a value the tags already carry, drops out.
+/// All or nothing: a bad value or a track that is not present in the
+/// library stages none. Returns how many are staged.
 pub async fn stage(pool: &PgPool, user: i64, id: i64, changes: &[(i64, Field, FieldEdit)]) -> Result<usize> {
     let mut tx = pool.begin().await?;
     let (library, state, _) = find(&mut tx, user, id, true).await?;
@@ -208,8 +218,12 @@ pub async fn stage(pool: &PgPool, user: i64, id: i64, changes: &[(i64, Field, Fi
             FieldEdit::Set(v) => FieldEdit::Set(v.checked(*field)?),
             e => e,
         };
-        let (t, overlay) = now.get(track).ok_or(ChangesetError::Track)?;
-        if overlay.state(*field) == edit {
+        let Now { shown: t, overlay, tagged } = now.get(track).ok_or(ChangesetError::Track)?;
+        // Nothing to do: the overlay holds this already, or the tags carry
+        // the value being set (a "1 to 1" row helps nobody). A title shown
+        // from the file name is not a tag, so filling it is a change.
+        let carried = matches!(&edit, FieldEdit::Set(v) if value_of(tagged, *field).as_ref() == Some(v));
+        if overlay.state(*field) == edit || carried {
             sqlx::query("DELETE FROM changes WHERE changeset_id = $1 AND track_id = $2 AND field = $3")
                 .bind(id)
                 .bind(track)
@@ -304,17 +318,56 @@ async fn load(conn: &mut PgConnection, id: i64) -> Result<Vec<Change>> {
 pub async fn list(pool: &PgPool, user: i64, library: i64) -> Result<Vec<Summary>> {
     let mut conn = pool.acquire().await?;
     owned(&mut conn, user, library).await?;
-    Ok(sqlx::query_as(
-        "SELECT c.id, c.state, c.note, u.display_name AS author, \
-         to_char(c.created_at, 'YYYY-MM-DD HH24:MI') AS created, \
-         to_char(c.applied_at, 'YYYY-MM-DD HH24:MI') AS applied, c.reverts, \
-         (SELECT count(*) FROM changes x WHERE x.changeset_id = c.id) AS changes, \
-         (SELECT count(DISTINCT x.track_id) FROM changes x WHERE x.changeset_id = c.id) AS tracks \
-         FROM changesets c LEFT JOIN users u ON u.id = c.author_id WHERE c.library_id = $1 ORDER BY c.id DESC",
-    )
-    .bind(library)
-    .fetch_all(&mut *conn)
-    .await?)
+    Ok(sqlx::query_as(&format!("{SUMMARY_SQL} WHERE c.library_id = $1 ORDER BY c.id DESC"))
+        .bind(library)
+        .fetch_all(&mut *conn)
+        .await?)
+}
+
+const SUMMARY_SQL: &str = "SELECT c.id, c.state, c.note, u.display_name AS author, \
+     to_char(c.created_at, 'YYYY-MM-DD HH24:MI') AS created, \
+     to_char(c.applied_at, 'YYYY-MM-DD HH24:MI') AS applied, c.reverts, \
+     (SELECT count(*) FROM changes x WHERE x.changeset_id = c.id) AS changes, \
+     (SELECT count(DISTINCT x.track_id) FROM changes x WHERE x.changeset_id = c.id) AS tracks \
+     FROM changesets c LEFT JOIN users u ON u.id = c.author_id";
+
+/// One changeset's summary and its library.
+pub async fn summary(pool: &PgPool, user: i64, id: i64) -> Result<(Summary, i64)> {
+    let mut conn = pool.acquire().await?;
+    let (library, _, _) = find(&mut conn, user, id, false).await?;
+    let s = sqlx::query_as(&format!("{SUMMARY_SQL} WHERE c.id = $1")).bind(id).fetch_one(&mut *conn).await?;
+    Ok((s, library))
+}
+
+/// Stage these changes again against the tracks' values now (after Apply
+/// found them stale): the same edits, a new `before`.
+pub async fn restage(pool: &PgPool, user: i64, id: i64, which: &[(i64, Field)]) -> Result<usize> {
+    let current = changes(pool, user, id).await?;
+    let again: Vec<(i64, Field, FieldEdit)> = current
+        .into_iter()
+        .filter(|c| which.contains(&(c.track_id, c.field)))
+        .map(|c| (c.track_id, c.field, c.edit))
+        .collect();
+    stage(pool, user, id, &again).await
+}
+
+/// Take several changes out of a draft.
+pub async fn unstage_many(pool: &PgPool, user: i64, id: i64, which: &[(i64, Field)]) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    let (_, state, _) = find(&mut tx, user, id, true).await?;
+    if state != "draft" {
+        return Err(ChangesetError::NotDraft);
+    }
+    for (track, field) in which {
+        sqlx::query("DELETE FROM changes WHERE changeset_id = $1 AND track_id = $2 AND field = $3")
+            .bind(id)
+            .bind(track)
+            .bind(field.name())
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 struct ApplyEdit {
@@ -355,7 +408,7 @@ impl Edit for ApplyEdit {
         let stale: Vec<Stale> = changes
             .iter()
             .filter_map(|c| {
-                let Some((t, _)) = now.get(&c.track_id) else {
+                let Some(Now { shown: t, .. }) = now.get(&c.track_id) else {
                     return Some(Stale {
                         track_id: c.track_id,
                         field: c.field,
@@ -379,7 +432,7 @@ impl Edit for ApplyEdit {
         }
 
         for c in &changes {
-            let (prior_kind, prior_value) = now[&c.track_id].1.state(c.field).to_row();
+            let (prior_kind, prior_value) = now[&c.track_id].overlay.state(c.field).to_row();
             sqlx::query(
                 "UPDATE changes SET prior_edit = $4, prior_value = $5 \
                  WHERE changeset_id = $1 AND track_id = $2 AND field = $3",
@@ -481,8 +534,8 @@ pub async fn revert(pool: &PgPool, user: i64, id: i64) -> Result<Reverted> {
         };
         match now.get(&track) {
             None => skipped.push((track, field, Skip::Missing)),
-            Some((_, overlay)) if overlay.state(field) != done => skipped.push((track, field, Skip::ChangedSince)),
-            Some((t, _)) => back.push((track, field, prior, value_of(t, field))),
+            Some(n) if n.overlay.state(field) != done => skipped.push((track, field, Skip::ChangedSince)),
+            Some(n) => back.push((track, field, prior, value_of(&n.shown, field))),
         }
     }
     if back.is_empty() {

@@ -785,4 +785,74 @@
   .type-sample[data-step="0"] { font-size: var(--step-0); }
   .type-sample[data-step="-1"] { font-size: var(--step--1); color: var(--text-muted); }
   .button-row { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
+
+  /* The editor (phase 2 step 3). A row the owner may edit gains a
+     checkbox column in front. */
+  .track-row[data-editable] { grid-template-columns: 2rem 2.5rem minmax(0, 1fr) auto auto; }
+  .search-hit[data-editable] { grid-template-columns: 2rem 3rem minmax(0, 1fr) auto auto; }
+  .track-select { display: grid; place-items: center; margin: 0; }
+  .track-select input { width: 1.15rem; height: 1.15rem; }
+  .album-select { margin-block: var(--space-xs); }
+  .disc-heading .inline-form { margin: 0 0 0 var(--space-2xs); text-transform: none; letter-spacing: 0; font-weight: var(--weight-regular); }
+
+  /* The selection, held at the bottom of the page while it scrolls. */
+  .selection-bar {
+    position: sticky;
+    bottom: var(--space-s);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    margin-block-start: var(--space-m);
+    padding: var(--space-2xs) var(--space-xs) var(--space-2xs) var(--space-s);
+    border-radius: var(--radius-round);
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-overlay);
+    animation: pop var(--duration-moderate) var(--ease-emphasized);
+  }
+  .selection-bar[hidden] { display: none; }
+  .selection-count { margin: 0 auto 0 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }
+  .selection-bar .primary-button { display: inline-flex; align-items: center; min-height: var(--tap); padding: var(--space-2xs) var(--space-s); border-radius: var(--radius-round); text-decoration: none; }
+  .selection-bar .inline-form { margin: 0; }
+
+  /* The batch form: one row per field; label, input, what to do. */
+  .edit-form { display: grid; gap: var(--space-s); }
+  .edit-group { border: 1px solid var(--line); border-radius: var(--radius-l); padding: var(--space-xs) var(--space-s) var(--space-s); margin: 0; display: grid; gap: var(--space-xs); }
+  .edit-group legend { padding-inline: var(--space-3xs); color: var(--text-muted); font-weight: var(--weight-bold); }
+  /* Phone: the label and what to do on one line, the value below. */
+  .edit-field {
+    display: grid;
+    gap: var(--space-3xs) var(--space-xs);
+    grid-template: "label action" auto "value value" auto "error error" auto / minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  @media (min-width: 40rem) {
+    .edit-field { grid-template: "label value action" auto ". error error" auto / 10rem minmax(0, 1fr) 9rem; }
+  }
+  .edit-field label { grid-area: label; font-weight: var(--weight-medium); }
+  .edit-value { grid-area: value; width: 100%; }
+  .edit-field .edit-action { grid-area: action; width: 100%; color: var(--text-muted); }
+  .field-hint { display: block; color: var(--text-faint); font-size: var(--step--1); font-weight: var(--weight-regular); }
+  .edit-field[data-state="error"] input { border-color: var(--danger); }
+  .field-error { grid-area: error; margin: 0; color: var(--danger); font-size: var(--step--1); }
+  .selected-album { margin: var(--space-s) 0 var(--space-3xs); font-size: var(--step-0); }
+  .selected-tracks { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3xs); }
+  .selected-tracks .track-number { display: inline-block; min-width: 1.5rem; text-align: end; }
+  .selected-tracks .inline-form { margin: 0 0 0 var(--space-2xs); }
+
+  /* A changeset: what changes, per track, before and after. */
+  .changeset-meta { color: var(--text-muted); margin-block-start: 0; }
+  .changeset-note { font-style: italic; }
+  .changeset-actions { margin-block: var(--space-s); }
+  .changeset-actions .hint { margin: 0; }
+  .effect-list, .stale-list { margin: 0; padding-inline-start: var(--space-m); display: grid; gap: var(--space-3xs); }
+  .diff-table { margin-block: var(--space-s); }
+  .diff-table th[scope="row"] { color: var(--text-muted); white-space: nowrap; }
+  .diff-before { color: var(--text-muted); }
+  .diff-before del { text-decoration-color: color-mix(in oklab, var(--danger) 60%, transparent); }
+  .diff-after { color: var(--text); font-weight: var(--weight-medium); }
+  .diff-file { color: var(--text-faint); }
+  .diff-tracks summary { cursor: pointer; color: var(--text-muted); }
+  .diff-tracks ul { margin: var(--space-3xs) 0 0; padding-inline-start: var(--space-s); }
+  .diff-empty { color: var(--text-faint); font-style: italic; font-weight: var(--weight-regular); }
 }

@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Changes {{ r.changeset.id }} · CDRack{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="/edits">Edits</a></p>
+<h1>{% if self.is_draft() %}Review changes{% else if r.changeset.state == "reverted" %}Reverted changes{% else %}Applied changes{% endif %}</h1>
+<p class="changeset-meta">
+  {{ r.changeset.changes }} {% if r.changeset.changes == 1 %}change{% else %}changes{% endif %} on {{ r.changeset.tracks }} {% if r.changeset.tracks == 1 %}track{% else %}tracks{% endif %}
+  · started {{ r.changeset.created }}{% if let Some(a) = r.changeset.author %} by {{ a }}{% endif %}
+  {%- if let Some(a) = r.changeset.applied %} · applied {{ a }}{% endif %}
+  {%- if let Some(o) = r.changeset.reverts %} · reverts <a href="/changesets/{{ o }}">changes {{ o }}</a>{% endif %}
+</p>
+{% if let Some(n) = r.changeset.note %}<p class="changeset-note">{{ n }}</p>{% endif %}
+{% include "_messages.html" %}
+{% if let Some(n) = skipped %}<p class="notice" role="status">{{ n }} {% if *n == 1 %}change was{% else %}changes were{% endif %} left out of this revert: a later edit changed {% if *n == 1 %}it{% else %}them{% endif %}, or the file is missing.</p>{% endif %}
+
+{% if !stale.is_empty() %}
+<section class="panel" aria-labelledby="stale-title">
+  <h2 id="stale-title">Changed since you staged</h2>
+  <ul class="stale-list">
+    {% for s in stale %}
+    <li><strong>{{ s.track }}</strong> · {{ s.label }}: staged against <q>{{ s.before }}</q>, {% if s.missing %}the file is missing now{% else %}now <q>{{ s.now }}</q>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  <div class="button-row">
+    <form method="post" action="/changesets/{{ r.changeset.id }}/stale" class="inline-form">
+      {% for s in stale %}{% if !s.missing %}<input type="hidden" name="change" value="{{ s.key }}">{% endif %}{% endfor %}
+      <button type="submit" class="primary-button">Keep my changes</button>
+    </form>
+    <form method="post" action="/changesets/{{ r.changeset.id }}/stale" class="inline-form">
+      <input type="hidden" name="op" value="drop">
+      {% for s in stale %}<input type="hidden" name="change" value="{{ s.key }}">{% endfor %}
+      <button type="submit">Drop them</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% if !r.effects.is_empty() %}
+<section class="panel" aria-labelledby="albums-title">
+  <h2 id="albums-title">What happens to albums</h2>
+  <ul class="effect-list">{% for e in r.effects %}<li>{{ e }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if self.is_draft() %}
+<div class="button-row changeset-actions">
+  {% if r.changeset.changes > 0 %}
+  <form method="post" action="/changesets/{{ r.changeset.id }}/apply" class="inline-form"><button type="submit" class="primary-button">Apply {{ r.changeset.changes }} {% if r.changeset.changes == 1 %}change{% else %}changes{% endif %}</button></form>
+  {% endif %}
+  <a href="/edit">Back to the editor</a>
+  <form method="post" action="/changesets/{{ r.changeset.id }}/discard" class="inline-form"><button type="submit" class="danger-button">Discard draft</button></form>
+</div>
+{% else if r.changeset.state == "applied" %}
+<div class="button-row changeset-actions">
+  <form method="post" action="/changesets/{{ r.changeset.id }}/revert" class="inline-form"><button type="submit">Revert…</button></form>
+  <p class="hint">Reverting stages a new draft that puts the earlier values back; you review it before it applies.</p>
+</div>
+{% endif %}
+
+{% if r.missing > 0 %}<p class="hint">{{ r.missing }} {% if r.missing == 1 %}change is{% else %}changes are{% endif %} on a track whose file is missing.</p>{% endif %}
+{% if r.tracks.is_empty() %}<p class="empty-state">No changes yet. Use the <a href="/edit">editor</a> to stage some.</p>{% endif %}
+
+{% if !r.groups.is_empty() %}
+<table class="data-table diff-table">
+  <thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">On</th>{% if self.is_draft() %}<th scope="col" aria-label="Remove"></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for g in r.groups %}
+  <tr>
+    <th scope="row">{{ g.label }}</th>
+    <td class="diff-before">{% if g.before.is_empty() %}<span class="diff-empty">empty</span>{% else %}<del>{{ g.before }}</del>{% endif %}</td>
+    <td class="diff-after">{% if g.edit == "clear" %}<span class="diff-empty">cleared</span>{% else if g.edit == "unset" %}{% if g.after.is_empty() %}<span class="diff-empty">the file's value: empty</span>{% else %}{{ g.after }} <span class="diff-empty">(the file's value)</span>{% endif %}{% else %}{{ g.after }}{% endif %}</td>
+    <td>
+      {%- if g.tracks.len() == 1 %}{% let t = g.tracks[0] %}{{ t.1 }} <span class="diff-file">{{ t.2 }}</span>
+      {%- else %}<details class="diff-tracks"><summary>{{ g.tracks.len() }} tracks</summary><ul>{% for t in g.tracks %}<li>{{ t.1 }} <span class="diff-file">{{ t.2 }}</span></li>{% endfor %}</ul></details>{% endif -%}
+    </td>
+    {% if self.is_draft() %}
+    <td><form method="post" action="/changesets/{{ r.changeset.id }}/remove" class="inline-form">
+      {% for k in g.keys() %}<input type="hidden" name="change" value="{{ k }}">{% endfor %}
+      <button type="submit" class="link-button" aria-label="Remove the {{ g.label }} change">Remove</button>
+    </form></td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

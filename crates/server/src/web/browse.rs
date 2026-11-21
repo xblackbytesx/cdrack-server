@@ -2,6 +2,8 @@
 //! the cover images. Everything is filtered by the libraries the reader
 //! may read (decision 30).
 
+use std::collections::HashSet;
+
 use askama::Template;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -13,7 +15,7 @@ use serde::Deserialize;
 use super::session::WebUser;
 use super::{Nav, error_page, internal, render};
 use crate::browse::{self, AlbumCard, AlbumFilter, AlbumPage, ArtistCard, ArtistPage, Facets, Results, Sort};
-use crate::{AppState, art, libraries};
+use crate::{AppState, art, editor, libraries};
 
 async fn readable(st: &AppState, me: &WebUser) -> Result<Vec<i64>, Response> {
     libraries::readable(&st.pool, me.user.id).await.map_err(internal)
@@ -165,6 +167,38 @@ struct AlbumView {
     nav: Option<Nav>,
     a: AlbumPage,
     length: String,
+    /// The reader owns the album's library: selection and editing show.
+    editable: bool,
+    selected: HashSet<i64>,
+    selection_count: Option<i64>,
+    back: String,
+}
+
+impl AlbumView {
+    fn is_selected(&self, id: &i64) -> bool {
+        self.selected.contains(id)
+    }
+}
+
+/// For the tracks on a page: which the reader may edit, which are in their
+/// selection, and the selection's size (None when nothing here is theirs).
+struct Editing {
+    editable: HashSet<i64>,
+    selected: HashSet<i64>,
+    count: Option<i64>,
+}
+
+async fn editing(st: &AppState, me: &WebUser, ids: &[i64]) -> sqlx::Result<Editing> {
+    if !me.user.owns_library {
+        return Ok(Editing { editable: HashSet::new(), selected: HashSet::new(), count: None });
+    }
+    let editable = editor::owned_among(&st.pool, me.user.id, ids).await?;
+    if editable.is_empty() {
+        return Ok(Editing { editable, selected: HashSet::new(), count: None });
+    }
+    let selected = editor::selected_among(&st.pool, me.user.id, ids).await?;
+    let count = editor::count(&st.pool, me.user.id).await?;
+    Ok(Editing { editable, selected, count: Some(count) })
 }
 
 pub async fn album(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>) -> Response {
@@ -175,7 +209,20 @@ pub async fn album(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>)
     match browse::album(&st.pool, &libs, id).await {
         Ok(Some(a)) => {
             let length = browse::length(a.duration_ms);
-            render(&AlbumView { nav: Nav::of(&me.user), a, length })
+            let ids: Vec<i64> = a.discs.iter().flat_map(|d| d.tracks.iter().map(|t| t.id)).collect();
+            let e = match editing(&st, &me, &ids).await {
+                Ok(e) => e,
+                Err(e) => return internal(e),
+            };
+            render(&AlbumView {
+                nav: Nav::of(&me.user),
+                editable: !e.editable.is_empty(),
+                selected: e.selected,
+                selection_count: e.count,
+                back: format!("/albums/{}", a.card.id),
+                a,
+                length,
+            })
         }
         Ok(None) => not_here(&me, "No such album, or not in a library you can read."),
         Err(e) => internal(e),
@@ -241,6 +288,20 @@ struct SearchPage {
     nav: Option<Nav>,
     q: String,
     results: Results,
+    editable: HashSet<i64>,
+    selected: HashSet<i64>,
+    selection_count: Option<i64>,
+    back: String,
+}
+
+impl SearchPage {
+    fn is_editable(&self, id: &i64) -> bool {
+        self.editable.contains(id)
+    }
+
+    fn is_selected(&self, id: &i64) -> bool {
+        self.selected.contains(id)
+    }
 }
 
 pub async fn search(State(st): State<AppState>, me: WebUser, Query(q): Query<SearchQuery>) -> Response {
@@ -250,7 +311,23 @@ pub async fn search(State(st): State<AppState>, me: WebUser, Query(q): Query<Sea
     };
     let q: String = q.q.unwrap_or_default().chars().take(200).collect();
     match browse::search(&st.pool, &libs, &q).await {
-        Ok(results) => render(&SearchPage { nav: Nav::of(&me.user), q, results }),
+        Ok(results) => {
+            let ids: Vec<i64> = results.tracks.iter().map(|t| t.id).collect();
+            let e = match editing(&st, &me, &ids).await {
+                Ok(e) => e,
+                Err(e) => return internal(e),
+            };
+            let back = if q.is_empty() { "/search".into() } else { format!("/search?q={}", encode(&q)) };
+            render(&SearchPage {
+                nav: Nav::of(&me.user),
+                q,
+                results,
+                editable: e.editable,
+                selected: e.selected,
+                selection_count: e.count,
+                back,
+            })
+        }
         Err(e) => internal(e),
     }
 }

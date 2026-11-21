@@ -10,6 +10,7 @@ mod admin;
 mod api;
 mod auth;
 mod browse;
+mod edit;
 pub mod session;
 mod stream;
 
@@ -44,6 +45,17 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/api/queue/album/{id}", get(api::album))
         .route("/api/queue/tracks", get(api::tracks))
         .route("/design", get(auth::design))
+        .route("/selection", post(edit::select))
+        .route("/selection/clear", post(edit::clear_selection))
+        .route("/edit", get(edit::edit).post(edit::edit_submit))
+        .route("/edit/helpers/{name}", post(edit::helper))
+        .route("/edits", get(edit::edits))
+        .route("/changesets/{id}", get(edit::changeset))
+        .route("/changesets/{id}/apply", post(edit::apply))
+        .route("/changesets/{id}/remove", post(edit::remove))
+        .route("/changesets/{id}/stale", post(edit::restage))
+        .route("/changesets/{id}/discard", post(edit::discard))
+        .route("/changesets/{id}/revert", post(edit::revert))
         .route("/admin", get(admin::libraries_page).post(admin::create_library))
         .route("/admin/libraries/{id}", get(admin::library_page))
         .route("/admin/libraries/{id}/owner", post(admin::set_owner))
@@ -194,6 +206,8 @@ pub struct Nav {
     pub user_id: i64,
     pub display_name: String,
     pub is_admin: bool,
+    /// Owns a library: the editor's pages are in the navigation.
+    pub owns_library: bool,
     /// `dark` or `light` when the person chose one; None follows the system.
     pub theme: Option<String>,
     /// Playback settings, handed to the player island.
@@ -207,6 +221,7 @@ impl Nav {
             user_id: u.id,
             display_name: u.display_name.clone(),
             is_admin: u.is_admin,
+            owns_library: u.owns_library,
             theme: (u.theme != "system").then(|| u.theme.clone()),
             quality: u.quality.clone(),
             replay_gain: u.replay_gain.clone(),

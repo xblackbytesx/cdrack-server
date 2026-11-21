@@ -1,0 +1,8 @@
+{#- A track row's selection checkbox, for the library's owner. Ticking posts
+    through htmx and swaps the selection bar; the page stays put. -#}
+{%- macro track_select(id, title, on, back) -%}
+<form method="post" action="/selection" class="track-select" hx-post="/selection" hx-trigger="change" hx-target="#selection-bar" hx-select="#selection-bar" hx-swap="outerHTML">
+  <input type="hidden" name="one" value="{{ id }}"><input type="hidden" name="back" value="{{ back }}">
+  <input type="checkbox" name="on" value="1"{% if on %} checked{% endif %} aria-label="Select {{ title }}">
+</form>
+{%- endmacro -%}

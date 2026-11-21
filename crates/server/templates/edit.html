@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ count }} tracks · CDRack{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="/edits">Edits</a></p>
+<h1>Edit {{ count }} {% if count == 1 %}track{% else %}tracks{% endif %}</h1>
+{% include "_messages.html" %}
+<p class="hint">Nothing changes until you review and apply. A field showing <em>Several values</em> stays as it is on each track unless you type over it.
+{%- if let Some(d) = draft %} Changes join your <a href="/changesets/{{ d }}">open draft</a>.{% endif %}</p>
+
+<form method="post" action="/edit" class="edit-form">
+  {% for (legend, fields) in groups %}
+  <fieldset class="edit-group">
+    <legend>{{ legend }}</legend>
+    {% for f in fields %}
+    {% let name = f.row.name() %}
+    <div class="edit-field"{% if f.error.is_some() %} data-state="error"{% endif %}>
+      <label for="v_{{ name }}">{{ f.row.label }}{% if f.row.is_list() %} <span class="field-hint">separate with ;</span>{% endif %}</label>
+      {% if f.row.is_flag() -%}
+      <select id="v_{{ name }}" name="v_{{ name }}" class="edit-value">
+        <option value=""{% if f.is_value("") %} selected{% endif %}>{% if f.row.several %}Several values{% else %}Not set{% endif %}</option>
+        <option value="yes"{% if f.is_value("yes") %} selected{% endif %}>Yes</option>
+        <option value="no"{% if f.is_value("no") %} selected{% endif %}>No</option>
+      </select>
+      {%- else -%}
+      <input id="v_{{ name }}" name="v_{{ name }}" value="{{ f.value }}" autocomplete="off" class="edit-value"
+             {%- if f.row.several %} placeholder="Several values"{% endif %}
+             {%- if f.row.is_number() %} inputmode="numeric"{% endif %}
+             {%- if f.error.is_some() %} aria-invalid="true" aria-describedby="e_{{ name }}"{% endif %}>
+      {%- endif %}
+      <input type="hidden" name="s_{{ name }}" value="{{ f.row.shown }}">
+      <select name="a_{{ name }}" class="edit-action" aria-label="{{ f.row.label }}: what to do">
+        <option value="">As typed</option>
+        <option value="clear"{% if f.is_action("clear") %} selected{% endif %}>Clear it</option>
+        {% if f.row.edited %}<option value="file"{% if f.is_action("file") %} selected{% endif %}>Back to the file's value</option>{% endif %}
+      </select>
+      {% if let Some(e) = f.error %}<p class="field-error" id="e_{{ name }}">{{ e }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+  <div class="button-row"><button type="submit" class="primary-button">Stage changes</button></div>
+</form>
+
+<section class="panel">
+  <h2>Helpers</h2>
+  <p class="hint">Each stages ordinary changes you review before applying.</p>
+  <div class="button-row">
+    <form method="post" action="/edit/helpers/number" class="inline-form"><button type="submit">Number tracks in order</button></form>
+    <form method="post" action="/edit/helpers/titles" class="inline-form"><button type="submit">Titles from file names</button></form>
+    <form method="post" action="/edit/helpers/album-artist" class="inline-form"><button type="submit">Album artist from track artist</button></form>
+  </div>
+  <p class="hint">Numbering counts from 1 on each disc, in the order below. Titles come only for tracks whose file has no title tag. The album artist is copied only where a track has none.</p>
+</section>
+
+<section class="panel">
+  <h2>Selected</h2>
+  {% for a in albums %}
+  <h3 class="selected-album">{{ a.title }}</h3>
+  <ol class="selected-tracks">
+    {% for (id, number, title) in a.tracks %}
+    <li><span class="track-number">{{ number }}</span> {{ title }}
+      <form method="post" action="/selection" class="inline-form">
+        <input type="hidden" name="op" value="remove"><input type="hidden" name="track" value="{{ id }}"><input type="hidden" name="back" value="/edit">
+        <button type="submit" class="link-button" aria-label="Remove {{ title }} from the selection">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endfor %}
+  <form method="post" action="/selection/clear" class="inline-form"><input type="hidden" name="back" value="/edit"><button type="submit">Clear the selection</button></form>
+</section>
+{% endblock %}

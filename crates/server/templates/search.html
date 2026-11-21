@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {%- import "_cards.html" as cards -%}
 {%- import "_icons.html" as icons -%}
+{%- import "_select.html" as sel -%}
 {% block title %}{% if q.is_empty() %}Search{% else %}{{ q }}{% endif %} · CDRack{% endblock %}
 {% block content %}
 <h1>Search</h1>
@@ -20,7 +21,8 @@
     <h2 id="songs-title">Songs</h2>
     <ol class="track-list">
       {% for t in results.tracks %}
-      <li class="track-row search-hit" data-track-id="{{ t.id }}">
+      <li class="track-row search-hit" data-track-id="{{ t.id }}"{% if self.is_editable(t.id) %} data-editable{% endif %}>
+        {% if self.is_editable(t.id) %}{% call sel::track_select(t.id, t.title(), self.is_selected(t.id), back) %}{% endcall %}{% endif %}
         <button type="button" class="track-play" data-play-tracks="{{ t.id }}" aria-label="Play {{ t.title() }}">
           {%- if let Some(h) = t.cover %}<img class="track-art" src="/art/{{ h }}/256" alt="" loading="lazy" width="48" height="48">{% else %}<span class="track-art" aria-hidden="true"></span>{% endif -%}
           {% call icons::icon("play") %}{% endcall %}</button>
@@ -52,4 +54,5 @@
   {% endif %}
 {% endif %}
 </div>
+{% include "_selection.html" %}
 {% endblock %}

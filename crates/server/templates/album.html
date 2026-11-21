@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {%- import "_icons.html" as icons -%}
+{%- import "_select.html" as sel -%}
 {% block title %}{{ a.card.title() }} · CDRack{% endblock %}
 {% block main_attrs %}{% if let Some(x) = a.card.accent %}data-accent="{{ x }}"{% endif %}{% endblock %}
 {% block content %}
@@ -17,16 +18,31 @@
       <button type="button" class="play-button is-hero" data-play-album="{{ a.card.id }}" aria-label="Play {{ a.card.title() }}">{% call icons::icon("play") %}{% endcall %}</button>
       <button type="button" class="icon-button" data-play-album="{{ a.card.id }}" data-shuffle="on" aria-label="Shuffle play">{% call icons::icon("shuffle") %}{% endcall %}</button>
       <button type="button" class="icon-button" data-queue-album="{{ a.card.id }}" data-mode="add" aria-label="Add to queue">{% call icons::icon("plus") %}{% endcall %}</button>
+      {% if editable %}
+      <form method="post" action="/selection" class="inline-form">
+        <input type="hidden" name="op" value="replace"><input type="hidden" name="go" value="edit">
+        {% for d in a.discs %}{% for t in d.tracks %}<input type="hidden" name="track" value="{{ t.id }}">{% endfor %}{% endfor %}
+        <button type="submit" class="icon-button" aria-label="Edit album">{% call icons::icon("pencil") %}{% endcall %}</button>
+      </form>
+      {% endif %}
     </div>
   </div>
 </header>
 
 {% for d in a.discs %}
 <section class="disc" aria-label="Disc {{ d.number }}">
-  {% if a.discs.len() > 1 %}<h2 class="disc-heading">Disc {{ d.number }}{% if let Some(s) = d.subtitle %} <span class="chip">{{ s }}</span>{% endif %}</h2>{% endif %}
+  {% if a.discs.len() > 1 %}<h2 class="disc-heading">Disc {{ d.number }}{% if let Some(s) = d.subtitle %} <span class="chip">{{ s }}</span>{% endif %}
+    {%- if editable %}
+    <form method="post" action="/selection" class="inline-form">
+      <input type="hidden" name="op" value="add"><input type="hidden" name="back" value="{{ back }}">
+      {% for t in d.tracks %}<input type="hidden" name="track" value="{{ t.id }}">{% endfor %}
+      <button type="submit" class="link-button">Select disc</button>
+    </form>
+    {%- endif %}</h2>{% endif %}
   <ol class="track-list">
     {% for t in d.tracks %}
-    <li class="track-row" data-track-id="{{ t.id }}">
+    <li class="track-row" data-track-id="{{ t.id }}"{% if editable %} data-editable{% endif %}>
+      {% if editable %}{% call sel::track_select(t.id, t.title(), self.is_selected(t.id), back) %}{% endcall %}{% endif %}
       <button type="button" class="track-play" data-play-album="{{ a.card.id }}" data-index="{{ t.index }}" aria-label="Play {{ t.title() }}"><span class="track-number">{{ t.number() }}</span>{% call icons::icon("play") %}{% endcall %}</button>
       <div>
         <p class="track-title">{{ t.title() }}</p>
@@ -43,7 +59,15 @@
 </section>
 {% endfor %}
 
+{% if editable %}
+<form method="post" action="/selection" class="inline-form album-select">
+  <input type="hidden" name="op" value="add"><input type="hidden" name="back" value="{{ back }}">
+  {% for d in a.discs %}{% for t in d.tracks %}<input type="hidden" name="track" value="{{ t.id }}">{% endfor %}{% endfor %}
+  <button type="submit" class="link-button">Select all tracks</button>
+</form>
+{% endif %}
 {% if !a.genres.is_empty() %}
 <p class="tag-list">{% for g in a.genres %}<a class="chip" href="/albums?genre={{ g|urlencode }}">{{ g }}</a> {% endfor %}</p>
 {% endif %}
+{% include "_selection.html" %}
 {% endblock %}

@@ -7,6 +7,7 @@ pub mod browse;
 pub mod changesets;
 pub mod cli;
 pub mod config;
+pub mod editor;
 pub mod libraries;
 pub mod probe;
 pub mod report;

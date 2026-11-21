@@ -116,6 +116,18 @@ impl Browser {
         self.send(req).await
     }
 
+    /// A form post as htmx sends it (`HX-Request: true`).
+    pub async fn post_htmx(&mut self, path: &str, pairs: &[(&str, &str)]) -> Reply {
+        let req = self
+            .builder("POST", path)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .header("origin", format!("https://{HOST}"))
+            .header("hx-request", "true")
+            .body(Body::from(form(pairs)))
+            .unwrap();
+        self.send(req).await
+    }
+
     pub async fn sign_in(&mut self, name: &str, passphrase: &str) -> Reply {
         self.post("/login", &[("name", name), ("passphrase", passphrase)]).await
     }

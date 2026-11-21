@@ -12,6 +12,7 @@
 
 pub mod accent;
 pub mod album;
+pub mod editor;
 pub mod genres;
 pub mod identity;
 pub mod leftovers;
