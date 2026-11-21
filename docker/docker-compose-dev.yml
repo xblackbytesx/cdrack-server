@@ -1,6 +1,11 @@
 # DEVELOPMENT + TESTS: source bind-mounted, bacon rebuilds on change.
 #   make dev | make test | make lint
 # Not for deployment; see deploy/docker-compose.yml for that.
+#
+# The project name is fixed: without it compose names the project after
+# this folder ("docker") and shares volumes, such as the dev database, with
+# any other repo whose compose file sits in a docker/ folder.
+name: cdrack-server-dev
 services:
   cdrack-server:
     build:
@@ -17,6 +22,8 @@ services:
       CDRACK_TEST_DATABASE_URL: postgres://cdrack:cdrack@db:5432/postgres
       CDRACK_BIND: 0.0.0.0:8080
       CDRACK_CACHE_DIR: /cache
+      # Plain http in development: browsers drop Secure cookies there.
+      CDRACK_COOKIE_SECURE: "off"
       RUST_LOG: ${RUST_LOG:-debug}
     volumes:
       - ..:/app
