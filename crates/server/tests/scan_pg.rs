@@ -71,6 +71,31 @@ fn single(title: &str) -> Vec<u8> {
     f
 }
 
+/// ID3v2.4 lists several values with NUL between them, and some taggers pad
+/// with NUL: Postgres refuses NUL in jsonb (the owner's first scan failed).
+fn nul_single() -> Vec<u8> {
+    let mut f =
+        audio::id3v24(&[("TIT2", "Padded\0"), ("TPE1", "Artist C\0Artist D"), ("TALB", "Duo"), ("TRCK", "1")], None);
+    f.extend(audio::mp3_audio(11, FRAMES));
+    f
+}
+
+#[tokio::test]
+async fn nul_separated_id3_values_scan_into_postgres() {
+    let Some(db) = common::Db::new().await else { return };
+    let lib = Lib::new();
+    lib.put("Duo/Duo/01.mp3", &nul_single());
+    let id = add(&db, &lib).await;
+    let s = scan(&db, id, &lib).await;
+    assert_eq!((s.new_tracks, s.unreadable), (1, 0));
+    let (title, artist): (String, String) =
+        sqlx::query_as("SELECT title, artist FROM tracks").fetch_one(&db.pool).await.unwrap();
+    assert_eq!((title.as_str(), artist.as_str()), ("Padded", "Artist C, Artist D"));
+    let names: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM artists ORDER BY name").fetch_all(&db.pool).await.unwrap();
+    assert_eq!(names, ["Artist C", "Artist D"]);
+}
+
 fn fill(lib: &Lib) {
     lib.put("Artist A/Big Album/CD1/01.flac", &big_album_track(1, "1", "1", "One"));
     lib.put("Artist A/Big Album/CD1/02.flac", &big_album_track(2, "1", "2", "Two"));

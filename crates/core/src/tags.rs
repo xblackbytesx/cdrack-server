@@ -66,6 +66,40 @@ impl TagBag {
         Self { format, entries: Vec::new(), pictures: Vec::new() }
     }
 
+    /// The bag without NUL characters, which Postgres refuses in text and
+    /// jsonb. ID3v2.4 separates multiple values with NUL (and some taggers
+    /// pad with it): each part becomes its own entry under the same key, the
+    /// way Vorbis comments hold several values, so `values` reads the same.
+    /// A value that was only NULs stays as one empty entry (the tag exists).
+    pub fn without_nuls(mut self) -> Self {
+        if !self.entries.iter().any(|e| e.key.contains('\0') || e.value.contains('\0'))
+            && !self.pictures.iter().any(|p| p.mime.contains('\0'))
+        {
+            return self;
+        }
+        let mut entries = Vec::with_capacity(self.entries.len());
+        for e in self.entries {
+            let key = e.key.replace('\0', "");
+            if !e.value.contains('\0') {
+                entries.push(Entry { key, value: e.value });
+                continue;
+            }
+            let parts: Vec<&str> = e.value.split('\0').filter(|p| !p.trim().is_empty()).collect();
+            if parts.is_empty() {
+                entries.push(Entry { key, value: String::new() });
+                continue;
+            }
+            for p in parts {
+                entries.push(Entry { key: key.clone(), value: p.to_string() });
+            }
+        }
+        self.entries = entries;
+        for p in &mut self.pictures {
+            p.mime = p.mime.replace('\0', "");
+        }
+        self
+    }
+
     /// Builder for tests and readers.
     pub fn with(mut self, key: &str, value: &str) -> Self {
         self.entries.push(Entry { key: key.to_string(), value: value.to_string() });
@@ -103,6 +137,29 @@ fn key_matches(pattern: &str, key: &str) -> bool {
             key.len() >= prefix.len() && key.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
         }
         None => pattern.eq_ignore_ascii_case(key),
+    }
+}
+
+#[cfg(test)]
+mod nul_tests {
+    use super::*;
+
+    #[test]
+    fn nul_separated_values_become_entries_with_the_same_reading() {
+        let raw = TagBag::new(TagFormat::Id3v2(4))
+            .with("TPE1", "A\0B")
+            .with("TIT2", "Song\0")
+            .with("TCON", "\0\0")
+            .with("TXXX:x\0", "v");
+        let clean = raw.clone().without_nuls();
+        assert!(clean.entries.iter().all(|e| !e.key.contains('\0') && !e.value.contains('\0')));
+        assert_eq!(clean.values(&["TPE1"]), raw.values(&["TPE1"]));
+        assert_eq!(clean.values(&["TPE1"]), vec!["A", "B"]);
+        assert_eq!(clean.values(&["TIT2"]), vec!["Song"]);
+        assert!(clean.has(&["TCON"]) && clean.values(&["TCON"]).is_empty());
+        assert_eq!(clean.values(&["TXXX:x"]), vec!["v"]);
+        let plain = TagBag::new(TagFormat::Vorbis).with("TITLE", "x");
+        assert_eq!(plain.clone().without_nuls(), plain);
     }
 }
 

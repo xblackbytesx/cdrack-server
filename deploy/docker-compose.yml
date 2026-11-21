@@ -27,6 +27,7 @@ services:
   cdrack-server-app:
     container_name: cdrack-server-app
     image: ghcr.io/xblackbytesx/cdrack-server:${CDRACK_VERSION:-latest}
+    user: ${PUID:-1000}:${PGID:-1000}
     security_opt:
       - no-new-privileges:true
     env_file:
@@ -35,7 +36,13 @@ services:
       - ALL
     volumes:
       - ${CDRACK_MUSIC_DIR:?set CDRACK_MUSIC_DIR in .env}:/music:ro
-      - cdrack-server-cache:/cache
+      # nocopy: Docker would otherwise copy the image's /cache owner
+      # (1000) onto an empty volume, overriding PUID:PGID.
+      - type: volume
+        source: cdrack-server-cache
+        target: /cache
+        volume:
+          nocopy: true
       - /etc/localtime:/etc/localtime:ro
     networks:
       - internal

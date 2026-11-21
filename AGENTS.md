@@ -40,7 +40,10 @@ ready for `make up`. Releases build on Gitea: a `vX.Y.Z` tag runs
 an amd64 and arm64 image pushed to `ghcr.io/xblackbytesx/cdrack-server`
 with the `REGISTRY_TOKEN` secret); `deploy/` and privacybox's
 `apps/cdrack-server` pull that image. `.github/` stays for a public GitHub
-mirror (Gitea ignores it once `.gitea/` exists). Phase 1 closes on the owner's exit criteria: the
+mirror (Gitea ignores it once `.gitea/` exists). v0.1.0 tagged and
+deployed on the owner's NAS 2026-11-21 (privacybox `apps/cdrack`, behind
+Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`, waiting
+on the owner's go. Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
 
@@ -421,6 +424,13 @@ Settled 2026-11-20 in step 3 (scanner and catalog):
         name without the extension and a leading track number (`01 - `,
         `1-03. `). Stored as the track's title; the report still counts the
         tag as missing.
+      - The owner's first scan on the NAS failed: "unsupported Unicode
+        escape sequence". ID3v2.4 separates values with NUL and some
+        taggers pad with it; Postgres refuses NUL in jsonb. The probe now
+        stores each NUL-separated part as its own entry under the same key
+        (as Vorbis holds several values), so readings are unchanged; a
+        test scans such an MP3 into Postgres. The report never touches the
+        database, which is why it did not show (v0.1.1).
       - The report shows progress and stops on Ctrl-C (also as PID 1);
         lofty's "ID3v2 cannot be rewritten" warning is silenced.
 

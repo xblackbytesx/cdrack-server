@@ -11,10 +11,11 @@ read (a local disk or an NFS mount on the host).
 1. Copy `docker-compose.yml` and `.env.example` into your stack directory;
    `cp .env.example .env` and fill it in. `POSTGRES_PASSWORD` and the
    password in `DATABASE_URL` must be the same.
-2. Create the data folders and give the cache to the container's user:
+2. Set `PUID`/`PGID` in `.env` to a user that can read your music (the
+   server runs as it), create the data folders and give it the cache:
    ```sh
    mkdir -p "$DOCKER_ROOT/cdrack-server/database" "$DOCKER_ROOT/cdrack-server/cache"
-   chown 1000:1000 "$DOCKER_ROOT/cdrack-server/cache"
+   chown "$PUID:$PGID" "$DOCKER_ROOT/cdrack-server/cache"
    ```
 3. `docker compose up -d`, then create the first admin; it prints a
    passphrase once (change it under Settings):
@@ -35,7 +36,7 @@ and run every hour by default.
 | Container path | Purpose | Mode |
 |---|---|---|
 | `/music` | your library (`CDRACK_MUSIC_DIR`) | read-only |
-| `/cache` | thumbnails and transcodes (capped by `CDRACK_TRANSCODE_CACHE`) | read-write, uid 1000 |
+| `/cache` | thumbnails and transcodes (capped by `CDRACK_TRANSCODE_CACHE`) | read-write, `PUID:PGID` |
 | Postgres data | catalog, accounts, settings | read-write |
 
 CDRack never writes to `/music`; keep it mounted read-only. Several
@@ -104,11 +105,14 @@ music folder (counts and field names, never titles or names).
 
 ## Troubleshooting
 
+- **A scan fails with "reading folder /music: Permission denied"**: the
+  server's user (`PUID:PGID`, default 1000) cannot read the music folder.
+  Set them to the user your other music apps run as.
 - **A scan fails with "has no audio files ... is the folder mounted?"**: the
   library folder came back empty while the catalog has tracks there. CDRack
   refuses to mark them missing; check the mount and scan again.
 - **The server exits at start about `CDRACK_CACHE_DIR`**: the cache folder
-  is missing or not writable by uid 1000 (step 2).
+  is missing or not writable by `PUID:PGID` (step 2).
 - **Sign-in returns to the login page**: plain http with
   `CDRACK_COOKIE_SECURE` on. Use https, or set it `off` on a LAN.
 - **Transcoded quality answers 503**: ffmpeg is not runnable; originals

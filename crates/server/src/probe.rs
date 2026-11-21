@@ -253,6 +253,8 @@ pub fn probe(path: &Path) -> Result<Probe, ProbeError> {
         }
         Container::Unknown => return Err(ProbeError::Unsupported),
     };
+    // Postgres stores the bags as jsonb, which refuses NUL characters.
+    let bags = bags.into_iter().map(TagBag::without_nuls).collect();
     Ok(Probe { container, identity, bags, stream })
 }
 
