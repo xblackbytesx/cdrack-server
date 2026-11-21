@@ -67,8 +67,20 @@ async fn main() -> Result<()> {
             let state = AppState {
                 cookie_secure: cfg.cookie_secure,
                 behind_proxy: cfg.behind_proxy,
+                transcoder: std::sync::Arc::new(cdrack_server::transcode::Transcoder::new(
+                    cfg.ffmpeg.clone(),
+                    cfg.cache_dir.clone(),
+                    cfg.transcode_cache,
+                    cfg.transcode_jobs,
+                )),
                 ..AppState::new(pool.clone(), settings.clone())
             };
+            if state.transcoder.available().await {
+                tracing::info!(ffmpeg = %cfg.ffmpeg, "ffmpeg found: player stream and transcodes on");
+            } else {
+                state.transcoder.enabled.store(false, std::sync::atomic::Ordering::Relaxed);
+                tracing::warn!(ffmpeg = %cfg.ffmpeg, "ffmpeg not runnable: only original files can be streamed");
+            }
             if !cfg.cookie_secure {
                 tracing::warn!("CDRACK_COOKIE_SECURE=off: session cookies also travel over plain http");
             }

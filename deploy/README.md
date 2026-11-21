@@ -22,7 +22,7 @@ arrives step by step
 | Container path | Purpose | Mode |
 |---|---|---|
 | `/music` | your library (`CDRACK_MUSIC_DIR`) | read-only |
-| `/cache` | transcodes, thumbnails, other derived files | read-write, uid 1000 |
+| `/cache` | transcodes (capped by `CDRACK_TRANSCODE_CACHE`), thumbnails | read-write, uid 1000 |
 | Postgres data | catalog, users, playlists, listens | read-write |
 
 The library stays read-only. CDRack never writes next to your originals;
@@ -42,6 +42,9 @@ not watched.
 | `CDRACK_SCAN_WORKERS` | `4` | files read in parallel while scanning (1 to 64) |
 | `CDRACK_COOKIE_SECURE` | `on` | `Secure` session cookie; `off` only for plain http on a LAN |
 | `CDRACK_BEHIND_PROXY` | `off` | trust the right-most `X-Forwarded-For` (login throttling); `on` behind Traefik |
+| `CDRACK_TRANSCODE_CACHE` | `20G` | how much the transcode cache may hold (`500M`, `20G`, `0` for no cap); least recently used go first |
+| `CDRACK_TRANSCODE_JOBS` | `2` | ffmpeg encodes at a time |
+| `CDRACK_FFMPEG` | `ffmpeg` | the ffmpeg binary (the image ships one) |
 | `RUST_LOG` | `info` | log level |
 
 Switches accept `on/off`, `true/false`, `1/0`, `yes/no`; anything else

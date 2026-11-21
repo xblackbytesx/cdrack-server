@@ -27,6 +27,13 @@ pub struct Config {
     /// `X-Forwarded-For` entry as the client (login throttling). Declared,
     /// never guessed: anyone can send the header.
     pub behind_proxy: bool,
+    /// `CDRACK_FFMPEG`, default `ffmpeg` (on the PATH, as in the image).
+    pub ffmpeg: String,
+    /// `CDRACK_TRANSCODE_CACHE`, default `20G`: how much the transcode
+    /// cache may hold (`0`: no cap). Least recently used go first.
+    pub transcode_cache: u64,
+    /// `CDRACK_TRANSCODE_JOBS`, default 2: ffmpeg runs at a time.
+    pub transcode_jobs: usize,
 }
 
 impl Config {
@@ -36,6 +43,20 @@ impl Config {
             bind: var("CDRACK_BIND").unwrap_or_else(|| "0.0.0.0:8080".into()),
             cache_dir: var("CDRACK_CACHE_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/cache")),
             allow_file_writes: switch("CDRACK_ALLOW_FILE_WRITES", var("CDRACK_ALLOW_FILE_WRITES").as_deref(), false)?,
+            ffmpeg: var("CDRACK_FFMPEG").unwrap_or_else(|| "ffmpeg".into()),
+            transcode_cache: match var("CDRACK_TRANSCODE_CACHE") {
+                None => 20 << 30,
+                Some(v) => crate::transcode::parse_size(&v)
+                    .with_context(|| format!("CDRACK_TRANSCODE_CACHE must be like 20G, 500M or 0, not {v:?}"))?,
+            },
+            transcode_jobs: match var("CDRACK_TRANSCODE_JOBS") {
+                None => 2,
+                Some(v) => v
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (1..=32).contains(n))
+                    .with_context(|| format!("CDRACK_TRANSCODE_JOBS must be 1 to 32, not {v:?}"))?,
+            },
             cookie_secure: switch("CDRACK_COOKIE_SECURE", var("CDRACK_COOKIE_SECURE").as_deref(), true)?,
             behind_proxy: switch("CDRACK_BEHIND_PROXY", var("CDRACK_BEHIND_PROXY").as_deref(), false)?,
             scan_interval: interval("CDRACK_SCAN_INTERVAL", var("CDRACK_SCAN_INTERVAL").as_deref().unwrap_or("1h"))?,

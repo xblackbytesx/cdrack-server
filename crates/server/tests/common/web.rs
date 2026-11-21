@@ -79,6 +79,23 @@ impl Browser {
         b
     }
 
+    /// A GET with extra headers, the body as bytes (audio, images).
+    pub async fn get_raw(
+        &mut self,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+        let mut b = self.builder("GET", path);
+        for (k, v) in headers {
+            b = b.header(*k, *v);
+        }
+        let res = self.app.clone().oneshot(b.body(Body::empty()).unwrap()).await.unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let body = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+        (status, headers, body)
+    }
+
     pub async fn get(&mut self, path: &str) -> Reply {
         let req = self.builder("GET", path).body(Body::empty()).unwrap();
         self.send(req).await

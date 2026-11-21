@@ -54,6 +54,10 @@ jobs:
           rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt
           rustc --version
 
+      # The streaming tests decode with ffmpeg (the image ships it too).
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Lint
         run: |
           cargo fmt --all --check

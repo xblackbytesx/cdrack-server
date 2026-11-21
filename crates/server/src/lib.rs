@@ -11,6 +11,7 @@ pub mod probe;
 pub mod report;
 pub mod scan;
 pub mod throttle;
+pub mod transcode;
 pub mod walk;
 pub mod web;
 
@@ -57,19 +58,32 @@ pub struct AppState {
     pub scan: scan::Settings,
     /// Album filter choices, until the next finished scan.
     pub facets: Arc<browse::FacetCache>,
+    /// Player stream and transcodes, with their cache.
+    pub transcoder: Arc<transcode::Transcoder>,
 }
 
 impl AppState {
     pub fn new(pool: PgPool, scan: scan::Settings) -> Self {
-        Self { pool, cookie_secure: true, behind_proxy: false, throttle: Arc::default(), scan, facets: Arc::default() }
+        let transcoder = Arc::new(transcode::Transcoder::new("ffmpeg".into(), scan.cache_dir.clone(), 20 << 30, 2));
+        Self {
+            pool,
+            cookie_secure: true,
+            behind_proxy: false,
+            throttle: Arc::default(),
+            scan,
+            facets: Arc::default(),
+            transcoder,
+        }
     }
 }
 
 pub fn router(state: AppState) -> Router {
+    // Pages are compressed; audio and images never are (they are
+    // compressed already, and ranges must stay byte-exact).
     Router::new()
         .route("/healthz", get(healthz))
-        .merge(web::routes(&state))
-        .layer(CompressionLayer::new())
+        .merge(web::routes(&state).layer(CompressionLayer::new()))
+        .merge(web::media_routes(&state))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

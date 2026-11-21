@@ -187,6 +187,14 @@ keeps focus; filters apply on change.
 - Never opens a library file for writing (a test asserts the server
   process cannot, with a read-only mount in the smoke test).
 
+**Done 2026-11-21** (decision 33). MP3 gapless verified with the image's
+ffmpeg and real LAME: exact sample count, zero offset. Tests (114 in all)
+over read-only library files: ranges, access, a planted symlink refused,
+FLAC bit-identical through the player stream, MP3 exact, Opus and MP3
+transcodes, a shared job for concurrent listeners, eviction, the 503
+without ffmpeg. Chromium's MSE accepts the player stream and buffers the
+exact length.
+
 ## Step 8: the web player
 
 - Queue (play album from disc 1 or any track, play next, add to queue,

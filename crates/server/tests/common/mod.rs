@@ -40,8 +40,10 @@ impl Db {
     pub fn state(&self) -> AppState {
         let cache = std::env::temp_dir().join(format!("cdrack-test-cache-{}", self.name));
         std::fs::create_dir_all(&cache).unwrap();
+        let ffmpeg = std::env::var("CDRACK_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
         AppState {
             cookie_secure: false,
+            transcoder: std::sync::Arc::new(cdrack_server::transcode::Transcoder::new(ffmpeg, cache.clone(), 0, 2)),
             ..AppState::new(self.pool.clone(), cdrack_server::scan::Settings { cache_dir: cache, workers: 2 })
         }
     }

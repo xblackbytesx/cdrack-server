@@ -30,8 +30,8 @@ the ladder, album regrouping, artists, covers with accents, the
 `library`, `scan` and `report` commands (decision 29). Waiting on the
 owner: run `report` on the real library. Step 4 (accounts, libraries,
 admin pages) built (decision 30). Step 5 (design system and shell) built
-(decision 31). Step 6 (browse and search) built (decision 32). Next: step
-7 (streaming and transcoding).
+(decision 31). Step 6 (browse and search) built (decision 32). Step 7
+(streaming) built (decision 33). Next: step 8 (the web player).
 
 ## Architecture (planned)
 
@@ -91,7 +91,8 @@ Runtime: `DATABASE_URL`, `CDRACK_BIND` (`0.0.0.0:8080`), `CDRACK_CACHE_DIR`
 (`/cache`, must take a write or the server refuses to start),
 `CDRACK_ALLOW_FILE_WRITES` (off), `CDRACK_SCAN_INTERVAL` (`1h`, or `off`),
 `CDRACK_SCAN_WORKERS` (4), `CDRACK_COOKIE_SECURE` (on),
-`CDRACK_BEHIND_PROXY` (off). Commands: `serve` (default), `user add <name>
+`CDRACK_BEHIND_PROXY` (off), `CDRACK_FFMPEG` (`ffmpeg`),
+`CDRACK_TRANSCODE_CACHE` (`20G`), `CDRACK_TRANSCODE_JOBS` (2). Commands: `serve` (default), `user add <name>
 [--admin]`, `user reset`, `user list`, `library add`, `library list`,
 `scan [<library>]`, `report <folder>` (no database). The library is mounted read-only at
 `/music`. Traefik's gzip middleware is left off in `deploy/`: audio must
@@ -270,7 +271,8 @@ Settled 2026-11-20 by the spikes:
       FLAC in fMP4. With the spike's synthetic encoder a hole of about
       10 ms remained in both browsers, the same shape, so it points at the
       test file, not the engine; verify in step 7 with the image's ffmpeg
-      and real LAME files before calling MP3 gapless.
+      and real LAME files before calling MP3 gapless. Settled in step 7:
+      exact (decision 33).
     - Opus on the web is not gapless: Chromium clicks at the boundary, Zen
       clicks repeatedly there (WebM and fMP4 alike). The web player
       defaults to Original; Opus and MP3 320 stay selectable as data
@@ -491,6 +493,40 @@ Settled 2026-11-20 and 21 in step 6 (browse and search):
       join made the planner sort the whole catalog: 185 ms down to 43),
       indexes matching the orderings, precomputed artist lists, and the
       facet cache. `tests/perf_pg.rs` keeps it honest.
+
+Settled 2026-11-21 in step 7 (streaming):
+
+33. **Streaming and transcoding.**
+    - One route, `/stream/{track}/{original|player|opus|mp3}`, for readers
+      of the track's library only; the file must resolve inside its
+      library folder (a symlink planted later reaches nothing else). Audio
+      and cover routes sit outside the compression layer; pages keep it.
+    - Original: the file as it is, with ranges and conditional requests
+      (tower-http `ServeFile`), opened read-only.
+    - Player (decision 24): FLAC in fragmented MP4. FLAC is copied; MP3
+      and others are decoded by ffmpeg and encoded to FLAC. Measured with
+      the image's ffmpeg (5.1.9, bookworm) and real libmp3lame: decoded MP3
+      has exactly the encoded samples and lines up at offset 0 (three
+      lengths, a sweep signal); a FLAC through the player stream decodes
+      bit-identical; Chromium's MSE accepts both streams and buffers the
+      exact length. FFmpeg 5.1 refuses FLAC in MP4 without `-strict
+      experimental`; it is passed. MP3 gapless is no longer open.
+    - Opus 160 kbps (WebM) and MP3 320 kbps on request; an MP3 asked as
+      MP3, or an Opus file asked as Opus, is the original (MPEG-1 Layer
+      III cannot exceed 320 kbps; lofty's bitrate estimate reads a little
+      high, so it is not consulted).
+    - The transcoder: one ffmpeg per (audio identity, profile); its stdout
+      goes to a `.part` file that every listener reads as it grows, so a
+      track starts playing at once and three listeners share one encode.
+      Finished files move into `<cache>/stream/<profile>/<xx>/<hash>.<ext>`
+      and are served with ranges; reading marks them used; past
+      `CDRACK_TRANSCODE_CACHE` the least recently used go (the file just
+      made stays). At most `CDRACK_TRANSCODE_JOBS` encodes run at once.
+      ffmpeg gets an argument list (no shell), `file:` inputs and a
+      file-only protocol whitelist. Without a runnable ffmpeg, transcodes
+      answer 503 and originals still play.
+    - Tests run against read-only library files and check them unchanged;
+      CI installs ffmpeg so the decode checks run there too.
 
 ## Roadmap
 

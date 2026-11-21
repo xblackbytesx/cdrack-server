@@ -17,6 +17,21 @@ pub fn pcm(seed: u32, frames: usize) -> Vec<i32> {
     out
 }
 
+/// A stereo sweep from 200 Hz to 4 kHz: unlike a steady tone it lines up
+/// with itself at exactly one offset, so a shifted decode shows.
+pub fn sweep(frames: usize) -> Vec<i32> {
+    let t_total = frames as f64 / f64::from(RATE);
+    let mut out = Vec::with_capacity(frames * 2);
+    for i in 0..frames {
+        let t = i as f64 / f64::from(RATE);
+        let phase = std::f64::consts::TAU * (200.0 * t + 3800.0 / (2.0 * t_total) * t * t);
+        let s = (phase.sin() * 9000.0) as i32;
+        out.push(s);
+        out.push(s / 2);
+    }
+    out
+}
+
 fn flac_stream(samples: &[i32]) -> Vec<u8> {
     use flacenc::component::BitRepr;
     use flacenc::error::Verify;
@@ -38,7 +53,12 @@ fn block(kind: u8, body: &[u8]) -> Vec<u8> {
 /// A FLAC file with these Vorbis comments and, optionally, an embedded
 /// front cover.
 pub fn flac(seed: u32, frames: usize, comments: &[(&str, &str)], picture: Option<&[u8]>) -> Vec<u8> {
-    let raw = flac_stream(&pcm(seed, frames));
+    flac_from(&pcm(seed, frames), comments, picture)
+}
+
+/// A FLAC file of these interleaved stereo samples.
+pub fn flac_from(samples: &[i32], comments: &[(&str, &str)], picture: Option<&[u8]>) -> Vec<u8> {
+    let raw = flac_stream(samples);
     assert_eq!(&raw[..4], b"fLaC");
     // Keep STREAMINFO, drop whatever else the encoder wrote, add ours.
     let mut pos = 4;
@@ -90,6 +110,13 @@ pub fn flac(seed: u32, frames: usize, comments: &[(&str, &str)], picture: Option
 
 /// MP3 audio with a LAME header (no tags yet) and how many samples it holds.
 pub fn mp3_audio(seed: u32, frames: usize) -> Vec<u8> {
+    mp3_from(&pcm(seed, frames))
+}
+
+/// MP3 (LAME, 320 kbps, with its gapless header) of these interleaved
+/// stereo samples.
+pub fn mp3_from(samples: &[i32]) -> Vec<u8> {
+    let frames = samples.len() / 2;
     use mp3lame_encoder::{Bitrate, Builder, FlushGap, InterleavedPcm, Quality};
     let mut enc = Builder::new()
         .expect("lame")
@@ -105,7 +132,7 @@ pub fn mp3_audio(seed: u32, frames: usize) -> Vec<u8> {
         .unwrap()
         .build()
         .unwrap();
-    let pcm16: Vec<i16> = pcm(seed, frames).iter().map(|s| *s as i16).collect();
+    let pcm16: Vec<i16> = samples.iter().map(|s| *s as i16).collect();
     // LAME treats a zero-capacity buffer as unlimited: always reserve.
     let mut out = Vec::with_capacity(mp3lame_encoder::max_required_buffer_size(frames) + 7200);
     enc.encode_to_vec(InterleavedPcm(&pcm16), &mut out).unwrap();
