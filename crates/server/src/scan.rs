@@ -143,7 +143,12 @@ pub async fn scan_library(pool: &PgPool, library_id: i64, settings: &Settings) -
     };
     lock.close().await.ok();
     finished?;
-    result.map(Outcome::Done)
+    let summary = result?;
+    // New or changed audio gets its ReplayGain measured (phase 2 step 6).
+    if let Err(e) = crate::jobs::enqueue_replay_gain(pool, library_id).await {
+        tracing::warn!(library = library_id, error = %e, "queueing ReplayGain failed");
+    }
+    Ok(Outcome::Done(summary))
 }
 
 struct Root {

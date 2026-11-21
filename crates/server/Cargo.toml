@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+# ReplayGain (decision 36): symphonia decodes, ebur128 measures.
+symphonia = { version = "0.6.1", features = ["mp3", "aac", "isomp4"] }
+ebur128 = "0.1.11"
+# The measuring thread runs at low priority (setpriority).
+libc = "0.2"
 cdrack-core.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true

@@ -76,6 +76,23 @@ async fn main() -> Result<()> {
             if stale > 0 {
                 tracing::warn!(count = stale, "scans interrupted by the last shutdown; the next scan picks up");
             }
+            // ReplayGain: jobs a shutdown cut short go back in the queue;
+            // every library's albums that need measuring are queued.
+            let back = cdrack_server::jobs::requeue_interrupted(&pool).await?;
+            if back > 0 {
+                tracing::info!(count = back, "measuring jobs resumed");
+            }
+            let runner = if cfg.job_workers > 0 {
+                let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM libraries").fetch_all(&pool).await?;
+                for id in ids {
+                    cdrack_server::jobs::enqueue_replay_gain(&pool, id).await?;
+                }
+                tracing::info!(workers = cfg.job_workers, "ReplayGain measuring on (CDRACK_JOB_WORKERS)");
+                cdrack_server::jobs::spawn(pool.clone(), cfg.job_workers, Some(cfg.ffmpeg.clone()))
+            } else {
+                tracing::info!("ReplayGain measuring off (CDRACK_JOB_WORKERS=0)");
+                std::sync::Arc::default()
+            };
             match cfg.scan_interval {
                 Some(every) => {
                     tracing::info!(every = ?every, "scheduled scans on");
@@ -96,6 +113,8 @@ async fn main() -> Result<()> {
                 cookie_secure: cfg.cookie_secure,
                 behind_proxy: cfg.behind_proxy,
                 allow_file_writes: cfg.allow_file_writes,
+                jobs: runner,
+                jobs_on: cfg.job_workers > 0,
                 transcoder: std::sync::Arc::new(cdrack_server::transcode::Transcoder::new(
                     cfg.ffmpeg.clone(),
                     cfg.cache_dir.clone(),

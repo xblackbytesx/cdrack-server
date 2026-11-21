@@ -60,6 +60,7 @@ scan makes the thumbnails again and transcodes are made on demand.
 | `CDRACK_TRANSCODE_CACHE` | `20G` | transcode cache size (`500M`, `20G`, `0` for no cap) |
 | `CDRACK_TRANSCODE_JOBS` | `2` | ffmpeg encodes at a time |
 | `CDRACK_FFMPEG` | `ffmpeg` | the ffmpeg binary (the image ships one) |
+| `CDRACK_JOB_WORKERS` | `1` | albums measured for ReplayGain at a time, at the lowest CPU priority (`0` turns measuring off) |
 | `CDRACK_ALLOW_FILE_WRITES` | `false` | writing tags to files (also needs a read-write mount, below) |
 | `RUST_LOG` | `info` | log level |
 

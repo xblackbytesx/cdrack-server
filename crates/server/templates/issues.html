@@ -6,6 +6,25 @@
 {% if let Some(m) = notice %}<p class="notice" role="status">{{ m }}</p>{% endif %}
 <p class="hint">What the scans found. Each fix goes through the editor, so you review it before it applies.</p>
 
+<section class="panel" aria-labelledby="rg-title">
+  <h2 id="rg-title">ReplayGain</h2>
+  <p>{{ rg.measured }} of {{ rg.tracks }} tracks measured{% if rg.failed > 0 %}, {{ rg.failed }} could not be{% endif %}{% if rg.queued + rg.running > 0 %}; {{ rg.queued + rg.running }} {% if rg.queued + rg.running == 1 %}album{% else %}albums{% endif %} to go{% endif %}.</p>
+  {% if !measuring %}<p class="hint">Measuring is off on this server (<code>CDRACK_JOB_WORKERS=0</code>); queued albums wait.</p>{% endif %}
+  <p class="hint">Measured in the background (EBU R128, true peak, -18 LUFS) and kept in CDRack, never written into your files unless you write them. The player uses them where a file has no ReplayGain of its own.</p>
+  <form method="post" action="/libraries/{{ library }}/replaygain/source" class="inline-form">
+    <fieldset class="choice-group">
+      <legend class="hint">Where a file has its own ReplayGain</legend>
+      <label class="choice"><input type="radio" name="source" value="files"{% if !computed %} checked{% endif %}> Use the file's</label>
+      <label class="choice"><input type="radio" name="source" value="computed"{% if computed %} checked{% endif %}> Use CDRack's measurement</label>
+    </fieldset>
+    <button type="submit">Save</button>
+  </form>
+  <div class="button-row">
+    <form method="post" action="/libraries/{{ library }}/replaygain/measure" class="inline-form"><button type="submit">Measure what is missing now</button></form>
+    <form method="post" action="/libraries/{{ library }}/replaygain/measure" class="inline-form"><input type="hidden" name="all" value="yes"><button type="submit">Measure everything again</button></form>
+  </div>
+</section>
+
 <section class="panel" aria-labelledby="albums-title">
   <h2 id="albums-title">Albums to look at ({{ i.albums.len() }})</h2>
   {% if i.albums.is_empty() %}<p class="empty-state">Nothing to report.</p>{% else %}

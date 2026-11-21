@@ -68,7 +68,15 @@ pub fn flac_from(samples: &[i32], comments: &[(&str, &str)], picture: Option<&[u
         let kind = raw[pos] & 0x7f;
         let len = usize::from(raw[pos + 1]) << 16 | usize::from(raw[pos + 2]) << 8 | usize::from(raw[pos + 3]);
         if kind == 0 {
-            streaminfo = Some(raw[pos + 4..pos + 4 + len].to_vec());
+            let mut si = raw[pos + 4..pos + 4 + len].to_vec();
+            // flacenc counts the short last block in the minimum block
+            // size; the format excludes it (libFLAC writes min = max), and
+            // symphonia refuses the stream otherwise.
+            if si[0..2] < si[2..4] {
+                let max = [si[2], si[3]];
+                si[0..2].copy_from_slice(&max);
+            }
+            streaminfo = Some(si);
         }
         pos += 4 + len;
         if last {

@@ -205,6 +205,8 @@ is missing). FLAC and MP3 only, as S3 settled.
 
 ## Step 6: the ReplayGain job
 
+**Done 2026-11-21** (decision 42).
+
 - A jobs table and one background runner: at most `CDRACK_JOB_WORKERS`
   (default 1, the NAS also serves music) decodes at a time, at low
   priority, resumable after a restart, progress on the library page.

@@ -5,7 +5,8 @@
 <p class="breadcrumb"><a href="/admin">Libraries</a></p>
 <h1>{{ d.summary.name }}</h1>
 {% include "_messages.html" %}
-<p>{{ d.summary.albums }} albums, {{ d.summary.tracks }} tracks, {{ d.summary.missing }} missing.</p>
+<p>{{ d.summary.albums }} albums, {{ d.summary.tracks }} tracks, {{ d.summary.missing }} missing.
+  ReplayGain measured for {{ rg.measured }} of {{ rg.tracks }}{% if rg.queued + rg.running > 0 %}, {{ rg.queued + rg.running }} {% if rg.queued + rg.running == 1 %}album{% else %}albums{% endif %} to go{% endif %}.</p>
 {% if d.summary.scanning %}<div hidden hx-get="/admin/libraries/{{ d.summary.id }}" hx-trigger="every 3s"></div>{% endif %}
 
 <section class="panel">

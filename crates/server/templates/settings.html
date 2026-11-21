@@ -29,7 +29,7 @@
       {% endfor %}
     </fieldset>
     <fieldset class="choice-group stacked-choices">
-      <legend class="hint">ReplayGain (uses the values in your files)</legend>
+      <legend class="hint">ReplayGain (from your files, or measured by CDRack)</legend>
       {% for (value, label) in replay_gains %}
       <label class="choice"><input type="radio" name="replay_gain" value="{{ value }}"{% if replay_gain == *value %} checked{% endif %}> {{ label }}</label>
       {% endfor %}

@@ -32,10 +32,23 @@ pub struct QueueItem {
     pub rg_album_peak: Option<f32>,
 }
 
+/// ReplayGain as the player uses it (phase 2 step 6): the file's values,
+/// or the computed ones where the file has none or the library prefers
+/// them. Gain and peak always come from the same source; a computed album
+/// gain only while the track is still on the album it was measured with.
 const ITEM: &str = "SELECT t.id, t.title, t.artist, a.title AS album, t.album_id, c.hash AS cover, c.accent, \
-     t.duration_ms, t.total_samples AS samples, t.sample_rate, t.codec, t.rg_track_gain, t.rg_track_peak, \
-     t.rg_album_gain, t.rg_album_peak \
-     FROM tracks t LEFT JOIN albums a ON a.id = t.album_id LEFT JOIN covers c ON c.id = a.cover_id";
+     t.duration_ms, t.total_samples AS samples, t.sample_rate, t.codec, \
+     CASE WHEN rt.use THEN rg.track_gain ELSE t.rg_track_gain END AS rg_track_gain, \
+     CASE WHEN rt.use THEN rg.track_peak ELSE t.rg_track_peak END AS rg_track_peak, \
+     CASE WHEN ra.use THEN rg.album_gain ELSE t.rg_album_gain END AS rg_album_gain, \
+     CASE WHEN ra.use THEN rg.album_peak ELSE t.rg_album_peak END AS rg_album_peak \
+     FROM tracks t JOIN libraries l ON l.id = t.library_id \
+     LEFT JOIN albums a ON a.id = t.album_id LEFT JOIN covers c ON c.id = a.cover_id \
+     LEFT JOIN replay_gain rg ON rg.track_id = t.id AND rg.identity = t.identity AND rg.error IS NULL \
+     CROSS JOIN LATERAL (SELECT rg.track_gain IS NOT NULL \
+       AND (t.rg_track_gain IS NULL OR l.replay_gain_source = 'computed') AS use) rt \
+     CROSS JOIN LATERAL (SELECT rg.album_gain IS NOT NULL AND rg.album_id = t.album_id \
+       AND (t.rg_album_gain IS NULL OR l.replay_gain_source = 'computed') AS use) ra";
 
 fn fail(e: impl std::fmt::Display) -> Response {
     tracing::error!(error = %e, "api");

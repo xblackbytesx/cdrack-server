@@ -109,6 +109,7 @@ struct LibraryPage {
     users: Vec<Listed>,
     notice: Option<&'static str>,
     error: Option<String>,
+    rg: crate::jobs::Progress,
 }
 
 impl LibraryPage {
@@ -143,8 +144,12 @@ async fn library_view(
         Ok(u) => u,
         Err(e) => return internal(e),
     };
+    let rg = match crate::jobs::progress(&st.pool, id).await {
+        Ok(p) => p,
+        Err(e) => return internal(e),
+    };
     let status = if error.is_some() { StatusCode::UNPROCESSABLE_ENTITY } else { StatusCode::OK };
-    render_status(status, &LibraryPage { nav: Nav::of(&me.user), d, users, notice, error })
+    render_status(status, &LibraryPage { nav: Nav::of(&me.user), d, users, notice, error, rg })
 }
 
 pub async fn library_page(

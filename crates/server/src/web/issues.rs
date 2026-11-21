@@ -36,6 +36,9 @@ struct IssuesPage {
     library: i64,
     name: String,
     i: Issues,
+    rg: crate::jobs::Progress,
+    computed: bool,
+    measuring: bool,
 }
 
 pub async fn page(
@@ -51,12 +54,74 @@ pub async fn page(
     let notice = match d.done.as_deref() {
         Some("relinked") => Some("Relinked. The track plays from its new file and keeps its edits and history."),
         Some("purged") => Some("Purged."),
+        Some("rg-source") => Some("Saved: the player uses that ReplayGain from now on."),
+        Some("rg-queued") => Some("Queued. Albums are measured one by one in the background."),
         _ => None,
     };
-    match issues::issues(&st.pool, me.user.id, library).await {
-        Ok(i) => render(&IssuesPage { nav: Nav::of(&me.user), notice, library, name, i }),
-        Err(e) => issue_error(&me, e),
+    let i = match issues::issues(&st.pool, me.user.id, library).await {
+        Ok(i) => i,
+        Err(e) => return issue_error(&me, e),
+    };
+    let rg = match crate::jobs::progress(&st.pool, library).await {
+        Ok(p) => p,
+        Err(e) => return internal(e),
+    };
+    let computed: bool = match sqlx::query_scalar("SELECT replay_gain_source = 'computed' FROM libraries WHERE id = $1")
+        .bind(library)
+        .fetch_one(&st.pool)
+        .await
+    {
+        Ok(c) => c,
+        Err(e) => return internal(e),
+    };
+    let measuring = st.jobs_on;
+    render(&IssuesPage { nav: Nav::of(&me.user), notice, library, name, i, rg, computed, measuring })
+}
+
+#[derive(Deserialize)]
+pub struct SourceForm {
+    source: String,
+}
+
+/// Which ReplayGain the player uses where a file has its own.
+pub async fn rg_source(
+    State(st): State<AppState>,
+    me: WebUser,
+    Path(library): Path<i64>,
+    Form(f): Form<SourceForm>,
+) -> Response {
+    match crate::jobs::set_source(&st.pool, me.user.id, library, f.source == "computed").await {
+        Ok(true) => Redirect::to(&format!("/libraries/{library}/issues?done=rg-source")).into_response(),
+        Ok(false) => issue_error(&me, IssueError::NotFound),
+        Err(e) => internal(e),
     }
+}
+
+#[derive(Deserialize)]
+pub struct MeasureForm {
+    all: Option<String>,
+}
+
+/// Queue what needs measuring, or (with `all`) everything again.
+pub async fn rg_measure(
+    State(st): State<AppState>,
+    me: WebUser,
+    Path(library): Path<i64>,
+    Form(f): Form<MeasureForm>,
+) -> Response {
+    if let Err(e) = issues::owned(&st.pool, me.user.id, library).await {
+        return issue_error(&me, e);
+    }
+    let queued = if f.all.as_deref() == Some("yes") {
+        crate::jobs::remeasure(&st.pool, library).await
+    } else {
+        crate::jobs::enqueue_replay_gain(&st.pool, library).await
+    };
+    if let Err(e) = queued {
+        return internal(e);
+    }
+    st.jobs.wake.notify_one();
+    Redirect::to(&format!("/libraries/{library}/issues?done=rg-queued")).into_response()
 }
 
 #[derive(Template)]

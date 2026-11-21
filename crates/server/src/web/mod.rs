@@ -59,6 +59,8 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/edits", get(edit::edits))
         .route("/libraries/{id}/issues", get(issues::page))
         .route("/libraries/{id}/compare", get(issues::compare))
+        .route("/libraries/{id}/replaygain/source", post(issues::rg_source))
+        .route("/libraries/{id}/replaygain/measure", post(issues::rg_measure))
         .route("/libraries/{id}/missing/{track}", get(issues::missing))
         .route("/libraries/{id}/missing/{track}/relink", post(issues::relink))
         .route("/libraries/{id}/missing/{track}/purge", post(issues::purge))

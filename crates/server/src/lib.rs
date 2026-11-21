@@ -9,7 +9,9 @@ pub mod cli;
 pub mod config;
 pub mod editor;
 pub mod issues;
+pub mod jobs;
 pub mod libraries;
+pub mod loudness;
 pub mod probe;
 pub mod report;
 pub mod scan;
@@ -67,6 +69,10 @@ pub struct AppState {
     pub transcoder: Arc<transcode::Transcoder>,
     /// `CDRACK_ALLOW_FILE_WRITES`: the write-back action may run (decision 4).
     pub allow_file_writes: bool,
+    /// Wakes the background job runners (none run without `spawn`).
+    pub jobs: Arc<jobs::Runner>,
+    /// `CDRACK_JOB_WORKERS` above 0: runners measure in the background.
+    pub jobs_on: bool,
 }
 
 impl AppState {
@@ -81,6 +87,8 @@ impl AppState {
             facets: Arc::default(),
             transcoder,
             allow_file_writes: false,
+            jobs: Arc::default(),
+            jobs_on: false,
         }
     }
 }

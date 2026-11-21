@@ -48,7 +48,8 @@ Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`; step 0
 apply, history, revert) built, decision 38; step 3 (the editor, covers
 included) built, decision 39; step 4 (issues, relink, purge) built,
 decision 40; step 5 (write to files and the leftover cleanup) built,
-decision 41. Phase 2 steps 6 (ReplayGain) and 7 (lyrics) are next. v0.1.1 fixed the
+decision 41. Step 6 (the ReplayGain job) built, decision 42; step 7
+(lyrics) is next. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -83,6 +84,8 @@ a week of household use.
 - `cdrack-server`: storage (sqlx, Postgres), scanner, jobs, streaming and
   transcoding, auth, the web app (askama templates + HTMX), the API. The
   binary. Built: `probe` (lofty reader), `walk`, `scan`, `art`, `report`,
+  `loudness` (decode and measure, EBU R128), `jobs` (the background
+  ReplayGain queue and runners),
   `write` (one file's tags, edited in memory, checked, replaced
   atomically; undo), `writeback` (batches, journal, catalog in step),
   `changesets` (the owner's edits: stage, apply, revert), `editor`
@@ -121,7 +124,8 @@ Runtime: `DATABASE_URL`, `CDRACK_BIND` (`0.0.0.0:8080`), `CDRACK_CACHE_DIR`
 `CDRACK_ALLOW_FILE_WRITES` (off), `CDRACK_SCAN_INTERVAL` (`1h`, or `off`),
 `CDRACK_SCAN_WORKERS` (4), `CDRACK_COOKIE_SECURE` (on),
 `CDRACK_BEHIND_PROXY` (off), `CDRACK_FFMPEG` (`ffmpeg`),
-`CDRACK_TRANSCODE_CACHE` (`20G`), `CDRACK_TRANSCODE_JOBS` (2). Commands: `serve` (default), `user add <name>
+`CDRACK_TRANSCODE_CACHE` (`20G`), `CDRACK_TRANSCODE_JOBS` (2),
+`CDRACK_JOB_WORKERS` (1; ReplayGain measuring, `0` off). Commands: `serve` (default), `user add <name>
 [--admin]`, `user reset`, `user list`, `library add`, `library list`,
 `scan [<library>]`, `report <folder>` (no database). The library is mounted read-only at
 `/music`. Traefik's gzip middleware is left off in `deploy/`: audio must
@@ -962,6 +966,40 @@ Settled 2026-11-21 in phase 2 step 5 (write to files):
       copies, every field reading as before or as taken. The journal keeps
       the removed tail (`tail_before`, migration 0012), so undo puts the
       exact bytes back; cleanups show in the write history.
+
+Settled 2026-11-21 in phase 2 step 6 (the ReplayGain job):
+
+42. **ReplayGain measuring, as built.**
+    - `loudness`: symphonia 0.6.1 (FLAC, MP3, AAC in MP4, Vorbis) decodes
+      to f32, ebur128 measures integrated loudness and true peak (S4);
+      gain = -18 LUFS minus loudness, none for silence; album loudness
+      over all its tracks' measurements (`loudness_global_multiple`, every
+      disc, decision 21), album peak the loudest track's. EBU R128's
+      relative gate applies to albums too: a track far quieter than the
+      rest does not pull the album gain (checked). The EBU Tech 3341 tone
+      (1 kHz, -23 dBFS) reads -23.0 LUFS (test). What symphonia cannot
+      read is decoded by the image's ffmpeg instead (pipe, `file:` input,
+      file-only protocols); found because symphonia refuses a FLAC whose
+      STREAMINFO counts the short last block in its minimum block size
+      (the test encoder wrote that; the fixtures now follow the spec).
+    - `replay_gain` per track (identity measured, track and album gain and
+      peak, the album and its track set, algorithm, error), never in the
+      files (decision 9) unless written through step 5 later.
+    - `jobs`: one album per job; queued after every scan and at start for
+      albums with a track unmeasured, measured from other audio, with
+      another algorithm, or on a changed album; on demand from the owner's
+      issues page (what is missing, or everything again). A track that
+      cannot be measured keeps its error and is not retried until its
+      audio changes. `CDRACK_JOB_WORKERS` (default 1, `0` off) runners,
+      each album on a fresh thread at nice 19; running jobs go back in the
+      queue at start.
+    - The player (`/api/queue`) gets the file's ReplayGain where it has
+      one, else the computed; the owner may prefer computed for a library
+      (`libraries.replay_gain_source`). Gain and peak always come from one
+      source; a computed album gain only while the track is on the album
+      it was measured with.
+    - Progress (measured, could not be, albums to go) on the owner's issues
+      page and the admin's library page.
 
 ## Roadmap
 

@@ -34,6 +34,9 @@ pub struct Config {
     pub transcode_cache: u64,
     /// `CDRACK_TRANSCODE_JOBS`, default 2: ffmpeg runs at a time.
     pub transcode_jobs: usize,
+    /// `CDRACK_JOB_WORKERS`, default 1: albums measured for ReplayGain at
+    /// a time, at the lowest CPU priority (`0`: no measuring).
+    pub job_workers: usize,
 }
 
 impl Config {
@@ -56,6 +59,14 @@ impl Config {
                     .ok()
                     .filter(|n| (1..=32).contains(n))
                     .with_context(|| format!("CDRACK_TRANSCODE_JOBS must be 1 to 32, not {v:?}"))?,
+            },
+            job_workers: match var("CDRACK_JOB_WORKERS") {
+                None => 1,
+                Some(v) => v
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| *n <= 16)
+                    .with_context(|| format!("CDRACK_JOB_WORKERS must be 0 to 16, not {v:?}"))?,
             },
             cookie_secure: switch("CDRACK_COOKIE_SECURE", var("CDRACK_COOKIE_SECURE").as_deref(), true)?,
             behind_proxy: switch("CDRACK_BEHIND_PROXY", var("CDRACK_BEHIND_PROXY").as_deref(), false)?,
