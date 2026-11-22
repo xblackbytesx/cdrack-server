@@ -56,7 +56,7 @@ switches). Phase 2 closes on the owner's exit criteria in the plan. Phase 3
 planned 2026-11-22 in `docs/plan-phase-3.md` (listens, likes, playlists,
 friends, smart playlists, Last.fm, stats); step 0 settled the same day
 (decisions 44 to 49); step 1 (the listen log) built, decision 50; step 2 (likes) built,
-decision 51. v0.1.1 fixed the
+decision 51; step 3 (manual playlists) built, decision 52. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -1120,6 +1120,34 @@ Settled 2026-11-22 in phase 3 step 2 (likes):
     - The Liked page (`/liked`, in the navigation and linked from home for
       phones): liked albums, then liked songs with play and shuffle.
     - Checked in headless Chromium at 360 and 1280 px in both themes.
+
+Settled 2026-11-22 in phase 3 step 3 (manual playlists):
+
+52. **Manual playlists, as built.**
+    - `playlists` (owner, name, description, scope, collaborative, kind,
+      rules for step 5) and `playlist_tracks` (position, track, who added
+      it); a track may appear more than once, at most 10000 entries;
+      positions are renumbered in one statement (uniqueness checked at
+      commit). `playlists::access` alone decides who sees and changes a
+      playlist (decision 47; the friends scope opens with step 4).
+    - One "Add to playlist" dialog (`base.html`, run by `app.js`) for the
+      buttons on track rows, the album header (the whole album, in order)
+      and the player bar: it lists the playlists the account may add to,
+      adds to one, or makes a new one and adds to it (`/api/playlists`).
+      Only tracks the account may read are added.
+    - The playlist page: a mosaic of up to four album covers, play and
+      shuffle (from any row, missing files left out), the rows as on album
+      pages, and for those who may edit: a drag handle (browser drag and
+      drop, then the page again from the server), up and down buttons
+      (plain forms: keyboard and touch), remove. Moves name the entry
+      whose place is taken, not an index, so entries hidden from a viewer
+      (decision 46) do not shift them. The owner renames, describes and
+      deletes (a ticked confirmation).
+    - "Playlists" in the navigation and from home; the list page makes a
+      new one by name.
+    - Checked in headless Chromium at 360 and 1280 px in both themes:
+      create from the dialog, add an album, drag, the up button, play from
+      a row.
 
 ## Roadmap
 

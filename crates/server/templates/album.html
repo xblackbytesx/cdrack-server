@@ -2,6 +2,7 @@
 {%- import "_icons.html" as icons -%}
 {%- import "_select.html" as sel -%}
 {%- import "_like.html" as like -%}
+{%- import "_cards.html" as cards -%}
 {% block title %}{{ a.card.title() }} · CDRack{% endblock %}
 {% block main_attrs %}{% if let Some(x) = a.card.accent %}data-accent="{{ x }}"{% endif %}{% endblock %}
 {% block content %}
@@ -20,6 +21,7 @@
       <button type="button" class="icon-button" data-play-album="{{ a.card.id }}" data-shuffle="on" aria-label="Shuffle play">{% call icons::icon("shuffle") %}{% endcall %}</button>
       <button type="button" class="icon-button" data-queue-album="{{ a.card.id }}" data-mode="add" aria-label="Add to queue">{% call icons::icon("plus") %}{% endcall %}</button>
       {% call like::like_button("album", a.card.id, a.card.title(), album_liked) %}{% endcall %}
+      {% call cards::add_button(self.ids(), a.card.title()) %}{% endcall %}
       {% if editable %}
       <form method="post" action="/selection" class="inline-form">
         <input type="hidden" name="op" value="replace"><input type="hidden" name="go" value="edit">
@@ -53,6 +55,7 @@
       </div>
       <span class="track-actions">
         {% call like::like_button("track", t.id, t.title(), self.is_liked(t.id)) %}{% endcall %}
+        {% call cards::add_button(t.id, t.title()) %}{% endcall %}
         <button type="button" class="icon-button" data-queue-tracks="{{ t.id }}" data-mode="next" aria-label="Play {{ t.title() }} next">{% call icons::icon("play-next") %}{% endcall %}</button>
         <button type="button" class="icon-button" data-queue-tracks="{{ t.id }}" data-mode="add" aria-label="Add {{ t.title() }} to the queue">{% call icons::icon("plus") %}{% endcall %}</button>
       </span>

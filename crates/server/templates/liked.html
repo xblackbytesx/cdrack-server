@@ -32,6 +32,7 @@
       </div>
       <span class="track-actions">
         {% call like::like_button("track", t.id, t.title(), self.is_liked(t.id)) %}{% endcall %}
+        {% call cards::add_button(t.id, t.title()) %}{% endcall %}
         <button type="button" class="icon-button" data-queue-tracks="{{ t.id }}" data-mode="next" aria-label="Play {{ t.title() }} next">{% call icons::icon("play-next") %}{% endcall %}</button>
         <button type="button" class="icon-button" data-queue-tracks="{{ t.id }}" data-mode="add" aria-label="Add {{ t.title() }} to the queue">{% call icons::icon("plus") %}{% endcall %}</button>
       </span>

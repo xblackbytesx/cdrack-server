@@ -12,6 +12,7 @@ mod auth;
 mod browse;
 mod edit;
 mod issues;
+mod playlists;
 pub mod session;
 mod stream;
 mod writes;
@@ -51,6 +52,14 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/api/likes", post(api::like))
         .route("/api/likes/track/{id}", get(api::liked_track))
         .route("/liked", get(browse::liked))
+        .route("/api/playlists", get(playlists::api_editable).post(playlists::api_create))
+        .route("/api/playlists/{id}/tracks", post(playlists::api_add))
+        .route("/playlists", get(playlists::list).post(playlists::create))
+        .route("/playlists/{id}", get(playlists::show))
+        .route("/playlists/{id}/rename", post(playlists::rename))
+        .route("/playlists/{id}/delete", post(playlists::delete))
+        .route("/playlists/{id}/entries/{entry}/remove", post(playlists::remove))
+        .route("/playlists/{id}/entries/{entry}/move", post(playlists::move_entry))
         .route("/tracks/{id}/lyrics", get(edit::lyrics_page).post(edit::lyrics_save))
         .route("/design", get(auth::design))
         .route("/selection", post(edit::select))

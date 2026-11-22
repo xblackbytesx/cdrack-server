@@ -88,6 +88,132 @@ document.addEventListener("click", async (ev) => {
   }
 });
 
+// "Add to playlist" (phase 3 step 3): one dialog for every add button. It
+// lists the playlists the account may add to, adds to one, or makes a new
+// one and adds to it.
+const atp = document.getElementById("add-to-playlist");
+let atpTracks = [];
+
+async function postJson(url, body) {
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "same-origin",
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+
+function atpStatus(text) {
+  atp.querySelector(".atp-status").textContent = text;
+}
+
+function atpDone(name, added) {
+  atpStatus(added === 1 ? `Added to ${name}.` : `Added ${added} songs to ${name}.`);
+  setTimeout(() => atp.open && atp.close(), 1200);
+}
+
+async function openAtp(ids, what) {
+  atpTracks = ids;
+  atp.querySelector(".atp-what").textContent = what ? `Adding ${what}.` : "";
+  atpStatus("");
+  atp.querySelector("input[name=atp-name]").value = "";
+  const list = atp.querySelector(".atp-list");
+  list.replaceChildren();
+  atp.showModal();
+  try {
+    const r = await fetch("/api/playlists", { credentials: "same-origin" });
+    const lists = await r.json();
+    for (const p of lists) {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "atp-target";
+      b.dataset.atpTarget = String(p.id);
+      b.textContent = p.mine ? p.name : `${p.name} (${p.owner})`;
+      li.append(b);
+      list.append(li);
+    }
+  } catch (_) {
+    atpStatus("Your playlists could not be loaded.");
+  }
+}
+
+if (atp) {
+  document.addEventListener("click", async (ev) => {
+    const t = ev.target instanceof Element ? ev.target : null;
+    if (!t) return;
+    const open = t.closest("[data-add-to-playlist]");
+    if (open && open.dataset.addToPlaylist) {
+      ev.preventDefault();
+      const ids = open.dataset.addToPlaylist.split(",").map((x) => parseInt(x, 10)).filter(Boolean);
+      return openAtp(ids, open.dataset.what || "");
+    }
+    const target = t.closest("[data-atp-target]");
+    if (target) {
+      try {
+        const r = await postJson(`/api/playlists/${target.dataset.atpTarget}/tracks`, { tracks: atpTracks });
+        atpDone(target.textContent, r.added);
+      } catch (e) {
+        atpStatus(e.message);
+      }
+      return;
+    }
+    if (t.closest("[data-atp-create]")) {
+      const name = atp.querySelector("input[name=atp-name]").value.trim();
+      if (!name) return atpStatus("Give the new playlist a name.");
+      try {
+        const r = await postJson("/api/playlists", { name, tracks: atpTracks });
+        atpDone(name, r.added);
+      } catch (e) {
+        atpStatus(e.message);
+      }
+    }
+  });
+}
+
+// Reordering a playlist by dragging a row's handle; the up and down buttons
+// do the same without dragging (and on touch screens).
+let dragRow = null;
+document.addEventListener("dragstart", (ev) => {
+  const handle = ev.target instanceof Element ? ev.target.closest(".drag-handle") : null;
+  dragRow = handle ? handle.closest(".playlist-entry") : null;
+  if (!dragRow) return;
+  dragRow.dataset.dragging = "";
+  ev.dataTransfer.effectAllowed = "move";
+  ev.dataTransfer.setData("text/plain", dragRow.dataset.entry);
+});
+document.addEventListener("dragover", (ev) => {
+  const row = dragRow && ev.target instanceof Element ? ev.target.closest(".playlist-entry") : null;
+  if (!row || row === dragRow) return;
+  ev.preventDefault();
+  for (const r of document.querySelectorAll(".playlist-entry[data-drop]")) delete r.dataset.drop;
+  row.dataset.drop = "";
+});
+document.addEventListener("dragend", () => {
+  if (dragRow) delete dragRow.dataset.dragging;
+  for (const r of document.querySelectorAll(".playlist-entry[data-drop]")) delete r.dataset.drop;
+  dragRow = null;
+});
+document.addEventListener("drop", async (ev) => {
+  const row = dragRow && ev.target instanceof Element ? ev.target.closest(".playlist-entry") : null;
+  if (!row || row === dragRow) return;
+  ev.preventDefault();
+  const list = row.closest("[data-playlist]");
+  const r = await fetch(`/playlists/${list.dataset.playlist}/entries/${dragRow.dataset.entry}/move`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", "x-cdrack-drag": "1" },
+    body: `to=${encodeURIComponent(row.dataset.entry)}`,
+    credentials: "same-origin",
+  });
+  // The page again, with numbers and play order right.
+  if (r.ok && window.htmx) {
+    window.htmx.ajax("GET", location.pathname, { target: "#main", select: "#main", swap: "outerHTML" });
+  }
+});
+
 syncPage();
 syncSelecting();
 document.addEventListener("htmx:afterSettle", syncPage);

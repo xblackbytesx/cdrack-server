@@ -189,6 +189,11 @@ impl AlbumView {
     fn is_liked(&self, id: &i64) -> bool {
         self.liked.contains(id)
     }
+
+    /// The album's tracks in play order, for "add to playlist".
+    fn ids(&self) -> String {
+        self.a.discs.iter().flat_map(|d| d.tracks.iter().map(|t| t.id.to_string())).collect::<Vec<_>>().join(",")
+    }
 }
 
 /// For the tracks on a page: which the reader may edit, which are in their

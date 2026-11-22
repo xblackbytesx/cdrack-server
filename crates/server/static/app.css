@@ -841,7 +841,34 @@
   .like-button[aria-pressed="true"] .heart-on { display: contents; }
   .like-button[aria-pressed="true"] .heart-off { display: none; }
   .like-button[aria-pressed="true"] { color: var(--brand); }
-  .player-like[hidden] { display: none; }
+  .player-like[hidden], .player-add[hidden] { display: none; }
+
+  /* Playlists (phase 3 step 3). A cover from up to four album covers. */
+  .playlist-card .cover-art { background: var(--surface-sunken); }
+  .mosaic { display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
+  .mosaic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mosaic[data-count="1"], .mosaic[data-count="2"], .mosaic[data-count="3"] { grid-template-columns: 1fr; }
+  .mosaic[data-count="2"] img + img, .mosaic[data-count="3"] img + img { display: none; }
+  .playlist-description { margin: 0 0 var(--space-2xs); color: var(--text-muted); }
+  .playlist-entries[data-editable] .playlist-entry { grid-template-columns: 1.5rem 2.5rem minmax(0, 1fr) auto auto; }
+  .drag-handle { display: grid; place-items: center; color: var(--text-faint); cursor: grab; }
+  .playlist-entry[data-dragging] { opacity: 0.4; }
+  .playlist-entry[data-drop] { box-shadow: inset 0 2px 0 var(--brand); }
+  .playlist-entry[data-state="missing"] .track-title, .playlist-entry[data-state="missing"] .track-artist { color: var(--text-faint); text-decoration: line-through; }
+  .track-actions .inline-form { margin: 0; }
+  .playlist-delete { margin-block-start: var(--space-s); }
+
+  /* The "Add to playlist" dialog. */
+  .playlist-dialog { width: min(92vw, 26rem); border: none; border-radius: var(--radius-l); padding: var(--space-m); background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-overlay); }
+  .playlist-dialog::backdrop { background: oklch(0 0 0 / 0.5); }
+  .playlist-dialog h2 { margin-block-start: 0; }
+  .playlist-dialog-form { display: grid; gap: var(--space-xs); }
+  .atp-what, .atp-status { margin: 0; color: var(--text-muted); }
+  .atp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3xs); max-height: 40vh; overflow-y: auto; }
+  .atp-target { width: 100%; text-align: left; border-radius: var(--radius-m); border-color: transparent; }
+  .atp-target:hover { background: var(--surface); }
+  .atp-new { display: grid; gap: var(--space-3xs); font-weight: var(--weight-medium); }
+  .atp-new input { width: 100%; }
   .track-select input { width: 1.15rem; height: 1.15rem; }
   .album-select { margin-block: var(--space-xs); }
   .disc-heading .inline-form { margin: 0 0 0 var(--space-2xs); text-transform: none; letter-spacing: 0; font-weight: var(--weight-regular); }

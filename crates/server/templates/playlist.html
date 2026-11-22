@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{%- import "_icons.html" as icons -%}
+{%- import "_like.html" as like -%}
+{% block title %}{{ p.name }} · CDRack{% endblock %}
+{% block content %}
+<header class="hero">
+  <div class="hero-art mosaic" data-count="{{ p.covers.len() }}" aria-hidden="true">{% for h in p.covers %}<img src="/art/{{ h }}/512" alt="" width="256" height="256">{% endfor %}</div>
+  <div>
+    <p class="hero-kicker">Playlist{% if !p.access.owner %} by {{ p.owner }}{% endif %}</p>
+    <h1 class="hero-title"{% if p.name.chars().count() > 28 %} data-length="long"{% endif %}>{{ p.name }}</h1>
+    {% if let Some(d) = p.description %}<p class="playlist-description">{{ d }}</p>{% endif %}
+    <p class="hero-meta">{{ p.entries.len() }} {% if p.entries.len() == 1 %}song{% else %}songs{% endif %}, {{ length }}{% if p.hidden > 0 %} · {{ p.hidden }} from libraries you cannot read{% endif %}</p>
+    {% if !p.entries.is_empty() %}
+    <div class="hero-actions">
+      <button type="button" class="play-button is-hero" data-play-tracks="{{ self.ids() }}" aria-label="Play {{ p.name }}">{% call icons::icon("play") %}{% endcall %}</button>
+      <button type="button" class="icon-button" data-play-tracks="{{ self.ids() }}" data-shuffle="on" aria-label="Shuffle play">{% call icons::icon("shuffle") %}{% endcall %}</button>
+    </div>
+    {% endif %}
+  </div>
+</header>
+{% include "_messages.html" %}
+
+{% if p.entries.is_empty() %}<p class="empty-state">No songs yet. Use the add-to-playlist button on any song or album.</p>{% else %}
+<ol class="track-list playlist-entries" data-playlist="{{ p.id }}"{% if p.access.edit %} data-editable{% endif %}>
+  {% for e in p.entries %}
+  <li class="track-row playlist-entry" data-track-id="{{ e.track_id }}" data-entry="{{ e.entry }}"{% if e.missing %} data-state="missing"{% endif %}>
+    {% if p.access.edit %}<span class="drag-handle" draggable="true" aria-hidden="true" title="Drag to move">{% call icons::icon("drag") %}{% endcall %}</span>{% endif %}
+    {% if e.missing %}<span class="track-number" title="The file is missing">?</span>
+    {% else %}<button type="button" class="track-play" data-play-tracks="{{ self.ids() }}" data-index="{{ self.play_index(loop.index0) }}" aria-label="Play {{ e.title() }}"><span class="track-number">{{ loop.index }}</span>{% call icons::icon("play") %}{% endcall %}</button>{% endif %}
+    <div>
+      <p class="track-title">{{ e.title() }}</p>
+      <p class="track-artist">{% if let Some(a) = e.artist %}{{ a }}{% endif %}{% if let Some(al) = e.album %}{% if let Some(id) = e.album_id %} · <a href="/albums/{{ id }}">{{ al }}</a>{% endif %}{% endif %}{% if p.collaborative %}{% if let Some(by) = e.added_by %} · added by {{ by }}{% endif %}{% endif %}</p>
+    </div>
+    <span class="track-actions">
+      {% if p.access.edit %}
+      {% if let Some(prev) = self.prev(loop.index0) %}<form method="post" action="/playlists/{{ p.id }}/entries/{{ e.entry }}/move" class="inline-form"><input type="hidden" name="to" value="{{ prev }}"><button type="submit" class="icon-button" aria-label="Move {{ e.title() }} up">{% call icons::icon("arrow-up") %}{% endcall %}</button></form>{% endif %}
+      {% if let Some(next) = self.next(loop.index0) %}<form method="post" action="/playlists/{{ p.id }}/entries/{{ e.entry }}/move" class="inline-form"><input type="hidden" name="to" value="{{ next }}"><button type="submit" class="icon-button" aria-label="Move {{ e.title() }} down">{% call icons::icon("arrow-down") %}{% endcall %}</button></form>{% endif %}
+      <form method="post" action="/playlists/{{ p.id }}/entries/{{ e.entry }}/remove" class="inline-form"><button type="submit" class="icon-button" aria-label="Remove {{ e.title() }} from the playlist">{% call icons::icon("close") %}{% endcall %}</button></form>
+      {% endif %}
+    </span>
+    <span class="track-duration">{{ e.duration() }}</span>
+  </li>
+  {% endfor %}
+</ol>
+{% endif %}
+
+{% if p.access.owner %}
+<section class="panel" aria-labelledby="settings-title">
+  <h2 id="settings-title">Name and description</h2>
+  <form method="post" action="/playlists/{{ p.id }}/rename" class="stacked-form">
+    <label>Name <input name="name" value="{{ p.name }}" maxlength="100" required></label>
+    <label>Description <textarea name="description" rows="3" maxlength="1000">{% if let Some(d) = p.description %}{{ d }}{% endif %}</textarea></label>
+    <button type="submit">Save</button>
+  </form>
+  <form method="post" action="/playlists/{{ p.id }}/delete" class="stacked-form playlist-delete">
+    <label class="check"><input type="checkbox" required> Delete this playlist for good</label>
+    <button type="submit" class="danger-button">Delete playlist</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

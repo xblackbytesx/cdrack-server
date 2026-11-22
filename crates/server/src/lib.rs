@@ -15,6 +15,7 @@ pub mod likes;
 pub mod listens;
 pub mod loudness;
 pub mod lyrics;
+pub mod playlists;
 pub mod probe;
 pub mod report;
 pub mod scan;

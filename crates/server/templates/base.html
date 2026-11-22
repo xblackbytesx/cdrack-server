@@ -33,6 +33,7 @@
       <a class="nav-link" href="/albums">{% call icons::icon("library") %}{% endcall %}Albums</a>
       <a class="nav-link" href="/artists">{% call icons::icon("people") %}{% endcall %}Artists</a>
       <a class="nav-link" href="/liked">{% call icons::icon("heart") %}{% endcall %}Liked</a>
+      <a class="nav-link" href="/playlists">{% call icons::icon("playlist-add") %}{% endcall %}Playlists</a>
       {% if n.owns_library %}<a class="nav-link" href="/edits">{% call icons::icon("pencil") %}{% endcall %}Edits</a>{% endif %}
     </div>
     {% if n.is_admin %}
@@ -63,6 +64,7 @@
         <p class="player-title">Nothing playing</p>
         <p class="player-subtitle">Pick an album to start</p>
       </div>
+      <button type="button" class="icon-button player-add" data-add-to-playlist="" data-what="this song" aria-label="Add this song to a playlist" hidden>{% call icons::icon("playlist-add") %}{% endcall %}</button>
       <button type="button" class="icon-button like-button player-like" data-like-track="" aria-pressed="false" aria-label="Like this song" hidden><span class="heart-off">{% call icons::icon("heart") %}{% endcall %}</span><span class="heart-on">{% call icons::icon("heart-filled") %}{% endcall %}</span></button>
     </div>
     <div class="player-center">
@@ -115,6 +117,21 @@
       </section>
     </div>
   </section>
+
+  {#- "Add to playlist", shared by every add button (app.js fills it). -#}
+  <dialog id="add-to-playlist" class="playlist-dialog" aria-labelledby="atp-title">
+    <form method="dialog" class="playlist-dialog-form">
+      <h2 id="atp-title">Add to playlist</h2>
+      <p class="atp-what"></p>
+      <ul class="atp-list"></ul>
+      <label class="atp-new">New playlist <input name="atp-name" maxlength="100" placeholder="A name" autocomplete="off"></label>
+      <div class="button-row">
+        <button type="button" class="primary-button" data-atp-create>Create and add</button>
+        <button type="submit" value="close" class="quiet-button">Close</button>
+      </div>
+      <p class="atp-status" role="status"></p>
+    </form>
+  </dialog>
 
   <nav class="tab-bar" aria-label="Main">
     <a class="nav-link" href="/">{% call icons::icon("home") %}{% endcall %}Home</a>

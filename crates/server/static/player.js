@@ -658,6 +658,11 @@ function start(bar) {
 
   /** The player bar's heart follows the playing track. */
   async function showLike(item) {
+    const add = $(".player-add");
+    if (add) {
+      add.dataset.addToPlaylist = String(item.id);
+      add.hidden = false;
+    }
     const heart = $(".player-like");
     if (!heart) return;
     heart.dataset.likeTrack = String(item.id);
@@ -1044,7 +1049,8 @@ function start(bar) {
     if (playTracks) {
       ev.preventDefault();
       const shuffle = playTracks.dataset.shuffle === "on";
-      return act(async () => playItems(await api(`/api/queue/tracks?ids=${playTracks.dataset.playTracks}`), 0, shuffle));
+      const start = parseInt(playTracks.dataset.index || "0", 10);
+      return act(async () => playItems(await api(`/api/queue/tracks?ids=${playTracks.dataset.playTracks}`), start, shuffle));
     }
     const qa = t.closest("[data-queue-album]");
     if (qa) {

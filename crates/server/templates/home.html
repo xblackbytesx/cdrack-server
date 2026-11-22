@@ -6,7 +6,7 @@
   <div>
     <p class="hero-kicker">Welcome back</p>
     <h1 class="hero-title">{{ greeting }}</h1>
-    {% if !has_libraries %}<p class="hero-meta">Nothing to play yet.</p>{% else %}<p class="hero-meta"><a href="/liked">Your liked songs and albums</a></p>{% endif %}
+    {% if !has_libraries %}<p class="hero-meta">Nothing to play yet.</p>{% else %}<p class="hero-meta"><a href="/liked">Liked songs and albums</a> · <a href="/playlists">Playlists</a></p>{% endif %}
   </div>
 </header>
 {% if !has_libraries %}

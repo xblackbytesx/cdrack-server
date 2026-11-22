@@ -102,6 +102,8 @@ then once for real with the owner's account.
 
 ## Step 3: manual playlists
 
+**Done 2026-11-22** (decision 52).
+
 - `playlists (owner, name, description, scope, collaborative, created,
   updated)` and `playlist_tracks (playlist, position, track, added_by,
   added_at)`; the same track may appear twice.
