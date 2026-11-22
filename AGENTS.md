@@ -56,7 +56,9 @@ switches). Phase 2 closes on the owner's exit criteria in the plan. Phase 3
 planned 2026-11-22 in `docs/plan-phase-3.md` (listens, likes, playlists,
 friends, smart playlists, Last.fm, stats); step 0 settled the same day
 (decisions 44 to 49); step 1 (the listen log) built, decision 50; step 2 (likes) built,
-decision 51; step 3 (manual playlists) built, decision 52. v0.1.1 fixed the
+decision 51; step 3 (manual playlists) built, decision 52. v0.3.0 prepared
+2026-11-22 with steps 1 to 3 (the listen log fills only once deployed);
+the phase ends with v0.4.0. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.

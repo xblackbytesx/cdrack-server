@@ -164,7 +164,8 @@ then once for real with the owner's account.
 
 ## Step 8: release and hand-off
 
-- `v0.3.0`; the deploy guide gains the Last.fm settings and
+- `v0.4.0` (v0.3.0 went out after step 3, 2026-11-22, so the listen log
+  starts filling early); the deploy guide gains the Last.fm settings and
   `CDRACK_PUBLIC_URL`; privacybox's `apps/cdrack` passes them.
 - Exit criteria: the household listens for a week and the log matches
   what was played; each person who wants it sees scrobbles on Last.fm;
