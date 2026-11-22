@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Devices · CDRack{% endblock %}
+{% block content %}
+<h1>Devices</h1>
+<p class="hint"><a href="/settings">Settings</a></p>
+{% include "_messages.html" %}
+
+{% if let Some(w) = waiting %}
+<section class="panel" aria-labelledby="approve-title">
+  <h2 id="approve-title">Pair this device?</h2>
+  <p><strong>{{ w.device_name }}</strong> asks to reach your music with code <strong>{{ cdrack_core::api::show_code(w.code) }}</strong>. The code ends in {{ w.minutes_left }} minute{% if w.minutes_left != 1 %}s{% endif %}.</p>
+  <p class="hint">Approve only a device you are holding: it can play, download and see everything your account can.</p>
+  <form method="post" action="/settings/devices/answer" class="stacked-form">
+    <input type="hidden" name="code" value="{{ w.code }}">
+    <label>Name it <input name="name" value="{{ w.device_name }}" maxlength="64" required></label>
+    <div class="button-row">
+      <button type="submit" name="answer" value="approve" class="primary-button">Approve</button>
+      <button type="submit" name="answer" value="refuse" formnovalidate class="quiet-button">Refuse</button>
+    </div>
+  </form>
+</section>
+{% else %}
+<section class="panel" aria-labelledby="pair-title">
+  <h2 id="pair-title">Pair a phone</h2>
+  <p class="hint">In the CDRack app, enter this server's address. The app shows a code; type it here.</p>
+  <form method="post" action="/settings/devices/code" class="inline-form">
+    <label>Code <input name="code" value="{{ typed }}" required maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH"></label>
+    <button type="submit" class="primary-button">Next</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="panel" aria-labelledby="devices-title">
+  <h2 id="devices-title">Your devices ({{ devices.len() }})</h2>
+  {% if devices.is_empty() %}<p class="empty-state">None paired.</p>{% else %}
+  <ul class="plain-list">
+    {% for d in devices %}
+    <li>
+      <form method="post" action="/settings/devices/{{ d.id }}/rename" class="inline-form">
+        <label>Name <input name="name" value="{{ d.name }}" maxlength="64" required></label>
+        <button type="submit" class="quiet-button">Rename</button>
+      </form>
+      <span class="diff-file">added {{ d.added }} · {% if let Some(u) = d.last_used %}last used {{ u }} (UTC){% else %}not used yet{% endif %}</span>
+      <form method="post" action="/settings/devices/{{ d.id }}/revoke" class="inline-form"><button type="submit" class="link-button" aria-label="Remove {{ d.name }}">Remove</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="hint">Removing a device signs it out at once. When an admin disables your account or resets your passphrase, every device is removed.</p>
+</section>
+{% endblock %}

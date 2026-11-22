@@ -67,7 +67,8 @@ prepared 2026-11-22 (version, README, deploy guide, privacybox
 closes on the owner's exit criteria in the plan. Phase 4 (the Android
 app) planned 2026-11-22 in `docs/plan-phase-4.md`; step 0 settled
 (decisions 57 to 70) with spike S5, in the sandbox and in three rounds
-on the owner's phone; Opus's last fix is confirmed in step 5. v0.1.1 fixed the
+on the owner's phone; Opus's last fix is confirmed in step 5. Step 1
+(devices and pairing on the server) built, decision 71. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -96,7 +97,7 @@ a week of household use.
   `overlay` (the owner's edits and `effective`, phase 2), `editor`
   (labels, typed values, shared values, helpers, album effects),
   `tagwrite` (which keys each field writes per format, ID3v2.3 limits),
-  `lyrics` (LRC parsing).
+  `lyrics` (LRC parsing), `api` (the `/api/v1` types, phase 4).
   Planned: smart
   playlist rules, quality selection. Shared with Android through
   ffi.
@@ -111,7 +112,8 @@ a week of household use.
   `changesets` (the owner's edits: stage, apply, revert), `editor`
   (selection, batch form, helpers, review), `issues` (what the owner
   fixes: albums to look at, compare, relink, purge),
-  `accounts`, `libraries`, `throttle`, `web` (sign-in, settings, admin
+  `accounts`, `devices` (pairing and device tokens, phase 4),
+  `libraries`, `throttle`, `web` (sign-in, settings, admin
   pages; askama templates in `templates/`, embedded `static/`), `cli`,
   `config`.
 - `cdrack-client` (phase 4): the phone's store, sync, download and cache
@@ -1417,6 +1419,50 @@ S5 in the sandbox; the phone's half of S5 is pending):
     owner's case); the code is the same. An unreachable server puts the
     app in offline mode until it answers again. Plain `http` only for a
     local network address, chosen when pairing.
+
+Settled 2026-11-23 in phase 4 step 1 (devices and pairing):
+
+71. **Devices and pairing, as built** (decision 61).
+    - `POST /api/v1/pairings` (a device name) gives a code `XXXX-XXXX`
+      (8 of 31 characters without look-alikes, about 40 bits), a poll
+      secret and `approve_path` (`/settings/devices?code=`, which only
+      fills the field in, for a QR code). Codes last 10 minutes; at most
+      10 asked per client address per 15 minutes (`client_addr`, so
+      `CDRACK_BEHIND_PROXY` applies). Expired pairings are deleted when
+      the next is made.
+    - Settings, Devices: the person types the code, sees the device's
+      name and approves it under a name or refuses. The answer form
+      carries the code again, never a row id, so only someone who saw the
+      code can answer. Wrong codes count against the account (10) and
+      the address (20) per 15 minutes, the login budgets; past them a
+      right code waits too.
+    - `POST /api/v1/pairings/poll`: waiting, approved (the token and who
+      it is, once: the device row is made at that moment), refused, or
+      expired (also for an unknown, malformed or already collected
+      secret). After a final answer the pairing is gone. An approval
+      whose account was disabled before collection is expired.
+    - Tokens: 256 random bits, base64url, stored as SHA-256 only, no
+      expiry. `Authorization: Bearer` on `/api/v1`; cookies are never
+      read there and the pages' Origin check does not apply (its own
+      router, `no-store`, JSON refusals with a stable `error` code, 401
+      with `www-authenticate: Bearer`). The account must be enabled on
+      every request; `last_used_at` is written at most once a minute.
+    - Revoking deletes the device (the plan's `revoked` column was not
+      needed); the next request is refused. The phone can unpair itself
+      (`POST /api/v1/me/unpair`). Disabling an account or an admin's
+      passphrase reset deletes its devices and its approved, uncollected
+      pairings; a person changing their own passphrase keeps theirs
+      (listed, removable).
+    - `cdrack_core::api` holds the first types (`PairingStarted`,
+      `PollAnswer`, `Me`, `ApiError`), never `deny_unknown_fields`;
+      `docs/api-v1.md` describes them.
+    - Tests (`devices_pg.rs`): the whole flow, a code typed in any case
+      and spacing, collection once, expiry before and after approval,
+      refusal, other accounts kept out, rename, revocation on the next
+      request, unpair, reset and disable, cookies refused, both
+      throttles; removing the collection delete or the wrong-code count
+      makes them fail. Checked in headless Chromium at 360 and 1280 px in
+      both themes.
 
 ## Roadmap
 

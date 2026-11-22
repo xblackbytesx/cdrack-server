@@ -9,9 +9,11 @@
 //! - `stream`: exact sample counts (FLAC STREAMINFO, MP3 LAME header).
 //! - `accent`: the accent color of a cover.
 //! - `normalize`, `genres`: comparison forms, positions, dates, ID3 genres.
+//! - `api`: the `/api/v1` types the server and the phone share (decision 60).
 
 pub mod accent;
 pub mod album;
+pub mod api;
 pub mod editor;
 pub mod genres;
 pub mod identity;

@@ -321,7 +321,8 @@ pub async fn set_playback(pool: &PgPool, user_id: i64, quality: &str, replay_gai
     Ok(())
 }
 
-/// A new generated passphrase for an account; all its sessions end.
+/// A new generated passphrase for an account; all its sessions and
+/// devices end (decision 61).
 pub async fn reset_passphrase(pool: &PgPool, user_id: i64) -> Result<String, AccountError> {
     let passphrase = generate_passphrase();
     let h = hash(passphrase.clone()).await;
@@ -335,6 +336,7 @@ pub async fn reset_passphrase(pool: &PgPool, user_id: i64) -> Result<String, Acc
         return Err(AccountError::NotFound);
     }
     end_sessions(pool, user_id, None).await?;
+    crate::devices::end_all(pool, user_id).await?;
     Ok(passphrase)
 }
 
@@ -388,6 +390,7 @@ pub async fn set_disabled(pool: &PgPool, actor: i64, target: i64, disabled: bool
     tx.commit().await?;
     if disabled {
         end_sessions(pool, target, None).await?;
+        crate::devices::end_all(pool, target).await?;
     }
     Ok(())
 }

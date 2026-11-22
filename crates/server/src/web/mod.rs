@@ -10,6 +10,7 @@ mod admin;
 mod api;
 mod auth;
 mod browse;
+mod devices;
 mod edit;
 mod friends;
 mod issues;
@@ -19,6 +20,7 @@ pub mod session;
 mod smart;
 mod stats;
 mod stream;
+pub mod v1;
 mod writes;
 
 use std::net::SocketAddr;
@@ -50,6 +52,11 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/settings/theme", post(auth::set_theme))
         .route("/settings/playback", post(auth::set_playback))
         .route("/settings/stats", post(stats::set_scope))
+        .route("/settings/devices", get(devices::page))
+        .route("/settings/devices/code", post(devices::enter))
+        .route("/settings/devices/answer", post(devices::answer))
+        .route("/settings/devices/{id}/rename", post(devices::rename))
+        .route("/settings/devices/{id}/revoke", post(devices::revoke))
         .route("/stats", get(stats::mine))
         .route("/stats/{id}", get(stats::theirs))
         .route("/settings/lastfm/connect", get(lastfm::connect))

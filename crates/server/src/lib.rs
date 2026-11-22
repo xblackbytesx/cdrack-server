@@ -7,6 +7,7 @@ pub mod browse;
 pub mod changesets;
 pub mod cli;
 pub mod config;
+pub mod devices;
 pub mod editor;
 pub mod friends;
 pub mod issues;
@@ -113,6 +114,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .merge(web::routes(&state).layer(CompressionLayer::new()))
+        .merge(web::v1::routes().layer(CompressionLayer::new()))
         .merge(web::media_routes(&state))
         .layer(TraceLayer::new_for_http())
         .with_state(state)

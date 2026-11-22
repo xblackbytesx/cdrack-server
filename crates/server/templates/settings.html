@@ -2,7 +2,7 @@
 {% block title %}Settings · CDRack{% endblock %}
 {% block content %}
 <h1>Settings</h1>
-<p class="hint"><a href="/friends">Friends</a>{% if let Some(n) = nav %}{% if n.friend_requests > 0 %} ({{ n.friend_requests }} waiting){% endif %}{% endif %} · <a href="/playlists">Playlists</a> · <a href="/liked">Liked</a> · <a href="/stats">Stats</a></p>
+<p class="hint"><a href="/settings/devices">Devices</a> · <a href="/friends">Friends</a>{% if let Some(n) = nav %}{% if n.friend_requests > 0 %} ({{ n.friend_requests }} waiting){% endif %}{% endif %} · <a href="/playlists">Playlists</a> · <a href="/liked">Liked</a> · <a href="/stats">Stats</a></p>
 {% include "_messages.html" %}
 {% if let Some(n) = nav %}{% if n.is_admin %}<p class="hint">You are an admin: manage <a href="/admin">libraries</a> and <a href="/admin/users">accounts</a>.</p>{% endif %}{% endif %}
 <section class="panel" aria-labelledby="look-title">
