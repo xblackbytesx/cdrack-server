@@ -2,6 +2,7 @@
 {%- import "_cards.html" as cards -%}
 {%- import "_icons.html" as icons -%}
 {%- import "_select.html" as sel -%}
+{%- import "_like.html" as like -%}
 {% block title %}{% if q.is_empty() %}Search{% else %}{{ q }}{% endif %} · CDRack{% endblock %}
 {% block content %}
 <div class="page-heading"><h1>Search</h1>{% if selection_count.is_some() %}<button type="button" class="icon-button" data-select-toggle aria-pressed="false" aria-label="Select tracks">{% call icons::icon("select") %}{% endcall %}</button>{% endif %}</div>
@@ -31,6 +32,7 @@
           <p class="track-artist">{% if let Some(ar) = t.artist %}{{ ar }}{% endif %}{% if let Some(al) = t.album %}{% if let Some(id) = t.album_id %} · <a href="/albums/{{ id }}">{{ al }}</a>{% endif %}{% endif %}</p>
         </div>
         <span class="track-actions">
+          {% call like::like_button("track", t.id, t.title(), self.is_liked(t.id)) %}{% endcall %}
           <button type="button" class="icon-button" data-queue-tracks="{{ t.id }}" data-mode="next" aria-label="Play {{ t.title() }} next">{% call icons::icon("play-next") %}{% endcall %}</button>
           <button type="button" class="icon-button" data-queue-tracks="{{ t.id }}" data-mode="add" aria-label="Add {{ t.title() }} to the queue">{% call icons::icon("plus") %}{% endcall %}</button>
         </span>

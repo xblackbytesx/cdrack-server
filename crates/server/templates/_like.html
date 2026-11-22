@@ -1,0 +1,8 @@
+{%- import "_icons.html" as icons -%}
+{#- A heart (phase 3 step 2). `kind` is "track" or "album"; app.js posts
+    the change and keeps every heart for the same item in step. -#}
+{%- macro like_button(kind, id, title, on) -%}
+<button type="button" class="icon-button like-button" {% if kind == "album" %}data-like-album{% else %}data-like-track{% endif %}="{{ id }}" aria-pressed="{% if on %}true{% else %}false{% endif %}" aria-label="Like {{ title }}">
+  <span class="heart-off">{% call icons::icon("heart") %}{% endcall %}</span><span class="heart-on">{% call icons::icon("heart-filled") %}{% endcall %}</span>
+</button>
+{%- endmacro -%}

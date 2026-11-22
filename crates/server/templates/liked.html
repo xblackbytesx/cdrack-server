@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{%- import "_cards.html" as cards -%}
+{%- import "_icons.html" as icons -%}
+{%- import "_like.html" as like -%}
+{% block title %}Liked · CDRack{% endblock %}
+{% block content %}
+<div class="page-heading"><h1>Liked</h1>
+  {% if !songs.is_empty() %}
+  <button type="button" class="play-button" data-play-tracks="{{ self.ids() }}" aria-label="Play your liked songs">{% call icons::icon("play") %}{% endcall %}</button>
+  <button type="button" class="icon-button" data-play-tracks="{{ self.ids() }}" data-shuffle="on" aria-label="Shuffle your liked songs">{% call icons::icon("shuffle") %}{% endcall %}</button>
+  {% endif %}
+</div>
+{% if songs.is_empty() && albums.is_empty() %}<p class="empty-state">Tap the heart on a song or an album and it shows up here. Only you see your likes.</p>{% endif %}
+{% if !albums.is_empty() %}
+<section class="shelf" aria-labelledby="liked-albums">
+  <div class="shelf-header"><h2 id="liked-albums">Albums</h2></div>
+  <ul class="shelf-row">{% for a in albums %}<li>{% call cards::album_card(a) %}{% endcall %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if !songs.is_empty() %}
+<section aria-labelledby="liked-songs">
+  <h2 id="liked-songs">Songs ({{ songs.len() }})</h2>
+  <ol class="track-list">
+    {% for t in songs %}
+    <li class="track-row search-hit" data-track-id="{{ t.id }}">
+      <button type="button" class="track-play" data-play-tracks="{{ t.id }}" aria-label="Play {{ t.title() }}">
+        {%- if let Some(h) = t.cover %}<img class="track-art" src="/art/{{ h }}/256" alt="" loading="lazy" width="48" height="48">{% else %}<span class="track-art" aria-hidden="true"></span>{% endif -%}
+        {% call icons::icon("play") %}{% endcall %}</button>
+      <div>
+        <p class="track-title">{{ t.title() }}</p>
+        <p class="track-artist">{% if let Some(ar) = t.artist %}{{ ar }}{% endif %}{% if let Some(al) = t.album %}{% if let Some(id) = t.album_id %} · <a href="/albums/{{ id }}">{{ al }}</a>{% endif %}{% endif %}</p>
+      </div>
+      <span class="track-actions">
+        {% call like::like_button("track", t.id, t.title(), self.is_liked(t.id)) %}{% endcall %}
+        <button type="button" class="icon-button" data-queue-tracks="{{ t.id }}" data-mode="next" aria-label="Play {{ t.title() }} next">{% call icons::icon("play-next") %}{% endcall %}</button>
+        <button type="button" class="icon-button" data-queue-tracks="{{ t.id }}" data-mode="add" aria-label="Add {{ t.title() }} to the queue">{% call icons::icon("plus") %}{% endcall %}</button>
+      </span>
+      <span class="track-duration">{{ t.duration() }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+{% endblock %}

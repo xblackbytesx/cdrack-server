@@ -163,3 +163,41 @@ pub async fn listens(State(st): State<AppState>, me: WebUser, Json(body): Json<L
         Err(e) => fail(e),
     }
 }
+
+#[derive(Deserialize)]
+pub struct LikeBody {
+    track: Option<i64>,
+    album: Option<i64>,
+    liked: bool,
+}
+
+/// Like or unlike a track or an album (phase 3 step 2).
+pub async fn like(State(st): State<AppState>, me: WebUser, Json(b): Json<LikeBody>) -> Response {
+    let target = match (b.track, b.album) {
+        (Some(t), None) => crate::likes::Target::Track(t),
+        (None, Some(a)) => crate::likes::Target::Album(a),
+        _ => {
+            return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": "A track or an album." })))
+                .into_response();
+        }
+    };
+    let libs = match libraries::readable(&st.pool, me.user.id).await {
+        Ok(l) => l,
+        Err(e) => return fail(e),
+    };
+    match crate::likes::set(&st.pool, me.user.id, &libs, target, b.liked).await {
+        Ok(Some(liked)) => Json(serde_json::json!({ "liked": liked })).into_response(),
+        Ok(None) => {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "No such track or album." }))).into_response()
+        }
+        Err(e) => fail(e),
+    }
+}
+
+/// Whether the account likes a track (the player bar's heart).
+pub async fn liked_track(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>) -> Response {
+    match crate::likes::liked_tracks(&st.pool, me.user.id, &[id]).await {
+        Ok(set) => Json(serde_json::json!({ "liked": set.contains(&id) })).into_response(),
+        Err(e) => fail(e),
+    }
+}

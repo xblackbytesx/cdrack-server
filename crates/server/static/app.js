@@ -62,6 +62,32 @@ document.addEventListener("click", (ev) => {
   syncSelecting();
 });
 
+// Likes (phase 3 step 2): any heart posts the change; every heart for the
+// same track or album on the page (and in the player) follows.
+document.addEventListener("click", async (ev) => {
+  const b = ev.target instanceof Element ? ev.target.closest("[data-like-track], [data-like-album]") : null;
+  if (!b) return;
+  ev.preventDefault();
+  const kind = b.hasAttribute("data-like-album") ? "album" : "track";
+  const id = parseInt(kind === "album" ? b.dataset.likeAlbum : b.dataset.likeTrack, 10);
+  if (!id) return;
+  const liked = b.getAttribute("aria-pressed") !== "true";
+  try {
+    const r = await fetch("/api/likes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ [kind]: id, liked }),
+      credentials: "same-origin",
+    });
+    if (!r.ok) return;
+    for (const el of document.querySelectorAll(`[data-like-${kind}="${id}"]`)) {
+      el.setAttribute("aria-pressed", liked ? "true" : "false");
+    }
+  } catch (_) {
+    /* offline: the heart stays as it was */
+  }
+});
+
 syncPage();
 syncSelecting();
 document.addEventListener("htmx:afterSettle", syncPage);

@@ -94,6 +94,8 @@ then once for real with the owner's account.
 
 ## Step 2: likes
 
+**Done 2026-11-22** (decision 51).
+
 - A heart on track rows, the album hero and the player; `likes (user,
   track | album, at)`. A "Liked" page: songs and albums.
 - Likes are personal; they feed smart playlists and stats.

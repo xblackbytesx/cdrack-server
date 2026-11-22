@@ -32,6 +32,7 @@
       <p class="nav-group-label">Your music</p>
       <a class="nav-link" href="/albums">{% call icons::icon("library") %}{% endcall %}Albums</a>
       <a class="nav-link" href="/artists">{% call icons::icon("people") %}{% endcall %}Artists</a>
+      <a class="nav-link" href="/liked">{% call icons::icon("heart") %}{% endcall %}Liked</a>
       {% if n.owns_library %}<a class="nav-link" href="/edits">{% call icons::icon("pencil") %}{% endcall %}Edits</a>{% endif %}
     </div>
     {% if n.is_admin %}
@@ -62,6 +63,7 @@
         <p class="player-title">Nothing playing</p>
         <p class="player-subtitle">Pick an album to start</p>
       </div>
+      <button type="button" class="icon-button like-button player-like" data-like-track="" aria-pressed="false" aria-label="Like this song" hidden><span class="heart-off">{% call icons::icon("heart") %}{% endcall %}</span><span class="heart-on">{% call icons::icon("heart-filled") %}{% endcall %}</span></button>
     </div>
     <div class="player-center">
       <div class="player-controls">

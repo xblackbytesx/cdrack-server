@@ -640,6 +640,7 @@ function start(bar) {
     $(".player-subtitle").textContent = host.error || (has ? [item.artist, item.album].filter(Boolean).join(" · ") : "Pick an album to start");
     if (has && shownId !== item.id) {
       shownId = item.id;
+      showLike(item);
       art($(".player-art img"), item, 256);
       setAccent(bar, item.accent);
       setAccent(panel, item.accent);
@@ -653,6 +654,21 @@ function start(bar) {
     markRows();
     progress();
     save();
+  }
+
+  /** The player bar's heart follows the playing track. */
+  async function showLike(item) {
+    const heart = $(".player-like");
+    if (!heart) return;
+    heart.dataset.likeTrack = String(item.id);
+    heart.setAttribute("aria-pressed", "false");
+    heart.hidden = false;
+    try {
+      const r = await api(`/api/likes/track/${item.id}`);
+      if (heart.dataset.likeTrack === String(item.id)) heart.setAttribute("aria-pressed", r.liked ? "true" : "false");
+    } catch (_) {
+      /* the heart stays empty */
+    }
   }
 
   function markRows() {
@@ -1027,7 +1043,8 @@ function start(bar) {
     const playTracks = t.closest("[data-play-tracks]");
     if (playTracks) {
       ev.preventDefault();
-      return act(async () => playItems(await api(`/api/queue/tracks?ids=${playTracks.dataset.playTracks}`)));
+      const shuffle = playTracks.dataset.shuffle === "on";
+      return act(async () => playItems(await api(`/api/queue/tracks?ids=${playTracks.dataset.playTracks}`), 0, shuffle));
     }
     const qa = t.closest("[data-queue-album]");
     if (qa) {

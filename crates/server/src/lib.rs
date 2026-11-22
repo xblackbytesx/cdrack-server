@@ -11,6 +11,7 @@ pub mod editor;
 pub mod issues;
 pub mod jobs;
 pub mod libraries;
+pub mod likes;
 pub mod listens;
 pub mod loudness;
 pub mod lyrics;

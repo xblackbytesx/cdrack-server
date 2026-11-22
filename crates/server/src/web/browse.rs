@@ -177,11 +177,17 @@ struct AlbumView {
     selected: HashSet<i64>,
     selection_count: Option<i64>,
     back: String,
+    album_liked: bool,
+    liked: HashSet<i64>,
 }
 
 impl AlbumView {
     fn is_selected(&self, id: &i64) -> bool {
         self.selected.contains(id)
+    }
+
+    fn is_liked(&self, id: &i64) -> bool {
+        self.liked.contains(id)
     }
 }
 
@@ -219,7 +225,16 @@ pub async fn album(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>)
                 Ok(e) => e,
                 Err(e) => return internal(e),
             };
+            let (liked, album_liked) = match tokio::try_join!(
+                crate::likes::liked_tracks(&st.pool, me.user.id, &ids),
+                crate::likes::likes_album(&st.pool, me.user.id, a.card.id)
+            ) {
+                Ok(x) => x,
+                Err(e) => return internal(e),
+            };
             render(&AlbumView {
+                album_liked,
+                liked,
                 nav: Nav::of(&me.user),
                 editable: !e.editable.is_empty(),
                 selected: e.selected,
@@ -297,9 +312,14 @@ struct SearchPage {
     selected: HashSet<i64>,
     selection_count: Option<i64>,
     back: String,
+    liked: HashSet<i64>,
 }
 
 impl SearchPage {
+    fn is_liked(&self, id: &i64) -> bool {
+        self.liked.contains(id)
+    }
+
     fn is_editable(&self, id: &i64) -> bool {
         self.editable.contains(id)
     }
@@ -323,7 +343,12 @@ pub async fn search(State(st): State<AppState>, me: WebUser, Query(q): Query<Sea
                 Err(e) => return internal(e),
             };
             let back = if q.is_empty() { "/search".into() } else { format!("/search?q={}", encode(&q)) };
+            let liked = match crate::likes::liked_tracks(&st.pool, me.user.id, &ids).await {
+                Ok(l) => l,
+                Err(e) => return internal(e),
+            };
             render(&SearchPage {
+                liked,
                 nav: Nav::of(&me.user),
                 q,
                 results,
@@ -369,5 +394,40 @@ pub async fn cover(State(st): State<AppState>, me: WebUser, Path((hash, size)): 
             .into_response(),
         // The cache was cleared: the next scan makes it again.
         Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[derive(Template)]
+#[template(path = "liked.html")]
+struct LikedPage {
+    nav: Option<Nav>,
+    songs: Vec<browse::TrackHit>,
+    albums: Vec<AlbumCard>,
+}
+
+impl LikedPage {
+    /// Every liked song's id, for "play all".
+    fn ids(&self) -> String {
+        self.songs.iter().map(|t| t.id.to_string()).collect::<Vec<_>>().join(",")
+    }
+
+    fn is_liked(&self, _id: &i64) -> bool {
+        true
+    }
+}
+
+/// Liked songs and albums (phase 3 step 2).
+pub async fn liked(State(st): State<AppState>, me: WebUser) -> Response {
+    let libs = match readable(&st, &me).await {
+        Ok(l) => l,
+        Err(r) => return r,
+    };
+    let (songs, albums) = tokio::join!(
+        crate::likes::songs(&st.pool, me.user.id, &libs),
+        crate::likes::albums(&st.pool, me.user.id, &libs)
+    );
+    match (songs, albums) {
+        (Ok(songs), Ok(albums)) => render(&LikedPage { nav: Nav::of(&me.user), songs, albums }),
+        (Err(e), _) | (_, Err(e)) => internal(e),
     }
 }

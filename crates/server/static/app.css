@@ -636,10 +636,17 @@
   .search-hit .track-play > .icon { position: absolute; color: white; filter: drop-shadow(0 1px 2px black); }
   .search-hit .track-play > .track-art { display: block; }
   .track-row { cursor: default; }
-  .track-actions { display: flex; gap: var(--space-3xs); opacity: 0; transition: opacity var(--duration-quick) var(--ease-standard); }
-  .track-row:hover .track-actions, .track-row:focus-within .track-actions { opacity: 1; }
-  @media (hover: none) { .track-actions { opacity: 1; } }
+  /* Row actions show on hover; a liked heart always shows. */
+  .track-actions { display: flex; gap: var(--space-3xs); }
+  .track-actions > * { opacity: 0; transition: opacity var(--duration-quick) var(--ease-standard); }
+  .track-row:hover .track-actions > *, .track-row:focus-within .track-actions > *,
+  .track-actions > .like-button[aria-pressed="true"] { opacity: 1; }
+  @media (hover: none) { .track-actions > * { opacity: 1; } }
   .track-actions .icon-button { width: 2.25rem; height: 2.25rem; }
+  @media (max-width: 30rem) {
+    .track-actions { gap: 0; }
+    .track-actions .icon-button { width: 2rem; height: 2rem; }
+  }
   .track-title { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track-artist { margin: 0; color: var(--text-muted); font-size: var(--step--1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track-duration { color: var(--text-faint); font-variant-numeric: tabular-nums; }
@@ -828,6 +835,13 @@
   [data-select-toggle][aria-pressed="true"] { color: var(--brand); background: color-mix(in oklab, var(--brand) 14%, transparent); }
   .page-heading { display: flex; align-items: center; gap: var(--space-xs); }
   .hero-actions .inline-form { margin: 0; }
+
+  /* Likes (phase 3 step 2): an outline heart, filled in the brand color. */
+  .like-button .heart-on { display: none; }
+  .like-button[aria-pressed="true"] .heart-on { display: contents; }
+  .like-button[aria-pressed="true"] .heart-off { display: none; }
+  .like-button[aria-pressed="true"] { color: var(--brand); }
+  .player-like[hidden] { display: none; }
   .track-select input { width: 1.15rem; height: 1.15rem; }
   .album-select { margin-block: var(--space-xs); }
   .disc-heading .inline-form { margin: 0 0 0 var(--space-2xs); text-transform: none; letter-spacing: 0; font-weight: var(--weight-regular); }

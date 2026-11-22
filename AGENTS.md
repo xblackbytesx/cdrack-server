@@ -55,7 +55,8 @@ deploy guide, README, privacybox `apps/cdrack` staged with the new
 switches). Phase 2 closes on the owner's exit criteria in the plan. Phase 3
 planned 2026-11-22 in `docs/plan-phase-3.md` (listens, likes, playlists,
 friends, smart playlists, Last.fm, stats); step 0 settled the same day
-(decisions 44 to 49); step 1 (the listen log) built, decision 50. v0.1.1 fixed the
+(decisions 44 to 49); step 1 (the listen log) built, decision 50; step 2 (likes) built,
+decision 51. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -1103,6 +1104,22 @@ Settled 2026-11-22 in phase 3 step 1 (the listen log):
       17 s from the start gives one.
     - Home's "Jump back in" shows the albums last played that the account
       may still read.
+
+Settled 2026-11-22 in phase 3 step 2 (likes):
+
+51. **Likes, as built.**
+    - `likes` holds one row per account and track or album (never both),
+      unique per pair; liking twice is liking once. Only what the account
+      may read can be liked; a purged track or a regrouped-away album
+      takes its likes with it.
+    - Hearts on track rows (album, search, Liked), the album header and the
+      player bar (`/api/likes`, `/api/likes/track/{id}` for the bar's
+      state); every heart for the same item follows a click. A liked heart
+      stays visible on its row; the others show on hover with the row's
+      actions. Likes are personal: nobody else sees them.
+    - The Liked page (`/liked`, in the navigation and linked from home for
+      phones): liked albums, then liked songs with play and shuffle.
+    - Checked in headless Chromium at 360 and 1280 px in both themes.
 
 ## Roadmap
 
