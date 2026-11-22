@@ -147,6 +147,9 @@ have a 150 ms budget at 200k tracks, the rest stay under 100 ms.
 
 ## Step 6: scrobbling to Last.fm
 
+**Done 2026-11-22** (decision 55), against a stand-in; the real run is the
+owner's. Only listens from after connecting are sent.
+
 - Settings: connect and disconnect Last.fm (web auth, decision 5 of this
   plan). Now playing is sent when a track starts; each listen is
   scrobbled from the log by a background sender (batches of up to 50,

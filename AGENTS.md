@@ -59,7 +59,8 @@ friends, smart playlists, Last.fm, stats); step 0 settled the same day
 decision 51; step 3 (manual playlists) built, decision 52. v0.3.0 prepared
 2026-11-22 with steps 1 to 3 (the listen log fills only once deployed);
 the phase ends with v0.4.0. Step 4 (friends and sharing) built, decision
-53; step 5 (smart playlists) built, decision 54. v0.1.1 fixed the
+53; step 5 (smart playlists) built, decision 54; step 6 (Last.fm) built,
+decision 55, tested against a stand-in (the real one is the owner's). v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -1213,6 +1214,40 @@ Settled 2026-11-22 in phase 3 step 5 (smart playlists):
     - The editor is a plain form: a select change or add or remove
       redraws it (htmx, or a plain post without JS); typing refreshes only
       the live count and first 20 songs, so focus stays put.
+
+Settled 2026-11-22 in phase 3 step 6 (Last.fm):
+
+55. **Last.fm scrobbling, as built.**
+    - Settings (decision 48): `CDRACK_LASTFM_KEY` and `_SECRET` together,
+      then `CDRACK_PUBLIC_URL` required (absolute http(s), no query);
+      anything else stops the server. `CDRACK_LASTFM_API_URL` and
+      `_AUTH_URL` exist for a stand-in only.
+    - Connecting: Connect is a link, not a form (the CSP's
+      `form-action 'self'` blocks a form redirecting to last.fm; not
+      widened), and unboosted (htmx would fetch it and hit
+      `connect-src`). It makes a one-use state tied to the account, valid
+      ten minutes; the callback takes it once, by the same account, then
+      `auth.getSession`. `lastfm_accounts` keeps the name and session key;
+      disconnecting deletes the row.
+    - What is sent: listens made while connected are `pending` (earlier
+      ones stay `none`: no back-fill, so nothing doubles with another
+      scrobbler). The listen keeps a track number snapshot (migration
+      0020) beside decision 45's. Album artist only when it differs from
+      the artist; duration in seconds; the start time as timestamp.
+      Disconnecting returns waiting listens to `none`.
+    - The sender: the account whose oldest listen has waited longest,
+      batches of 50, one request a second at most, woken by a new listen
+      or every minute. Older than 14 days (less ten minutes) is
+      `too_old`; ignored by Last.fm is `failed` with its reason; no artist
+      or title is `failed` without asking. Errors 4, 9, 14, 15 mark the
+      connection broken (nothing sent, listens wait, Settings asks to
+      connect again); anything else backs off a minute, doubling to six
+      hours, shown in Settings. Nothing leaves the log.
+    - Now playing: the player posts `/api/now-playing` when a track
+      starts, only when connected; the server answers at once and tells
+      Last.fm in the background.
+    - Signing is Last.fm's MD5 scheme (`md-5`, already in the tree via
+      sqlx); reqwest gained its `form` feature.
 
 ## Roadmap
 

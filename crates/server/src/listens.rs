@@ -47,6 +47,7 @@ struct Facts {
     album: Option<String>,
     album_artist: Option<String>,
     album_id: Option<i64>,
+    track_number: Option<i32>,
 }
 
 /// Keep the listens a client reports. `now_ms` is the server's clock.
@@ -57,7 +58,7 @@ pub async fn record(pool: &PgPool, user: i64, source: &str, reports: &[Report], 
     })?;
     let ids: Vec<i64> = reports.iter().map(|r| r.track).collect();
     let facts: Vec<Facts> = sqlx::query_as(
-        "SELECT t.id, t.duration_ms, t.title, t.artist, t.album, t.album_artist, t.album_id FROM tracks t \
+        "SELECT t.id, t.duration_ms, t.title, t.artist, t.album, t.album_artist, t.album_id, t.track_number FROM tracks t \
          WHERE t.id = ANY($1) AND t.library_id = ANY($2)",
     )
     .bind(&ids)
@@ -91,8 +92,9 @@ pub async fn record(pool: &PgPool, user: i64, source: &str, reports: &[Report], 
         let mut tx = pool.begin().await?;
         let inserted: Option<i64> = sqlx::query_scalar(
             "INSERT INTO listens (user_id, track_id, album_id, client_id, started_at, played_ms, source, \
-               title, artist, album, album_artist, duration_ms) \
-             VALUES ($1, $2, $3, $4, to_timestamp($5::double precision / 1000), $6, $7, $8, $9, $10, $11, $12) \
+               title, artist, album, album_artist, duration_ms, track_number, scrobble) \
+             VALUES ($1, $2, $3, $4, to_timestamp($5::double precision / 1000), $6, $7, $8, $9, $10, $11, $12, $13, \
+               CASE WHEN EXISTS (SELECT 1 FROM lastfm_accounts a WHERE a.user_id = $1) THEN 'pending' ELSE 'none' END) \
              ON CONFLICT (user_id, client_id) DO NOTHING RETURNING id",
         )
         .bind(user)
@@ -107,6 +109,7 @@ pub async fn record(pool: &PgPool, user: i64, source: &str, reports: &[Report], 
         .bind(&f.album)
         .bind(&f.album_artist)
         .bind(i32::try_from(duration).unwrap_or(i32::MAX))
+        .bind(f.track_number)
         .fetch_optional(&mut *tx)
         .await?;
         if inserted.is_none() {

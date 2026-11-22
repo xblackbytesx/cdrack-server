@@ -57,7 +57,7 @@
   {#- The player island: outside the swapped region, so it keeps playing
       across navigation (decisions 19 and 25). player.js runs it. -#}
   <footer id="player" class="player-bar" data-state="idle" aria-label="Player"
-          data-user="{{ n.user_id }}" data-quality="{{ n.quality }}" data-replay-gain="{{ n.replay_gain }}">
+          data-user="{{ n.user_id }}"{% if n.lastfm %} data-lastfm="on"{% endif %} data-quality="{{ n.quality }}" data-replay-gain="{{ n.replay_gain }}">
     <div class="player-line" aria-hidden="true"></div>
     <div class="player-now">
       <button type="button" class="player-art" data-action="expand" aria-label="Now playing"><img alt="" hidden></button>

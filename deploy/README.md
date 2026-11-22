@@ -62,12 +62,23 @@ scan makes the thumbnails again and transcodes are made on demand.
 | `CDRACK_FFMPEG` | `ffmpeg` | the ffmpeg binary (the image ships one) |
 | `CDRACK_LRCLIB` | `off` | look up lyrics at lrclib.net for tracks without their own; sends each such track's artist, title, album and duration there (one a second) |
 | `CDRACK_LRCLIB_URL` | `https://lrclib.net` | the LRCLIB server (a mirror, if you run one) |
+| `CDRACK_LASTFM_KEY`, `CDRACK_LASTFM_SECRET` | unset | offer Last.fm scrobbling (both, or neither; below) |
+| `CDRACK_PUBLIC_URL` | unset | the address people open CDRack at, like `https://music.example.com`; Last.fm's sign-in returns there |
 | `CDRACK_JOB_WORKERS` | `1` | albums measured for ReplayGain at a time, at the lowest CPU priority (`0` turns measuring off) |
 | `CDRACK_ALLOW_FILE_WRITES` | `false` | writing tags to files (also needs a read-write mount, below) |
 | `RUST_LOG` | `info` | log level |
 
 Switches accept `on/off`, `true/false`, `1/0`, `yes/no`; anything else
 stops the server with an error.
+
+### Last.fm
+
+Create an API account at https://www.last.fm/api/account/create (any
+callback URL; CDRack sends its own). Put the key and the shared secret
+in `.env` with `CDRACK_PUBLIC_URL`, then restart. Each person connects
+in Settings and signs in at Last.fm; CDRack keeps only the session key
+Last.fm returns, until they disconnect. Listens from then on are sent in
+the background, now playing as tracks start.
 
 ### Writing tags to files
 
@@ -99,7 +110,7 @@ byte-exact (CDRack compresses its pages itself).
 ```sh
 docker compose ps                                  # both healthy
 curl -fsS https://music.example.com/healthz        # ok
-docker compose logs cdrack-server-app | grep -E "ffmpeg found|writing to library files|ReplayGain measuring|LRCLIB"
+docker compose logs cdrack-server-app | grep -E "ffmpeg found|writing to library files|ReplayGain measuring|LRCLIB|Last.fm"
 ```
 
 Then play an album: the bar fills with its colors and the next track

@@ -11,6 +11,7 @@ pub mod editor;
 pub mod friends;
 pub mod issues;
 pub mod jobs;
+pub mod lastfm;
 pub mod libraries;
 pub mod likes;
 pub mod listens;
@@ -79,6 +80,8 @@ pub struct AppState {
     pub jobs: Arc<jobs::Runner>,
     /// `CDRACK_JOB_WORKERS` above 0: runners measure in the background.
     pub jobs_on: bool,
+    /// Last.fm, when the operator set it up (decision 48).
+    pub lastfm: Option<Arc<lastfm::Lastfm>>,
 }
 
 impl AppState {
@@ -95,6 +98,7 @@ impl AppState {
             allow_file_writes: false,
             jobs: Arc::default(),
             jobs_on: false,
+            lastfm: None,
         }
     }
 }

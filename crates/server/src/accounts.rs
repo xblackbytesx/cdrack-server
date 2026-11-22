@@ -38,6 +38,9 @@ pub struct User {
     /// Friend requests waiting for this account (the session lookup).
     #[sqlx(default)]
     pub friend_requests: i64,
+    /// Connected to Last.fm and working: the player sends now playing.
+    #[sqlx(default)]
+    pub lastfm: bool,
 }
 
 /// The account list row for the admin page.
@@ -236,7 +239,8 @@ pub async fn session_user(pool: &PgPool, token: &str) -> Result<Option<User>, Ac
     Ok(sqlx::query_as(
         "SELECT u.id, u.name, u.display_name, u.is_admin, u.disabled, u.theme, u.quality, u.replay_gain, \
          EXISTS (SELECT 1 FROM libraries l WHERE l.owner_id = u.id) AS owns_library, \
-         (SELECT count(*) FROM friendships f WHERE f.addressee = u.id AND f.state = 'pending') AS friend_requests \
+         (SELECT count(*) FROM friendships f WHERE f.addressee = u.id AND f.state = 'pending') AS friend_requests, \
+         EXISTS (SELECT 1 FROM lastfm_accounts l WHERE l.user_id = u.id AND NOT l.broken) AS lastfm \
          FROM sessions s JOIN users u ON u.id = s.user_id \
          WHERE s.token_sha256 = $1 AND s.expires_at > now() AND NOT u.disabled",
     )

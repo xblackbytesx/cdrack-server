@@ -108,6 +108,12 @@ struct SettingsPage {
     replay_gains: &'static [(&'static str, &'static str)],
     notice: Option<&'static str>,
     error: Option<String>,
+    /// Shown when the server offers Last.fm.
+    lastfm: Option<LastfmView>,
+}
+
+struct LastfmView {
+    connection: Option<crate::lastfm::Connection>,
 }
 
 impl SettingsPage {
@@ -123,6 +129,7 @@ impl SettingsPage {
             replay_gains: REPLAY_GAINS,
             notice,
             error,
+            lastfm: None,
         }
     }
 }
@@ -132,13 +139,22 @@ pub struct Done {
     done: Option<String>,
 }
 
-pub async fn settings_page(me: WebUser, Query(q): Query<Done>) -> Response {
+pub async fn settings_page(State(st): State<AppState>, me: WebUser, Query(q): Query<Done>) -> Response {
     let notice = match q.done.as_deref() {
         Some("theme") => Some("Look saved."),
         Some("playback") => Some("Playback saved. It applies to the next track you start."),
+        Some("lastfm") => Some("Connected to Last.fm. What you play from now on is sent."),
+        Some("lastfm-off") => Some("Disconnected from Last.fm. Nothing more is sent."),
         _ => None,
     };
-    render(&SettingsPage::of(&me, notice, None))
+    let mut page = SettingsPage::of(&me, notice, None);
+    if st.lastfm.is_some() {
+        match crate::lastfm::connection(&st.pool, me.user.id).await {
+            Ok(connection) => page.lastfm = Some(LastfmView { connection }),
+            Err(e) => return internal(e),
+        }
+    }
+    render(&page)
 }
 
 #[derive(Deserialize)]

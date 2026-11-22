@@ -159,9 +159,35 @@ pub async fn listens(State(st): State<AppState>, me: WebUser, Json(body): Json<L
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
     match crate::listens::record(&st.pool, me.user.id, "web", &body.listens, now_ms).await {
-        Ok(o) => Json(o).into_response(),
+        Ok(o) => {
+            if o.accepted > 0
+                && let Some(lf) = &st.lastfm
+            {
+                lf.wake.notify_one();
+            }
+            Json(o).into_response()
+        }
         Err(e) => fail(e),
     }
+}
+
+#[derive(Deserialize)]
+pub struct NowPlayingBody {
+    track: i64,
+}
+
+/// The player started a track: tell Last.fm, in the background (a
+/// courtesy; the reply never waits for it).
+pub async fn now_playing(State(st): State<AppState>, me: WebUser, Json(b): Json<NowPlayingBody>) -> Response {
+    if let Some(lf) = st.lastfm.clone() {
+        let pool = st.pool.clone();
+        tokio::spawn(async move {
+            if let Err(e) = crate::lastfm::now_playing(&pool, &lf, me.user.id, b.track).await {
+                tracing::warn!(error = %format!("{e:#}"), "Last.fm now playing");
+            }
+        });
+    }
+    StatusCode::NO_CONTENT.into_response()
 }
 
 #[derive(Deserialize)]

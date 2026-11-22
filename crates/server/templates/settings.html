@@ -40,6 +40,28 @@
   <p class="hint">Keyboard: Space or K plays and pauses, ← and → skip 5 seconds, J and L skip 10, Shift+N and Shift+P go to the next and previous track, M mutes.</p>
 </section>
 
+{% if let Some(lf) = lastfm %}
+<section class="panel" aria-labelledby="lastfm-title">
+  <h2 id="lastfm-title">Last.fm</h2>
+  {% if let Some(c) = lf.connection %}
+  {% if c.broken %}
+  <p class="notice notice-error" role="alert">Last.fm no longer accepts this connection{% if let Some(e) = c.last_error %} ({{ e }}){% endif %}. Connect again: your listens wait until then.</p>
+  {% else %}
+  <p>Scrobbling as <strong>{{ c.name }}</strong>.{% if let Some(t) = c.last_sent %} Last sent {{ t }} (UTC).{% endif %}</p>
+  {% if let Some(e) = c.last_error %}<p class="hint">Trying again later: {{ e }}</p>{% endif %}
+  {% endif %}
+  <p class="hint">{{ c.pending }} waiting · {{ c.sent }} sent · {{ c.failed }} ignored by Last.fm · {{ c.too_old }} older than 14 days (kept here, not sent)</p>
+  <div class="button-row">
+    {% if c.broken %}<a class="primary-button" href="/settings/lastfm/connect" hx-boost="false">Connect again</a>{% endif %}
+    <form method="post" action="/settings/lastfm/disconnect"><button type="submit">Disconnect</button></form>
+  </div>
+  {% else %}
+  <p class="hint">Send what you play to your Last.fm profile, from when you connect on. You sign in at Last.fm itself; CDRack keeps only the key Last.fm gives it, until you disconnect.</p>
+  <p><a class="primary-button" href="/settings/lastfm/connect" hx-boost="false">Connect Last.fm</a></p>
+  {% endif %}
+</section>
+{% endif %}
+
 <section class="panel" aria-labelledby="passphrase-title">
   <h2 id="passphrase-title">Passphrase</h2>
   <p class="hint">Signed in as {{ name }}. Changing the passphrase signs you out everywhere else.</p>

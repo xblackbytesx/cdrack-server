@@ -14,7 +14,10 @@ ebur128 = "0.1.11"
 libc = "0.2"
 # LRCLIB lookups (off unless CDRACK_LRCLIB=on): rustls on ring (no
 # aws-lc build), the system's certificate store.
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json"] }
+# Also Last.fm (decision 48): form-encoded posts.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "form"] }
+# Last.fm's request signature is MD5 (its protocol, not ours to choose).
+md-5 = "0.10"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 cdrack-core.workspace = true
 anyhow.workspace = true

@@ -13,6 +13,7 @@ mod browse;
 mod edit;
 mod friends;
 mod issues;
+mod lastfm;
 mod playlists;
 pub mod session;
 mod smart;
@@ -47,10 +48,14 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/settings", get(auth::settings_page).post(auth::change_passphrase))
         .route("/settings/theme", post(auth::set_theme))
         .route("/settings/playback", post(auth::set_playback))
+        .route("/settings/lastfm/connect", get(lastfm::connect))
+        .route("/settings/lastfm/callback", get(lastfm::callback))
+        .route("/settings/lastfm/disconnect", post(lastfm::disconnect))
         .route("/api/queue/album/{id}", get(api::album))
         .route("/api/queue/tracks", get(api::tracks))
         .route("/api/lyrics/{id}", get(api::lyrics))
         .route("/api/listens", post(api::listens))
+        .route("/api/now-playing", post(api::now_playing))
         .route("/api/likes", post(api::like))
         .route("/api/likes/track/{id}", get(api::liked_track))
         .route("/liked", get(browse::liked))
@@ -253,6 +258,8 @@ pub struct Nav {
     pub owns_library: bool,
     /// Friend requests waiting (a badge on Friends).
     pub friend_requests: i64,
+    /// Connected to Last.fm: the player sends now playing.
+    pub lastfm: bool,
     /// `dark` or `light` when the person chose one; None follows the system.
     pub theme: Option<String>,
     /// Playback settings, handed to the player island.
@@ -268,6 +275,7 @@ impl Nav {
             is_admin: u.is_admin,
             owns_library: u.owns_library,
             friend_requests: u.friend_requests,
+            lastfm: u.lastfm,
             theme: (u.theme != "system").then(|| u.theme.clone()),
             quality: u.quality.clone(),
             replay_gain: u.replay_gain.clone(),

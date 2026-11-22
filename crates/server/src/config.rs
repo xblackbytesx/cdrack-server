@@ -42,6 +42,11 @@ pub struct Config {
     pub lrclib: bool,
     /// `CDRACK_LRCLIB_URL`, default `https://lrclib.net`.
     pub lrclib_url: String,
+    /// `CDRACK_LASTFM_KEY` and `CDRACK_LASTFM_SECRET` (both or neither),
+    /// with `CDRACK_PUBLIC_URL`: scrobbling offered (decision 48).
+    /// `CDRACK_LASTFM_API_URL` and `CDRACK_LASTFM_AUTH_URL` point elsewhere
+    /// (a stand-in) and are not needed otherwise.
+    pub lastfm: Option<crate::lastfm::Settings>,
 }
 
 impl Config {
@@ -75,6 +80,13 @@ impl Config {
             },
             lrclib: switch("CDRACK_LRCLIB", var("CDRACK_LRCLIB").as_deref(), false)?,
             lrclib_url: var("CDRACK_LRCLIB_URL").unwrap_or_else(|| "https://lrclib.net".into()),
+            lastfm: lastfm(
+                var("CDRACK_LASTFM_KEY"),
+                var("CDRACK_LASTFM_SECRET"),
+                var("CDRACK_PUBLIC_URL"),
+                var("CDRACK_LASTFM_API_URL"),
+                var("CDRACK_LASTFM_AUTH_URL"),
+            )?,
             cookie_secure: switch("CDRACK_COOKIE_SECURE", var("CDRACK_COOKIE_SECURE").as_deref(), true)?,
             behind_proxy: switch("CDRACK_BEHIND_PROXY", var("CDRACK_BEHIND_PROXY").as_deref(), false)?,
             scan_interval: interval("CDRACK_SCAN_INTERVAL", var("CDRACK_SCAN_INTERVAL").as_deref().unwrap_or("1h"))?,
@@ -135,6 +147,42 @@ pub fn interval(name: &str, v: &str) -> Result<Option<Duration>> {
     Ok(Some(d))
 }
 
+/// Last.fm's settings: the key and secret together, and then the public
+/// address, declared (a request's Host proves nothing), absolute, without a
+/// query.
+pub fn lastfm(
+    key: Option<String>,
+    secret: Option<String>,
+    public_url: Option<String>,
+    api_url: Option<String>,
+    auth_url: Option<String>,
+) -> Result<Option<crate::lastfm::Settings>> {
+    let (key, secret) = match (key, secret) {
+        (None, None) => return Ok(None),
+        (Some(k), Some(s)) => (k, s),
+        _ => bail!("CDRACK_LASTFM_KEY and CDRACK_LASTFM_SECRET go together: set both, or neither"),
+    };
+    let Some(public) = public_url else {
+        bail!("Last.fm needs CDRACK_PUBLIC_URL, the address people open CDRack at (like https://music.example.org)")
+    };
+    let parsed = reqwest::Url::parse(&public)
+        .ok()
+        .filter(|u| {
+            matches!(u.scheme(), "https" | "http")
+                && u.host().is_some()
+                && u.query().is_none()
+                && u.fragment().is_none()
+        })
+        .with_context(|| format!("CDRACK_PUBLIC_URL must be like https://music.example.org, not {public:?}"))?;
+    Ok(Some(crate::lastfm::Settings {
+        key,
+        secret,
+        public_url: parsed.as_str().trim_end_matches('/').to_string(),
+        api_url: api_url.unwrap_or_else(|| "https://ws.audioscrobbler.com/2.0/".into()),
+        auth_url: auth_url.unwrap_or_else(|| "https://www.last.fm/api/auth/".into()),
+    }))
+}
+
 /// Trimmed; empty means unset.
 fn var(name: &str) -> Option<String> {
     std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
@@ -163,6 +211,19 @@ mod tests {
         assert!(interval("X", "6").is_err());
         assert!(interval("X", "h").is_err());
         assert!(interval("X", "1w").is_err());
+    }
+
+    #[test]
+    fn lastfm_needs_both_keys_and_a_public_address() {
+        let s = |v: &str| Some(v.to_string());
+        assert!(lastfm(None, None, None, None, None).unwrap().is_none());
+        assert!(lastfm(s("k"), None, s("https://m.example"), None, None).is_err());
+        assert!(lastfm(s("k"), s("s"), None, None, None).is_err());
+        assert!(lastfm(s("k"), s("s"), s("music.example"), None, None).is_err(), "no scheme");
+        assert!(lastfm(s("k"), s("s"), s("https://m.example/?x=1"), None, None).is_err());
+        let l = lastfm(s("k"), s("s"), s("https://m.example/cd/"), None, None).unwrap().unwrap();
+        assert_eq!(l.public_url, "https://m.example/cd");
+        assert_eq!(l.api_url, "https://ws.audioscrobbler.com/2.0/");
     }
 
     #[test]

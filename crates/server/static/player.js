@@ -740,6 +740,15 @@ function start(bar) {
 
   function newListen(item) {
     Object.assign(lt, { track: item.id, clientId: uuid(), startedAt: Date.now(), heard: 0, lastPos: null, sent: false });
+    // Connected to Last.fm: tell it what started (best effort).
+    if (bar.dataset.lastfm === "on") {
+      fetch("/api/now-playing", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ track: item.id }),
+        credentials: "same-origin",
+      }).catch(() => {});
+    }
   }
 
   function listenTick() {

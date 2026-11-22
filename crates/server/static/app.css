@@ -435,6 +435,9 @@
     font-weight: var(--weight-bold);
   }
   .primary-button:hover:not(:disabled) { border-color: transparent; background: color-mix(in oklab, var(--brand) 88%, white); }
+  /* A link that leaves for another site (Last.fm's sign-in) looks like the
+     button it stands in for. */
+  a.primary-button { display: inline-flex; align-items: center; min-height: var(--tap); padding: var(--space-2xs) var(--space-s); border-radius: var(--radius-round); text-decoration: none; }
   .danger-button { color: var(--danger); border-color: color-mix(in oklab, var(--danger) 50%, transparent); }
   .quiet-button { border-color: transparent; color: var(--text-muted); }
   .quiet-button:hover:not(:disabled) { color: var(--text); border-color: var(--line); }

@@ -115,7 +115,20 @@ async fn main() -> Result<()> {
                 }
                 None => tracing::info!("scheduled scans off (CDRACK_SCAN_INTERVAL=off)"),
             }
+            let lastfm = match &cfg.lastfm {
+                Some(settings) => {
+                    let lf = cdrack_server::lastfm::Lastfm::new(settings.clone())?;
+                    cdrack_server::lastfm::spawn(pool.clone(), lf.clone());
+                    tracing::info!(public_url = %settings.public_url, "Last.fm scrobbling offered (CDRACK_LASTFM_KEY)");
+                    Some(lf)
+                }
+                None => {
+                    tracing::info!("Last.fm scrobbling off (no CDRACK_LASTFM_KEY)");
+                    None
+                }
+            };
             let state = AppState {
+                lastfm,
                 cookie_secure: cfg.cookie_secure,
                 behind_proxy: cfg.behind_proxy,
                 allow_file_writes: cfg.allow_file_writes,
