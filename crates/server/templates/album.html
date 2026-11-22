@@ -24,6 +24,7 @@
         {% for d in a.discs %}{% for t in d.tracks %}<input type="hidden" name="track" value="{{ t.id }}">{% endfor %}{% endfor %}
         <button type="submit" class="icon-button" aria-label="Edit album">{% call icons::icon("pencil") %}{% endcall %}</button>
       </form>
+      <button type="button" class="icon-button" data-select-toggle aria-pressed="false" aria-label="Select tracks">{% call icons::icon("select") %}{% endcall %}</button>
       {% endif %}
     </div>
   </div>
@@ -33,7 +34,7 @@
 <section class="disc" aria-label="Disc {{ d.number }}">
   {% if a.discs.len() > 1 %}<h2 class="disc-heading">Disc {{ d.number }}{% if let Some(s) = d.subtitle %} <span class="chip">{{ s }}</span>{% endif %}
     {%- if editable %}
-    <form method="post" action="/selection" class="inline-form">
+    <form method="post" action="/selection" class="inline-form select-only">
       <input type="hidden" name="op" value="add"><input type="hidden" name="back" value="{{ back }}">
       {% for t in d.tracks %}<input type="hidden" name="track" value="{{ t.id }}">{% endfor %}
       <button type="submit" class="link-button">Select disc</button>
@@ -60,7 +61,7 @@
 {% endfor %}
 
 {% if editable %}
-<form method="post" action="/selection" class="inline-form album-select">
+<form method="post" action="/selection" class="inline-form album-select select-only">
   <input type="hidden" name="op" value="add"><input type="hidden" name="back" value="{{ back }}">
   {% for d in a.discs %}{% for t in d.tracks %}<input type="hidden" name="track" value="{{ t.id }}">{% endfor %}{% endfor %}
   <button type="submit" class="link-button">Select all tracks</button>

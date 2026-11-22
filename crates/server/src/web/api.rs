@@ -146,3 +146,20 @@ pub async fn lyrics(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>
         Err(e) => fail(e),
     }
 }
+
+#[derive(Deserialize)]
+pub struct ListensBody {
+    listens: Vec<crate::listens::Report>,
+}
+
+/// The player reports listens (phase 3 step 1): one or a batch, each kept
+/// once by its client id; refused ones are named with the reason.
+pub async fn listens(State(st): State<AppState>, me: WebUser, Json(body): Json<ListensBody>) -> Response {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    match crate::listens::record(&st.pool, me.user.id, "web", &body.listens, now_ms).await {
+        Ok(o) => Json(o).into_response(),
+        Err(e) => fail(e),
+    }
+}

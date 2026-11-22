@@ -16,6 +16,7 @@ pub mod editor;
 pub mod genres;
 pub mod identity;
 pub mod leftovers;
+pub mod listen;
 pub mod lyrics;
 pub mod model;
 pub mod normalize;

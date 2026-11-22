@@ -20,7 +20,9 @@
 </section>
 <section class="shelf" aria-labelledby="jump-title">
   <div class="shelf-header"><h2 id="jump-title">Jump back in</h2></div>
-  <p class="empty-state">Albums you play will show up here.</p>
+  {% if played.is_empty() %}<p class="empty-state">Albums you play will show up here.</p>{% else %}
+  <ul class="shelf-row">{% for a in played %}<li>{% call cards::album_card(a) %}{% endcall %}</li>{% endfor %}</ul>
+  {% endif %}
 </section>
 {% if !random.is_empty() %}
 <section class="shelf" aria-labelledby="random-title">

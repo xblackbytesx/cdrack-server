@@ -38,6 +38,32 @@ function syncPage() {
   }
 }
 
+// Select mode (the owner's editor, phase 2): the row checkboxes show only
+// while it is on. The Select toggle switches it for this tab; without a
+// choice it is on while tracks are selected.
+const SELECT_KEY = "cdrack.selecting";
+function selecting() {
+  const chosen = sessionStorage.getItem(SELECT_KEY);
+  if (chosen) return chosen === "on";
+  const bar = document.getElementById("selection-bar");
+  return !!bar && !bar.hidden;
+}
+function syncSelecting() {
+  const main = document.getElementById("main");
+  if (!main) return;
+  const on = selecting();
+  main.toggleAttribute("data-selecting", on);
+  for (const b of document.querySelectorAll("[data-select-toggle]")) b.setAttribute("aria-pressed", on ? "true" : "false");
+}
+document.addEventListener("click", (ev) => {
+  const t = ev.target instanceof Element ? ev.target.closest("[data-select-toggle]") : null;
+  if (!t) return;
+  sessionStorage.setItem(SELECT_KEY, selecting() ? "off" : "on");
+  syncSelecting();
+});
+
 syncPage();
+syncSelecting();
 document.addEventListener("htmx:afterSettle", syncPage);
+document.addEventListener("htmx:afterSettle", syncSelecting);
 document.addEventListener("htmx:historyRestore", syncPage);

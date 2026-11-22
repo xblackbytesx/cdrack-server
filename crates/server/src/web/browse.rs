@@ -66,6 +66,7 @@ struct HomePage {
     greeting: String,
     has_libraries: bool,
     recent: Vec<AlbumCard>,
+    played: Vec<AlbumCard>,
     random: Vec<AlbumCard>,
     accent: Option<String>,
 }
@@ -75,18 +76,22 @@ pub async fn home(State(st): State<AppState>, me: WebUser) -> Response {
         Ok(l) => l,
         Err(r) => return r,
     };
-    let (recent, random) =
-        tokio::join!(browse::recently_added(&st.pool, &libs, 12), browse::random_albums(&st.pool, &libs, 12));
-    match (recent, random) {
-        (Ok(recent), Ok(random)) => render(&HomePage {
+    let (recent, random, played) = tokio::join!(
+        browse::recently_added(&st.pool, &libs, 12),
+        browse::random_albums(&st.pool, &libs, 12),
+        crate::listens::recently_played(&st.pool, me.user.id, &libs, 12)
+    );
+    match (recent, random, played) {
+        (Ok(recent), Ok(random), Ok(played)) => render(&HomePage {
             nav: Nav::of(&me.user),
             greeting: format!("Hi, {}", me.user.display_name),
             has_libraries: !libs.is_empty(),
             accent: recent.iter().find_map(|a| a.accent.clone()),
             recent,
+            played,
             random,
         }),
-        (Err(e), _) | (_, Err(e)) => internal(e),
+        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => internal(e),
     }
 }
 

@@ -593,6 +593,7 @@ function start(bar) {
     if (!seeking) seekInput.value = len ? Math.round((pos / len) * 1000) : 0;
     bar.querySelector(".player-line").style.setProperty("--progress", len ? `${(pos / len) * 100}%` : "0%");
     followLyrics(false);
+    listenTick();
     if ("mediaSession" in navigator && item && len && navigator.mediaSession.setPositionState) {
       try {
         navigator.mediaSession.setPositionState({ duration: len, position: Math.min(pos, len), playbackRate: 1 });
@@ -696,6 +697,97 @@ function start(bar) {
     panel.querySelector(".queue-empty").hidden = list.children.length > 0;
     showLyrics();
   }
+
+  // ---------------------------------------------------------------- listens
+  // Decision 44: a listen is a track of 30 s or more heard for half its
+  // length or 4 minutes. Heard time grows only while playing and only by
+  // what the clock allows, so a seek forward is not heard. A listen is
+  // reported once, with an id made here (decision 45); unsent ones wait in
+  // local storage and go with the next report or after a reload.
+  const LISTEN_KEY = "cdrack.listens." + (bar.dataset.user || "0");
+  const lt = { track: null, clientId: null, startedAt: 0, heard: 0, lastPos: null, lastAt: 0, sent: false };
+
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    // Plain http on a LAN has no randomUUID: a v4 UUID from random bytes.
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+
+  function newListen(item) {
+    Object.assign(lt, { track: item.id, clientId: uuid(), startedAt: Date.now(), heard: 0, lastPos: null, sent: false });
+  }
+
+  function listenTick() {
+    const item = host.current;
+    if (!item) return;
+    const pos = engine.position();
+    const now = performance.now();
+    if (lt.track !== item.id) newListen(item);
+    // Back to the start after hearing some (repeat one, previous): a new listen.
+    else if (lt.lastPos !== null && pos < 2 && pos + 2 < lt.lastPos && lt.heard > 5) newListen(item);
+    if (!engine.paused && lt.lastPos !== null) {
+      const moved = pos - lt.lastPos;
+      const wall = (now - lt.lastAt) / 1000;
+      if (moved > 0 && moved <= wall * 1.5 + 0.5) lt.heard += moved;
+    }
+    lt.lastPos = pos;
+    lt.lastAt = now;
+    const ms = Math.round(length(item) * 1000);
+    const need = ms >= 30000 ? Math.min(ms / 2, 240000) : null;
+    if (!lt.sent && need !== null && lt.heard * 1000 >= need) {
+      lt.sent = true;
+      queueListen({ id: lt.clientId, track: item.id, started_at: lt.startedAt, played_ms: Math.round(lt.heard * 1000) });
+    }
+  }
+
+  function pendingListens() {
+    try {
+      return JSON.parse(localStorage.getItem(LISTEN_KEY) || "[]");
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function queueListen(l) {
+    try {
+      localStorage.setItem(LISTEN_KEY, JSON.stringify([...pendingListens(), l].slice(-1000)));
+    } catch (_) {
+      /* storage full or off: the report below still goes */
+    }
+    flushListens([l]);
+  }
+
+  let flushing = false;
+  async function flushListens(extra = []) {
+    if (flushing) return;
+    const stored = pendingListens();
+    const batch = (stored.length ? stored : extra).slice(0, 200);
+    if (!batch.length) return;
+    flushing = true;
+    try {
+      const r = await fetch("/api/listens", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ listens: batch }),
+        credentials: "same-origin",
+        keepalive: true,
+      });
+      // Kept or refused for good: either way not to be sent again.
+      if (r.ok) {
+        const done = new Set(batch.map((l) => l.id));
+        localStorage.setItem(LISTEN_KEY, JSON.stringify(pendingListens().filter((l) => !done.has(l.id))));
+      }
+    } catch (_) {
+      /* offline: the next report or reload sends them */
+    } finally {
+      flushing = false;
+    }
+  }
+  addEventListener("online", () => flushListens());
 
   // ----------------------------------------------------------------- lyrics
   function setView(v) {
@@ -1036,4 +1128,5 @@ function start(bar) {
   });
 
   restore();
+  flushListens();
 }

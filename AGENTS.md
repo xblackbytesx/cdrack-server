@@ -52,7 +52,10 @@ decision 41. Step 6 (the ReplayGain job) built, decision 42; step 7
 (lyrics) built, decision 43. Step 8: v0.2.1 prepared 2026-11-21 (v0.2.0's CI run failed on a test
 that assumed a non-root user; no image was published; version,
 deploy guide, README, privacybox `apps/cdrack` staged with the new
-switches). Phase 2 closes on the owner's exit criteria in the plan. v0.1.1 fixed the
+switches). Phase 2 closes on the owner's exit criteria in the plan. Phase 3
+planned 2026-11-22 in `docs/plan-phase-3.md` (listens, likes, playlists,
+friends, smart playlists, Last.fm, stats); step 0 settled the same day
+(decisions 44 to 49); step 1 (the listen log) built, decision 50. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -822,10 +825,14 @@ Settled 2026-11-21 in phase 2 step 3 (the editor):
 39. **The editor, as built.**
     - The selection is kept on the server (`selections`, per account, at
       most 5000 tracks) and only ever holds present tracks of libraries the
-      account owns. The owner sees a checkbox on each track row of album
-      pages and search results (htmx posts it and swaps the selection bar;
-      the page stays), Select disc, Select all tracks, and Edit album
-      (replaces the selection and opens the form). A sticky bar shows the
+      account owns. The owner sees Edit album (replaces the selection and
+      opens the form) and a Select toggle on album pages and search; select
+      mode shows a checkbox on each track row (htmx posts it and swaps the
+      selection bar; the page stays), Select disc and Select all tracks.
+      Outside select mode the rows look as for anyone (the owner,
+      2026-11-22: checkboxes on every row all the time were noise). The
+      mode is per browser tab (session storage); without a choice it is on
+      while tracks are selected. A sticky bar shows the
       count, Edit and Clear. Readers and admins who do not own the library
       see none of it. "Edits" is in the navigation for owners only
       (`users` session lookup carries `owns_library`).
@@ -1036,6 +1043,66 @@ Settled 2026-11-21 in phase 2 step 7 (lyrics):
       (no smooth scroll under reduced motion), a tap seeks to the line;
       plain lyrics are a static list; the source is named. Checked in
       headless Chromium at 360 and 1280 px in both themes.
+
+Settled 2026-11-22 for phase 3 (step 0, with the owner's answers):
+
+44. **A listen is Last.fm's listen.** The track lasts at least 30 s and was
+    heard for half its length or 4 minutes, whichever comes first. Heard
+    means played: a seek forward does not count the part skipped. The
+    server checks the rule against the catalog's length; the client
+    reports how much it heard. So the log, the stats and Last.fm agree.
+45. **Listens are idempotent and keep what was played.** Each listen
+    carries a client-made id; the server keeps the first one per account
+    (the web player retries from local storage; Android, phase 4, sends
+    batches after being offline). A listen keeps the title, artists and
+    album as the catalog showed them, so stats and Wrapped survive a purge
+    or a retag; its track link then goes empty.
+46. **A shared playlist shows each person what they may read.** Tracks of
+    libraries a viewer cannot read stay in the playlist, hidden for that
+    viewer, never removed. A missing track shows greyed; a purged one
+    leaves the playlist.
+47. **Sharing scopes, locked down by default.** A playlist is private,
+    shared with friends, or shared with everyone on this server; at either
+    shared scope it is read-only or collaborative (collaborators add,
+    remove and reorder; only the owner renames, changes the sharing or
+    deletes, decision 15). New playlists are private and read-only; the
+    owner opens them up. The stats dashboard uses the same three scopes,
+    "just me" by default (decision 14).
+48. **Last.fm is the operator's choice, then each person's.** The operator
+    creates an API account and sets `CDRACK_LASTFM_KEY` and
+    `CDRACK_LASTFM_SECRET`; without them the option does not show. Each
+    person connects in Settings through Last.fm's own sign-in, which
+    returns to `CDRACK_PUBLIC_URL` (declared, never taken from a request).
+    The session key is kept in the database; disconnecting deletes it.
+49. **No imports; charts made on the server.** The listen log and the
+    playlists start fresh (the owner, 2026-11-22: no Last.fm history, no
+    Navidrome playlists). The dashboard's charts are SVG made on the
+    server with the design system's tokens; no chart library, nothing new
+    for the CSP.
+
+Settled 2026-11-22 in phase 3 step 1 (the listen log):
+
+50. **The listen log, as built.**
+    - `core::listen` holds the rule (decision 44). `listens` keeps one row
+      per account and client id with the snapshot of decision 45 and a
+      scrobble state for step 6; `plays` keeps count and last played per
+      account and track, updated by each new listen in the same
+      transaction (browse and smart playlists read it, never count).
+    - `POST /api/listens` takes `{ "listens": [{ id, track, started_at,
+      played_ms }] }` (times in milliseconds since 1970, at most 500): it
+      refuses ids that are not UUIDs, tracks the account cannot read,
+      implausible times (before 2000 or more than a minute ahead) and
+      listens the rule does not allow (checked against the catalog's
+      length); it answers accepted, duplicates and each refusal's reason.
+    - The web player counts heard time only while playing and only as far
+      as the clock allows (a seek forward is not heard), starts a new
+      listen when a track starts again from the top, reports once the rule
+      is met, and keeps unsent reports in local storage per account until
+      the server answers (after a reload, or when back online). Checked in
+      headless Chromium: a seek to 20 s of a 32 s track gives no listen;
+      17 s from the start gives one.
+    - Home's "Jump back in" shows the albums last played that the account
+      may still read.
 
 ## Roadmap
 

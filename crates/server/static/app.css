@@ -818,9 +818,16 @@
 
   /* The editor (phase 2 step 3). A row the owner may edit gains a
      checkbox column in front. */
-  .track-row[data-editable] { grid-template-columns: 2rem 2.5rem minmax(0, 1fr) auto auto; }
-  .search-hit[data-editable] { grid-template-columns: 2rem 3rem minmax(0, 1fr) auto auto; }
-  .track-select { display: grid; place-items: center; margin: 0; }
+  /* Checkboxes and "select" links show in select mode only: the Select
+     toggle turns it on (app.js), and it is on while tracks are selected. */
+  .track-select, .select-only { display: none; }
+  #main[data-selecting] .track-row[data-editable] { grid-template-columns: 2rem 2.5rem minmax(0, 1fr) auto auto; }
+  #main[data-selecting] .search-hit[data-editable] { grid-template-columns: 2rem 3rem minmax(0, 1fr) auto auto; }
+  #main[data-selecting] .track-select { display: grid; place-items: center; margin: 0; }
+  #main[data-selecting] .select-only { display: inline-flex; }
+  [data-select-toggle][aria-pressed="true"] { color: var(--brand); background: color-mix(in oklab, var(--brand) 14%, transparent); }
+  .page-heading { display: flex; align-items: center; gap: var(--space-xs); }
+  .hero-actions .inline-form { margin: 0; }
   .track-select input { width: 1.15rem; height: 1.15rem; }
   .album-select { margin-block: var(--space-xs); }
   .disc-heading .inline-form { margin: 0 0 0 var(--space-2xs); text-transform: none; letter-spacing: 0; font-weight: var(--weight-regular); }

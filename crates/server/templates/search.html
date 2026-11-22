@@ -4,7 +4,7 @@
 {%- import "_select.html" as sel -%}
 {% block title %}{% if q.is_empty() %}Search{% else %}{{ q }}{% endif %} · CDRack{% endblock %}
 {% block content %}
-<h1>Search</h1>
+<div class="page-heading"><h1>Search</h1>{% if selection_count.is_some() %}<button type="button" class="icon-button" data-select-toggle aria-pressed="false" aria-label="Select tracks">{% call icons::icon("select") %}{% endcall %}</button>{% endif %}</div>
 {#- Results as you type: only the results swap, so the field keeps focus. -#}
 <form class="search-form" role="search" method="get" action="/search">
   <input type="search" name="q" value="{{ q }}" placeholder="Artists, albums, songs" aria-label="Search" autocomplete="off" autofocus
