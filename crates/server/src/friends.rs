@@ -105,6 +105,8 @@ pub struct Link {
     pub name: String,
     pub display_name: String,
     pub since: String,
+    /// Their stats dashboard opens for friends (or everyone).
+    pub stats: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -117,9 +119,10 @@ pub struct Friends {
 }
 
 pub async fn list(pool: &PgPool, user: i64) -> Result<Friends> {
-    let rows: Vec<(String, Link)> = sqlx::query_as::<_, (String, i64, i64, String, String, String)>(
+    let rows: Vec<(String, Link)> = sqlx::query_as::<_, (String, i64, i64, String, String, String, bool)>(
         "SELECT CASE WHEN f.state = 'accepted' THEN 'friend' WHEN f.addressee = $1 THEN 'in' ELSE 'out' END, \
-           f.id, u.id, u.name, u.display_name, to_char(coalesce(f.accepted_at, f.created_at), 'YYYY-MM-DD') \
+           f.id, u.id, u.name, u.display_name, to_char(coalesce(f.accepted_at, f.created_at), 'YYYY-MM-DD'), \
+           f.state = 'accepted' AND u.stats_scope <> 'private' \
          FROM friendships f JOIN users u ON u.id = CASE WHEN f.requester = $1 THEN f.addressee ELSE f.requester END \
          WHERE (f.requester = $1 OR f.addressee = $1) AND NOT u.disabled ORDER BY u.display_name",
     )
@@ -127,7 +130,9 @@ pub async fn list(pool: &PgPool, user: i64) -> Result<Friends> {
     .fetch_all(pool)
     .await?
     .into_iter()
-    .map(|(kind, id, other, name, display_name, since)| (kind, Link { id, other, name, display_name, since }))
+    .map(|(kind, id, other, name, display_name, since, stats)| {
+        (kind, Link { id, other, name, display_name, since, stats })
+    })
     .collect();
     let mut out = Friends::default();
     for (kind, l) in rows {

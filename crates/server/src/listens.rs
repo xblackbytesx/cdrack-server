@@ -140,8 +140,12 @@ pub async fn record(pool: &PgPool, user: i64, source: &str, reports: &[Report], 
 /// still read ("Jump back in").
 pub async fn recently_played(pool: &PgPool, user: i64, libs: &[i64], limit: i64) -> sqlx::Result<Vec<AlbumCard>> {
     sqlx::query_as(
+        // The newest 2,000 listens (an index range, not the whole log)
+        // hold far more albums than a shelf shows.
         "WITH last AS MATERIALIZED ( \
-           SELECT album_id, max(started_at) AS at FROM listens WHERE user_id = $1 AND album_id IS NOT NULL \
+           SELECT album_id, max(started_at) AS at FROM ( \
+             SELECT album_id, started_at FROM listens WHERE user_id = $1 AND album_id IS NOT NULL \
+             ORDER BY started_at DESC LIMIT 2000) r \
            GROUP BY album_id ORDER BY at DESC LIMIT 100) \
          SELECT a.id, a.title, a.artist_name AS artist, a.year, c.hash AS cover, c.accent \
          FROM last l JOIN albums a ON a.id = l.album_id AND a.library_id = ANY($2) \

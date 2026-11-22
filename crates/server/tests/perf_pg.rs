@@ -170,6 +170,42 @@ async fn every_page_under_100ms_at_200k_tracks() {
         let q = if sql.contains("$1") { q.bind(user.id) } else { q };
         q.execute(&db.pool).await.unwrap();
     }
+    // A household's listen log: four people, three years, about 50 listens
+    // a day each, in runs through albums in order (so front to back has
+    // work to do): 219,000 listens.
+    let mut household = vec![user.id];
+    for name in ["sam", "eve", "ana"] {
+        household.push(accounts::create(&db.pool, name, name, false).await.unwrap().0.id);
+    }
+    let started = Instant::now();
+    // In bulk with the triggers off, then the migration's own backfill
+    // (so it is exercised at this size too).
+    sqlx::query("ALTER TABLE listens DISABLE TRIGGER USER").execute(&db.pool).await.unwrap();
+    for (k, who) in household.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO listens (user_id, track_id, album_id, client_id, started_at, played_ms, source, title, artist, \
+               album, album_artist, duration_ms, track_number) \
+             SELECT $1, t.id, t.album_id, gen_random_uuid(), \
+               now() - ((54749 - i) * interval '28 minutes 48 seconds') - ($2 * interval '7 minutes'), \
+               120000 + (i * 7919) % 120000, 'web', t.title, t.artist, t.album, t.album_artist, 240000, t.track_number \
+             FROM generate_series(0, 54749) i \
+             JOIN tracks t ON t.album_id = 1 + ((i / 10) * 7919 + $2 * 131) % 20000 AND t.track_number = 1 + i % 10",
+        )
+        .bind(who)
+        .bind(k as i32)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query("ALTER TABLE listens ENABLE TRIGGER USER").execute(&db.pool).await.unwrap();
+    let migration =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/migrations/0022_stats_rollups.sql")).unwrap();
+    let backfill = migration.split("-- Listens so far").nth(1).unwrap().split("-- Periods shorter").next().unwrap();
+    sqlx::raw_sql(backfill.split_once('\n').unwrap().1).execute(&db.pool).await.unwrap();
+    sqlx::query("VACUUM ANALYZE").execute(&db.pool).await.unwrap();
+    let listens: i64 = sqlx::query_scalar("SELECT count(*) FROM listens").fetch_one(&db.pool).await.unwrap();
+    println!("seeded {listens} listens in {:.1} s", started.elapsed().as_secs_f64());
+    let year: i32 = sqlx::query_scalar("SELECT extract(year FROM now())::int - 1").fetch_one(&db.pool).await.unwrap();
     let mut smart = Vec::new();
     // Text rules (title, artist, album) read the wide table rather than the
     // covering index: their pages get 150 ms (decision 54).
@@ -209,11 +245,18 @@ async fn every_page_under_100ms_at_200k_tracks() {
         format!("/search?q={w1}+{w2}"),
         format!("/search?q={typo}"),
         "/search?q=ka".into(),
+        "/stats?period=7d".into(),
+        "/stats?period=4w".into(),
+        "/stats?period=12m".into(),
+        format!("/stats?period=y{year}"),
+        "/stats?period=all".into(),
+        "/stats?period=all&by=time".into(),
     ]
     .into_iter()
     .chain(smart.iter().map(|id| format!("/playlists/{id}")))
     .collect::<Vec<_>>();
     let mut worst = Duration::ZERO;
+    let mut slow_text = Duration::ZERO;
     let mut report = Vec::new();
     for p in &pages {
         let r = b.get(p).await;
@@ -227,16 +270,22 @@ async fn every_page_under_100ms_at_200k_tracks() {
         }
         times.sort();
         let median = times[2];
+        println!("{:>7.1} ms  {p}", median.as_secs_f64() * 1000.0);
         if text_rule.contains(p) {
-            assert!(median < Duration::from_millis(150), "{p}: {median:?}");
+            slow_text = slow_text.max(median);
         } else {
             worst = worst.max(median);
         }
         report.push(format!("{:>7.1} ms  {p}", median.as_secs_f64() * 1000.0));
     }
-    println!("{}", report.join("\n"));
-    db.drop().await;
+    // CDRACK_PERF_KEEP=1 keeps the seeded database for EXPLAIN work.
+    if std::env::var_os("CDRACK_PERF_KEEP").is_some() {
+        println!("kept database {}", db.name);
+    } else {
+        db.drop().await;
+    }
     assert!(worst < Duration::from_millis(100), "slowest page {worst:?}:\n{}", report.join("\n"));
+    assert!(slow_text < Duration::from_millis(150), "slowest text-rule page {slow_text:?}");
 }
 
 /// Development aid: `CDRACK_PERF_DB=<database>` keeps a seeded catalog

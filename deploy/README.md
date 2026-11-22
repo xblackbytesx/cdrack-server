@@ -62,6 +62,7 @@ scan makes the thumbnails again and transcodes are made on demand.
 | `CDRACK_FFMPEG` | `ffmpeg` | the ffmpeg binary (the image ships one) |
 | `CDRACK_LRCLIB` | `off` | look up lyrics at lrclib.net for tracks without their own; sends each such track's artist, title, album and duration there (one a second) |
 | `CDRACK_LRCLIB_URL` | `https://lrclib.net` | the LRCLIB server (a mirror, if you run one) |
+| `CDRACK_TIMEZONE` | `UTC` | where days and hours fall on the stats dashboard, like `Europe/Amsterdam` (checked at start) |
 | `CDRACK_LASTFM_KEY`, `CDRACK_LASTFM_SECRET` | unset | offer Last.fm scrobbling (both, or neither; below) |
 | `CDRACK_PUBLIC_URL` | unset | the address people open CDRack at, like `https://music.example.com`; Last.fm's sign-in returns there |
 | `CDRACK_JOB_WORKERS` | `1` | albums measured for ReplayGain at a time, at the lowest CPU priority (`0` turns measuring off) |
@@ -130,7 +131,8 @@ To upgrade, set `CDRACK_VERSION` (or keep `latest`), then
 `docker compose pull && docker compose up -d`. Migrations run at start;
 take a backup first. After the upgrade to 0.2.0 the server measures
 ReplayGain for the whole library in the background (hours, at the lowest
-CPU priority; progress on the library page).
+CPU priority; progress on the library page). The first start of 0.4.0
+builds the stats from the listens logged so far (seconds to minutes).
 
 ## Commands
 

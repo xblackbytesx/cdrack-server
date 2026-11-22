@@ -60,7 +60,11 @@ decision 51; step 3 (manual playlists) built, decision 52. v0.3.0 prepared
 2026-11-22 with steps 1 to 3 (the listen log fills only once deployed);
 the phase ends with v0.4.0. Step 4 (friends and sharing) built, decision
 53; step 5 (smart playlists) built, decision 54; step 6 (Last.fm) built,
-decision 55, tested against a stand-in (the real one is the owner's). v0.1.1 fixed the
+decision 55, tested against a stand-in (the real one is the owner's);
+step 7 (the stats dashboard) built, decision 56. Step 8: v0.4.0
+prepared 2026-11-22 (version, README, deploy guide, privacybox
+`apps/cdrack` staged with `TIMEZONE` and the Last.fm settings); phase 3
+closes on the owner's exit criteria in the plan. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -1248,6 +1252,50 @@ Settled 2026-11-22 in phase 3 step 6 (Last.fm):
       Last.fm in the background.
     - Signing is Last.fm's MD5 scheme (`md-5`, already in the tree via
       sqlx); reqwest gained its `form` feature.
+
+Settled 2026-11-22 in phase 3 step 7 (the stats dashboard):
+
+56. **The stats dashboard, as built.**
+    - `/stats` (yours) and `/stats/{id}` (someone's, when their scope
+      allows; otherwise not found, never "forbidden"). Scope in Settings:
+      only you (default), friends, everyone with an account here
+      (decision 14); the Friends page links a friend's dashboard when it
+      opens for friends.
+    - Periods: last 7 days, last 4 weeks, last 12 months (whole months),
+      each calendar year from the first listen to the last, all time.
+      Days and hours fall in `CDRACK_TIMEZONE` (default UTC, checked
+      against the database's list at start): one household, one place.
+    - Shown: listening time (the hero figure), listens, songs, artists,
+      days listened; time per day, month or year (an SVG column chart);
+      hours of the week (an SVG heat map); top artists, albums and songs
+      by plays or by time; new this period (first heard); albums front to
+      back (every present track in order, nothing between). Names come
+      from the log's snapshots; links, covers and play buttons only where
+      the viewer may read the library.
+    - Charts follow the dataviz method: one series in brand color, bars at
+      most 24 wide and rounded at the data end, hairline grid, the peak
+      labeled, every mark titled (tooltip and accessible name), a table
+      under every chart. The heat ramp is one hue, five steps, validated
+      in both themes (monotone, 0.06 apart, faintest at 2:1 on the panel).
+    - Speed: perf_pg with four people, three years, 219,000 listens read
+      raw took seconds for all time, so rollups (the plan's condition):
+      migration 0022 keeps, by trigger on every insert, per listen the
+      local time, artist, song and album keys and whether it completed an
+      album front to back (against the previous listen; late arrivals do
+      not re-mark later ones); per person first-heard dates, days, hours
+      of the week and all-time totals per artist, album and song. All time
+      reads the rollups; shorter periods read the log through a covering
+      index. A `CDRACK_TIMEZONE` change rebuilds the local parts once
+      (`stats_use_timezone`). Migration 0023 rebuilds a person's rollups
+      after any delete of their listens (CDRack deletes none itself).
+      The migration's backfill is tested to equal what the triggers make.
+      Measured: 7 days and 4 weeks about 10 ms, 12 months and a calendar
+      year 86 to 98 ms, all time 41 to 62 ms.
+    - `build.rs` reruns the build when `migrations/` changes: `migrate!`
+      embeds them, and a new migration alone was silently left out of a
+      test build.
+    - Recently played (home) reads the newest 2,000 listens instead of
+      grouping the whole log (96 ms at 55,000 listens, now 21 ms).
 
 ## Roadmap
 

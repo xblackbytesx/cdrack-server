@@ -31,6 +31,7 @@
   <ul class="plain-list">
     {% for l in f.friends %}
     <li>{{ l.display_name }} <span class="diff-file">{{ l.name }} · since {{ l.since }}</span>
+      {% if l.stats %}<a href="/stats/{{ l.other }}">Their stats</a>{% endif %}
       <form method="post" action="/friends/{{ l.id }}/remove" class="inline-form"><button type="submit" class="link-button" aria-label="Remove {{ l.display_name }} as a friend">Remove</button></form>
     </li>
     {% endfor %}

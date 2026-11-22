@@ -161,6 +161,9 @@ owner's. Only listens from after connecting are sent.
 
 ## Step 7: the stats dashboard
 
+**Done 2026-11-22** (decision 56). The perf test called for rollups, kept
+by triggers; the time zone is the server's (`CDRACK_TIMEZONE`).
+
 - Periods: the last 7 days, 4 weeks, 12 months, a calendar year, all
   time. Top artists, albums, tracks (plays and time), listening time per
   day, hours of the week as a heat map, new this period (first listens),
@@ -173,6 +176,12 @@ owner's. Only listens from after connecting are sent.
   precomputed daily rollups only if the test says so.
 
 ## Step 8: release and hand-off
+
+**Prepared 2026-11-22**: version 0.4.0, the README's feature list, the
+deploy guide (Last.fm, `CDRACK_PUBLIC_URL`, `CDRACK_TIMEZONE`, the first
+start building the stats); privacybox's `apps/cdrack` passes `TIMEZONE`,
+the Last.fm key and secret and its own address, staged. The tag, the CI
+run and the exit criteria are the owner's.
 
 - `v0.4.0` (v0.3.0 went out after step 3, 2026-11-22, so the listen log
   starts filling early); the deploy guide gains the Last.fm settings and

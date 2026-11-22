@@ -77,6 +77,20 @@ friends; nothing is ever public. An Android app joins later.
 - **Search as you type** that ignores accents and forgives typos.
 - **Libraries, owners and readers.** An admin creates libraries; one owner
   per library, read access per person (the kids see what you share).
+- **Playlists, made by hand or by rules.** Drag to reorder, add from
+  anywhere; smart playlists by genre, decade, format, likes, plays or
+  when added, with a live preview. Keep them private or share them with
+  friends, read only or to edit together.
+- **Likes and a listening history** per person: what you played, when,
+  and how far.
+- **Your stats**: listening time per day or month, the hours of the week
+  you listen, top artists, albums and songs, what is new to you and the
+  albums you played front to back. Just yours unless you open them to
+  friends.
+- **Friends** are other people on your server: ask by account name,
+  they accept.
+- **Last.fm scrobbling** per person, opt in, sent in the background and
+  retried when Last.fm is down (up to its 14-day limit).
 - **Quality per person:** original, or Opus 160 / MP3 320 to save data,
   transcoded on the fly and cached. ReplayGain per track or album.
 - **Fast on big collections:** every page under 100 ms at 200,000 tracks.
@@ -84,8 +98,7 @@ friends; nothing is ever public. An Android app joins later.
   security policy, nothing loaded from elsewhere, and no page reachable
   without signing in.
 
-Coming next: playlists (manual, smart, shared), friends, listening stats
-and Last.fm, the Android app, and a yearly Wrapped.
+Coming next: the Android app and a yearly Wrapped.
 
 ## Deploy
 

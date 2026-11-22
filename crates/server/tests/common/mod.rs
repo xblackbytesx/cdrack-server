@@ -18,7 +18,7 @@ use uuid::Uuid;
 pub struct Db {
     pub pool: PgPool,
     admin: PgPool,
-    name: String,
+    pub name: String,
 }
 
 impl Db {

@@ -2,7 +2,7 @@
 {% block title %}Settings · CDRack{% endblock %}
 {% block content %}
 <h1>Settings</h1>
-<p class="hint"><a href="/friends">Friends</a>{% if let Some(n) = nav %}{% if n.friend_requests > 0 %} ({{ n.friend_requests }} waiting){% endif %}{% endif %} · <a href="/playlists">Playlists</a> · <a href="/liked">Liked</a></p>
+<p class="hint"><a href="/friends">Friends</a>{% if let Some(n) = nav %}{% if n.friend_requests > 0 %} ({{ n.friend_requests }} waiting){% endif %}{% endif %} · <a href="/playlists">Playlists</a> · <a href="/liked">Liked</a> · <a href="/stats">Stats</a></p>
 {% include "_messages.html" %}
 {% if let Some(n) = nav %}{% if n.is_admin %}<p class="hint">You are an admin: manage <a href="/admin">libraries</a> and <a href="/admin/users">accounts</a>.</p>{% endif %}{% endif %}
 <section class="panel" aria-labelledby="look-title">
@@ -38,6 +38,20 @@
     <button type="submit">Save playback</button>
   </form>
   <p class="hint">Keyboard: Space or K plays and pauses, ← and → skip 5 seconds, J and L skip 10, Shift+N and Shift+P go to the next and previous track, M mutes.</p>
+</section>
+
+<section class="panel" aria-labelledby="stats-title">
+  <h2 id="stats-title">Your stats</h2>
+  <p class="hint"><a href="/stats">Your dashboard</a>: what you play most, and when. Never public: at most the people with an account here.</p>
+  <form method="post" action="/settings/stats" class="stacked-form">
+    <fieldset>
+      <legend>Who may see it</legend>
+      <label class="check"><input type="radio" name="scope" value="private"{% if stats_scope == "private" %} checked{% endif %}> Only you</label>
+      <label class="check"><input type="radio" name="scope" value="friends"{% if stats_scope == "friends" %} checked{% endif %}> Your friends</label>
+      <label class="check"><input type="radio" name="scope" value="everyone"{% if stats_scope == "everyone" %} checked{% endif %}> Everyone with an account here</label>
+    </fieldset>
+    <button type="submit">Save</button>
+  </form>
 </section>
 
 {% if let Some(lf) = lastfm %}

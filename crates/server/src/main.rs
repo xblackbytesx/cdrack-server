@@ -127,7 +127,16 @@ async fn main() -> Result<()> {
                     None
                 }
             };
+            let known: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1)")
+                .bind(&cfg.timezone)
+                .fetch_one(&pool)
+                .await?;
+            if !known {
+                bail!("CDRACK_TIMEZONE must be a time zone name like Europe/Amsterdam or UTC, not {:?}", cfg.timezone);
+            }
+            tracing::info!(timezone = %cfg.timezone, "stats days and hours (CDRACK_TIMEZONE)");
             let state = AppState {
+                timezone: std::sync::Arc::from(cfg.timezone.as_str()),
                 lastfm,
                 cookie_secure: cfg.cookie_secure,
                 behind_proxy: cfg.behind_proxy,

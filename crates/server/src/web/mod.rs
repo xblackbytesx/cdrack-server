@@ -17,6 +17,7 @@ mod lastfm;
 mod playlists;
 pub mod session;
 mod smart;
+mod stats;
 mod stream;
 mod writes;
 
@@ -48,6 +49,9 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/settings", get(auth::settings_page).post(auth::change_passphrase))
         .route("/settings/theme", post(auth::set_theme))
         .route("/settings/playback", post(auth::set_playback))
+        .route("/settings/stats", post(stats::set_scope))
+        .route("/stats", get(stats::mine))
+        .route("/stats/{id}", get(stats::theirs))
         .route("/settings/lastfm/connect", get(lastfm::connect))
         .route("/settings/lastfm/callback", get(lastfm::callback))
         .route("/settings/lastfm/disconnect", post(lastfm::disconnect))

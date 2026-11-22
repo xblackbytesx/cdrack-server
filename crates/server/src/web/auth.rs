@@ -110,6 +110,8 @@ struct SettingsPage {
     error: Option<String>,
     /// Shown when the server offers Last.fm.
     lastfm: Option<LastfmView>,
+    /// Who may open this person's stats dashboard.
+    stats_scope: String,
 }
 
 struct LastfmView {
@@ -130,6 +132,7 @@ impl SettingsPage {
             notice,
             error,
             lastfm: None,
+            stats_scope: me.user.stats_scope.clone(),
         }
     }
 }
@@ -145,6 +148,7 @@ pub async fn settings_page(State(st): State<AppState>, me: WebUser, Query(q): Qu
         Some("playback") => Some("Playback saved. It applies to the next track you start."),
         Some("lastfm") => Some("Connected to Last.fm. What you play from now on is sent."),
         Some("lastfm-off") => Some("Disconnected from Last.fm. Nothing more is sent."),
+        Some("stats") => Some("Saved who may see your stats."),
         _ => None,
     };
     let mut page = SettingsPage::of(&me, notice, None);

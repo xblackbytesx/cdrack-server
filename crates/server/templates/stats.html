@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Stats · CDRack{% endblock %}
+{%- import "_icons.html" as icons -%}
+{%- macro top_time(plays, ms) -%}<span class="top-nums"><span>{{ plays }} {% if plays == 1 %}play{% else %}plays{% endif %}</span><span>{{ self.time(ms) }}</span></span>{%- endmacro -%}
+{% block content %}
+<h1>{% if let Some(w) = whose %}{{ w }}'s stats{% else %}Your stats{% endif %}</h1>
+<nav class="stats-filters" aria-label="Period">
+  <ul class="stats-periods">
+    {% for p in periods %}<li><a class="chip" href="{{ self.link(p.key) }}"{% if p.current %} aria-current="true"{% endif %}>{{ p.label }}</a></li>{% endfor %}
+  </ul>
+  <p class="stats-by">Tops by <a href="{{ self.by_link(false) }}"{% if !by_time %} aria-current="true"{% endif %}>plays</a> · <a href="{{ self.by_link(true) }}"{% if by_time %} aria-current="true"{% endif %}>time</a></p>
+</nav>
+
+{% if d.totals.listens == 0 %}
+<p class="empty-state">No listens {% if period.key() == "all" %}yet{% else %}in this period{% endif %}. A song counts once it has played for half its length (or four minutes).</p>
+{% else %}
+<section class="stats-figures" aria-label="{{ period.label() }} in numbers">
+  <p class="stats-hero"><span class="stats-hero-value">{{ total_time }}</span> <span class="stats-hero-label">of music, {{ period.label()|lower }}</span></p>
+  <dl class="stat-tiles">
+    <div class="stat-tile"><dt>Listens</dt><dd>{{ d.totals.listens }}</dd></div>
+    <div class="stat-tile"><dt>Songs</dt><dd>{{ d.totals.songs }}</dd></div>
+    <div class="stat-tile"><dt>Artists</dt><dd>{{ d.totals.artists }}</dd></div>
+    <div class="stat-tile"><dt>Days you listened</dt><dd>{{ d.totals.days }}</dd></div>
+    {% if let Some(n) = d.new %}<div class="stat-tile"><dt>New artists</dt><dd>{{ n.artists }}</dd></div>{% endif %}
+  </dl>
+</section>
+
+<section class="panel stats-panel" aria-labelledby="time-title">
+  <h2 id="time-title">{{ self.unit_label() }}</h2>
+  {% if let Some(pk) = chart.peak %}<p class="hint">{{ pk }}</p>{% endif %}
+  <div class="column-chart">
+    <p class="chart-top" aria-hidden="true">{{ chart.top }}</p>
+    <svg class="chart-plot" viewBox="0 0 720 160" preserveAspectRatio="none" role="img" aria-label="{{ self.unit_label() }}, as in the table below">
+      <line class="chart-grid" x1="0" y1="0.5" x2="720" y2="0.5" vector-effect="non-scaling-stroke"/>
+      <line class="chart-grid" x1="0" y1="80" x2="720" y2="80" vector-effect="non-scaling-stroke"/>
+      <line class="chart-axis" x1="0" y1="159.5" x2="720" y2="159.5" vector-effect="non-scaling-stroke"/>
+      {% for c in chart.columns %}<path class="chart-column" d="{{ c.path }}"><title>{{ c.title }}</title></path>{% endfor %}
+    </svg>
+    <p class="chart-x" aria-hidden="true"><span>{{ chart.first }}</span><span>{{ chart.middle }}</span><span>{{ chart.last }}</span></p>
+  </div>
+  <details class="chart-table"><summary>As a table</summary>
+    <table class="data-table"><thead><tr><th scope="col">When</th><th scope="col">Time</th></tr></thead>
+      <tbody>{% for (when, t) in chart.rows %}<tr><td>{{ when }}</td><td class="num">{{ t }}</td></tr>{% endfor %}</tbody></table>
+  </details>
+</section>
+
+<section class="panel stats-panel" aria-labelledby="heat-title">
+  <h2 id="heat-title">When you listen</h2>
+  <p class="hint">Hours of the week, in this server's time zone.</p>
+  <div class="heat-map">
+    <ol class="heat-days" aria-hidden="true"><li>Mon</li><li>Tue</li><li>Wed</li><li>Thu</li><li>Fri</li><li>Sat</li><li>Sun</li></ol>
+    <svg class="heat-plot" viewBox="0 0 478 138" role="img" aria-label="Time heard per hour of the week, as in the table below">
+      {% for c in cells %}<rect class="heat-cell heat-{{c.level}}" x="{{ c.x }}" y="{{ c.y }}" width="18" height="18" rx="3"><title>{{ c.title }}</title></rect>{% endfor %}
+    </svg>
+    <p class="heat-hours" aria-hidden="true"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span></p>
+  </div>
+  <p class="heat-legend" aria-hidden="true"><span>None</span><span class="heat-swatch heat-0"></span><span>Less</span>{% for l in 1..=5 %}<span class="heat-swatch heat-{{l}}"></span>{% endfor %}<span>More</span></p>
+  <details class="chart-table"><summary>As a table</summary>
+    <table class="data-table heat-table"><thead><tr><th scope="col">Day</th>{% for h in 0..24 %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for (day, row) in heat_rows %}<tr><th scope="row">{{ day }}</th>{% for t in row %}<td>{{ t }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+  </details>
+</section>
+
+<div class="stats-tops">
+<section class="panel stats-panel" aria-labelledby="artists-title">
+  <h2 id="artists-title">Top artists</h2>
+  <ol class="top-list">{% for a in d.artists %}<li><span class="top-main"><span class="top-name">{{ a.artist }}</span></span>{% call top_time(a.plays, a.ms) %}{% endcall %}</li>{% endfor %}</ol>
+</section>
+<section class="panel stats-panel" aria-labelledby="albums-title">
+  <h2 id="albums-title">Top albums</h2>
+  <ol class="top-list">{% for a in d.albums %}<li><span class="top-main">
+    {% if let Some(id) = a.album_id %}<a class="top-name" href="/albums/{{ id }}">{{ a.album }}</a>{% else %}<span class="top-name">{{ a.album }}</span>{% endif %}
+    {% if let Some(ar) = a.artist %}<span class="top-sub">{{ ar }}</span>{% endif %}</span>
+    {% call top_time(a.plays, a.ms) %}{% endcall %}</li>{% endfor %}</ol>
+</section>
+<section class="panel stats-panel" aria-labelledby="songs-title">
+  <h2 id="songs-title">Top songs</h2>
+  <ol class="top-list">{% for t in d.tracks %}<li>
+    {% if let Some(id) = t.track_id %}<button type="button" class="top-play" data-play-tracks="{{ id }}" aria-label="Play {{ t.title }}">{% call icons::icon("play") %}{% endcall %}</button>{% endif %}
+    <span class="top-main"><span class="top-name">{{ t.title }}</span>{% if let Some(ar) = t.artist %}<span class="top-sub">{{ ar }}</span>{% endif %}</span>
+    {% call top_time(t.plays, t.ms) %}{% endcall %}</li>{% endfor %}</ol>
+</section>
+{% if let Some(n) = d.new %}
+<section class="panel stats-panel" aria-labelledby="new-title">
+  <h2 id="new-title">New this period</h2>
+  <p class="hint">{{ n.artists }} {% if n.artists == 1 %}artist{% else %}artists{% endif %} and {{ n.songs }} {% if n.songs == 1 %}song{% else %}songs{% endif %} heard for the first time.</p>
+  {% if !n.top.is_empty() %}<ol class="top-list">{% for a in n.top %}<li><span class="top-main"><span class="top-name">{{ a.artist }}</span></span>{% call top_time(a.plays, a.ms) %}{% endcall %}</li>{% endfor %}</ol>{% endif %}
+</section>
+{% endif %}
+<section class="panel stats-panel" aria-labelledby="finished-title">
+  <h2 id="finished-title">Albums front to back</h2>
+  {% if d.finished.is_empty() %}<p class="hint">None yet: an album counts when every song plays in order, first to last, with nothing between.</p>
+  {% else %}<ol class="top-list">{% for a in d.finished %}<li><span class="top-main">
+    {% if let Some(id) = a.album_id %}<a class="top-name" href="/albums/{{ id }}">{{ a.album }}</a>{% else %}<span class="top-name">{{ a.album }}</span>{% endif %}
+    {% if let Some(ar) = a.artist %}<span class="top-sub">{{ ar }}</span>{% endif %}</span>
+    <span class="top-nums"><span>{% if a.times == 1 %}once{% else %}{{ a.times }} times{% endif %}</span></span></li>{% endfor %}</ol>{% endif %}
+</section>
+</div>
+{% endif %}
+{% if whose.is_none() %}<p class="hint">Who may open this page: <a href="/settings#stats-title">Settings</a>.</p>{% endif %}
+{% endblock %}

@@ -30,6 +30,13 @@
     --surface: oklch(0.205 0.007 280);
     --surface-raised: oklch(0.25 0.009 280);
     --surface-sunken: oklch(0.12 0.005 280);
+    /* Heat ramp, dark: dim to bright (validated, see the stats rules). */
+    --heat-0: oklch(0.27 0.01 280);
+    --heat-1: oklch(0.45 0.10 38);
+    --heat-2: oklch(0.54 0.13 38);
+    --heat-3: oklch(0.63 0.155 38);
+    --heat-4: oklch(0.72 0.17 38);
+    --heat-5: oklch(0.81 0.14 38);
     --text: oklch(0.965 0.004 280);
     --text-muted: oklch(0.74 0.012 280);
     --text-faint: oklch(0.57 0.012 280);
@@ -114,6 +121,12 @@
     --surface: oklch(0.955 0.005 280);
     --surface-raised: oklch(1 0 0);
     --surface-sunken: oklch(0.92 0.006 280);
+    --heat-0: oklch(0.9 0.006 280);
+    --heat-1: oklch(0.745 0.105 38);
+    --heat-2: oklch(0.67 0.135 38);
+    --heat-3: oklch(0.595 0.16 38);
+    --heat-4: oklch(0.52 0.155 38);
+    --heat-5: oklch(0.445 0.135 38);
     --text: oklch(0.2 0.012 280);
     --text-muted: oklch(0.44 0.014 280);
     --text-faint: oklch(0.58 0.012 280);
@@ -140,6 +153,12 @@
       --surface: oklch(0.955 0.005 280);
       --surface-raised: oklch(1 0 0);
       --surface-sunken: oklch(0.92 0.006 280);
+      --heat-0: oklch(0.9 0.006 280);
+      --heat-1: oklch(0.745 0.105 38);
+      --heat-2: oklch(0.67 0.135 38);
+      --heat-3: oklch(0.595 0.16 38);
+      --heat-4: oklch(0.52 0.155 38);
+      --heat-5: oklch(0.445 0.135 38);
       --text: oklch(0.2 0.012 280);
       --text-muted: oklch(0.44 0.014 280);
       --text-faint: oklch(0.58 0.012 280);
@@ -879,6 +898,61 @@
   .smart-count { margin: 0 0 var(--space-3xs); font-weight: var(--weight-bold); }
   .smart-first { margin: 0; padding-inline-start: var(--space-m); color: var(--text-muted); font-size: var(--step--1); }
   .smart-edit { align-self: center; }
+
+  /* The stats dashboard (phase 3 step 7). The heat ramp is one hue, light
+     to dark (dark to bright in the dark theme), each step checked with the
+     dataviz validator against the panel surface: monotone, 0.06 apart, the
+     faintest at 2:1 or more. */
+  .stats-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-s); margin-block: var(--space-s); }
+  .stats-periods { display: flex; flex-wrap: wrap; gap: var(--space-2xs); list-style: none; margin: 0; padding: 0; }
+  .stats-periods .chip { text-decoration: none; min-height: 2rem; padding-inline: var(--space-xs); }
+  .stats-periods .chip[aria-current] { background: var(--brand); color: var(--on-brand); font-weight: var(--weight-bold); }
+  .stats-by { margin: 0; color: var(--text-muted); font-size: var(--step--1); }
+  .stats-by a[aria-current] { color: var(--text); font-weight: var(--weight-bold); text-decoration: none; }
+  .stats-figures { margin-block: var(--space-s) var(--space-m); }
+  .stats-hero { margin: 0 0 var(--space-s); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2xs) var(--space-xs); }
+  .stats-hero-value { font-size: clamp(3rem, 8vw, 4.5rem); font-weight: var(--weight-bold); line-height: 1; letter-spacing: -0.02em; }
+  .stats-hero-label { color: var(--text-muted); }
+  .stat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--space-xs); margin: 0; }
+  .stat-tile { background: var(--surface); border-radius: var(--radius-l); padding: var(--space-xs) var(--space-s); }
+  .stat-tile dt { color: var(--text-muted); font-size: var(--step--1); }
+  .stat-tile dd { margin: 0; font-size: var(--step-2); font-weight: var(--weight-bold); }
+  .stats-panel { margin-block-end: var(--space-s); }
+  .column-chart { display: grid; gap: var(--space-3xs); }
+  .chart-top { margin: 0; font-size: var(--step--1); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+  .chart-plot { width: 100%; height: 10rem; display: block; overflow: visible; }
+  .chart-grid, .chart-axis { stroke: var(--line); stroke-width: 1; }
+  .chart-column { fill: var(--brand); }
+  .chart-column:hover { fill: color-mix(in oklab, var(--brand) 80%, var(--text)); }
+  .chart-x, .heat-hours { margin: 0; display: flex; justify-content: space-between; font-size: var(--step--1); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+  .chart-table { margin-block-start: var(--space-xs); }
+  .chart-table summary { cursor: pointer; color: var(--text-muted); font-size: var(--step--1); }
+  .data-table .num { font-variant-numeric: tabular-nums; }
+  .heat-map { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3xs) var(--space-2xs); }
+  .heat-days { grid-row: 1; display: grid; grid-template-rows: repeat(7, 1fr); list-style: none; margin: 0; padding: 0; font-size: var(--step--1); color: var(--text-faint); align-items: center; }
+  .heat-plot { grid-row: 1; grid-column: 2; width: 100%; height: auto; display: block; }
+  .heat-hours { grid-column: 2; }
+  .heat-cell:hover { stroke: var(--text); stroke-width: 1.5; }
+  .heat-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3xs); margin: var(--space-xs) 0 0; font-size: var(--step--1); color: var(--text-faint); }
+  .heat-swatch { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 3px; background: var(--heat-0); }
+  .heat-legend .heat-0 + span { margin-inline-start: var(--space-xs); }
+  .heat-0 { fill: var(--heat-0); }
+  .heat-1 { fill: var(--heat-1); background: var(--heat-1); }
+  .heat-2 { fill: var(--heat-2); background: var(--heat-2); }
+  .heat-3 { fill: var(--heat-3); background: var(--heat-3); }
+  .heat-4 { fill: var(--heat-4); background: var(--heat-4); }
+  .heat-5 { fill: var(--heat-5); background: var(--heat-5); }
+  .heat-table td { min-width: 3.5rem; }
+  .stats-tops { display: grid; gap: var(--space-s); grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; }
+  .stats-tops .stats-panel { margin: 0; }
+  .top-list { margin: 0; padding-inline-start: var(--space-m); display: grid; gap: var(--space-2xs); }
+  .top-list li { display: flex; align-items: center; gap: var(--space-xs); }
+  .top-main { flex: 1; min-width: 0; display: grid; }
+  .top-name { font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+  .top-sub { color: var(--text-muted); font-size: var(--step--1); }
+  .top-nums { display: grid; justify-items: end; color: var(--text-faint); font-size: var(--step--1); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .top-play { align-self: center; padding: 0; width: 1.75rem; height: 1.75rem; display: inline-grid; place-items: center; border-radius: var(--radius-round); }
+  .top-play .icon { width: 1rem; height: 1rem; }
 
   /* The "Add to playlist" dialog. */
   .playlist-dialog { width: min(92vw, 26rem); border: none; border-radius: var(--radius-l); padding: var(--space-m); background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-overlay); }

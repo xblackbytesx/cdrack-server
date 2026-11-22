@@ -47,6 +47,10 @@ pub struct Config {
     /// `CDRACK_LASTFM_API_URL` and `CDRACK_LASTFM_AUTH_URL` point elsewhere
     /// (a stand-in) and are not needed otherwise.
     pub lastfm: Option<crate::lastfm::Settings>,
+    /// `CDRACK_TIMEZONE`, default `UTC`: where days and hours fall for the
+    /// stats dashboard (an IANA name like `Europe/Amsterdam`; checked
+    /// against the database's list at start).
+    pub timezone: String,
 }
 
 impl Config {
@@ -80,6 +84,7 @@ impl Config {
             },
             lrclib: switch("CDRACK_LRCLIB", var("CDRACK_LRCLIB").as_deref(), false)?,
             lrclib_url: var("CDRACK_LRCLIB_URL").unwrap_or_else(|| "https://lrclib.net".into()),
+            timezone: var("CDRACK_TIMEZONE").unwrap_or_else(|| "UTC".into()),
             lastfm: lastfm(
                 var("CDRACK_LASTFM_KEY"),
                 var("CDRACK_LASTFM_SECRET"),

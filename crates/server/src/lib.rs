@@ -22,6 +22,7 @@ pub mod probe;
 pub mod report;
 pub mod scan;
 pub mod smart;
+pub mod stats;
 pub mod throttle;
 pub mod transcode;
 pub mod walk;
@@ -82,6 +83,8 @@ pub struct AppState {
     pub jobs_on: bool,
     /// Last.fm, when the operator set it up (decision 48).
     pub lastfm: Option<Arc<lastfm::Lastfm>>,
+    /// `CDRACK_TIMEZONE`: days and hours on the stats dashboard.
+    pub timezone: Arc<str>,
 }
 
 impl AppState {
@@ -99,6 +102,7 @@ impl AppState {
             jobs: Arc::default(),
             jobs_on: false,
             lastfm: None,
+            timezone: Arc::from("UTC"),
         }
     }
 }
