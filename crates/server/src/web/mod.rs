@@ -11,9 +11,11 @@ mod api;
 mod auth;
 mod browse;
 mod edit;
+mod friends;
 mod issues;
 mod playlists;
 pub mod session;
+mod smart;
 mod stream;
 mod writes;
 
@@ -55,8 +57,17 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/api/playlists", get(playlists::api_editable).post(playlists::api_create))
         .route("/api/playlists/{id}/tracks", post(playlists::api_add))
         .route("/playlists", get(playlists::list).post(playlists::create))
+        .route("/playlists/smart", post(smart::create))
+        .route("/playlists/smart/new", get(smart::new))
+        .route("/smart/editor", post(smart::redraw))
+        .route("/smart/preview", post(smart::preview_part))
+        .route("/playlists/{id}/rules", get(smart::edit).post(smart::save))
         .route("/playlists/{id}", get(playlists::show))
         .route("/playlists/{id}/rename", post(playlists::rename))
+        .route("/playlists/{id}/share", post(playlists::share))
+        .route("/friends", get(friends::page).post(friends::request))
+        .route("/friends/{id}/accept", post(friends::accept))
+        .route("/friends/{id}/remove", post(friends::remove))
         .route("/playlists/{id}/delete", post(playlists::delete))
         .route("/playlists/{id}/entries/{entry}/remove", post(playlists::remove))
         .route("/playlists/{id}/entries/{entry}/move", post(playlists::move_entry))
@@ -240,6 +251,8 @@ pub struct Nav {
     pub is_admin: bool,
     /// Owns a library: the editor's pages are in the navigation.
     pub owns_library: bool,
+    /// Friend requests waiting (a badge on Friends).
+    pub friend_requests: i64,
     /// `dark` or `light` when the person chose one; None follows the system.
     pub theme: Option<String>,
     /// Playback settings, handed to the player island.
@@ -254,6 +267,7 @@ impl Nav {
             display_name: u.display_name.clone(),
             is_admin: u.is_admin,
             owns_library: u.owns_library,
+            friend_requests: u.friend_requests,
             theme: (u.theme != "system").then(|| u.theme.clone()),
             quality: u.quality.clone(),
             replay_gain: u.replay_gain.clone(),

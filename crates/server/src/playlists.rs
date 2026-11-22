@@ -21,6 +21,12 @@ pub enum PlaylistError {
     BadDescription,
     #[error("A playlist holds up to 10000 songs.")]
     Full,
+    #[error("Share with nobody, friends or everyone here.")]
+    BadScope,
+    #[error("A smart playlist fills itself from its rules; change the rules instead.")]
+    Smart,
+    #[error("{0}")]
+    Rules(String),
     #[error(transparent)]
     Db(#[from] sqlx::Error),
 }
@@ -35,23 +41,6 @@ pub struct Access {
     pub edit: bool,
 }
 
-/// Whether two accounts are friends (step 4 adds friendships; until then
-/// nobody is).
-async fn friends(pool: &PgPool, a: i64, b: i64) -> sqlx::Result<bool> {
-    let table: bool = sqlx::query_scalar("SELECT to_regclass('friendships') IS NOT NULL").fetch_one(pool).await?;
-    if !table {
-        return Ok(false);
-    }
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM friendships WHERE state = 'accepted' \
-           AND ((requester = $1 AND addressee = $2) OR (requester = $2 AND addressee = $1)))",
-    )
-    .bind(a)
-    .bind(b)
-    .fetch_one(pool)
-    .await
-}
-
 pub async fn access(pool: &PgPool, user: i64, id: i64) -> Result<Access> {
     let row: Option<(i64, String, bool)> =
         sqlx::query_as("SELECT owner_id, scope, collaborative FROM playlists WHERE id = $1")
@@ -64,7 +53,7 @@ pub async fn access(pool: &PgPool, user: i64, id: i64) -> Result<Access> {
     }
     let shared = match scope.as_str() {
         "everyone" => true,
-        "friends" => friends(pool, user, owner).await?,
+        "friends" => crate::friends::are_friends(pool, user, owner).await?,
         _ => false,
     };
     if shared { Ok(Access { owner: false, edit: collaborative }) } else { Err(PlaylistError::NotFound) }
@@ -91,12 +80,14 @@ pub struct Card {
     pub name: String,
     pub owner: String,
     pub mine: bool,
+    /// `manual` or `smart`.
+    pub kind: String,
     pub tracks: i64,
     /// Up to four album covers, in playlist order.
     pub covers: Vec<String>,
 }
 
-const CARD_SQL: &str = "SELECT p.id, p.name, u.display_name AS owner, p.owner_id = $1 AS mine, \
+const CARD_SQL: &str = "SELECT p.id, p.name, u.display_name AS owner, p.owner_id = $1 AS mine, p.kind, \
      (SELECT count(*) FROM playlist_tracks e WHERE e.playlist_id = p.id) AS tracks, \
      coalesce((SELECT array_agg(h ORDER BY first) FROM ( \
         SELECT c.hash AS h, min(e.position) AS first FROM playlist_tracks e \
@@ -118,7 +109,7 @@ pub async fn mine(pool: &PgPool, user: i64, libs: &[i64]) -> Result<Vec<Card>> {
 /// collaborative ones shared with them), for the "Add to playlist" list.
 pub async fn editable(pool: &PgPool, user: i64, libs: &[i64]) -> Result<Vec<Card>> {
     let all: Vec<Card> = sqlx::query_as(&format!(
-        "{CARD_SQL} WHERE p.owner_id = $1 OR (p.collaborative AND p.scope <> 'private') \
+        "{CARD_SQL} WHERE p.kind = 'manual' AND (p.owner_id = $1 OR (p.collaborative AND p.scope <> 'private')) \
          ORDER BY p.owner_id = $1 DESC, p.updated_at DESC"
     ))
     .bind(user)
@@ -163,6 +154,8 @@ impl Entry {
 pub struct Detail {
     pub id: i64,
     pub name: String,
+    /// The rules, for a smart playlist.
+    pub rules: Option<cdrack_core::smart::Rules>,
     pub description: Option<String>,
     pub owner: String,
     pub scope: String,
@@ -177,14 +170,55 @@ pub struct Detail {
 
 pub async fn detail(pool: &PgPool, user: i64, libs: &[i64], id: i64) -> Result<Detail> {
     let access = access(pool, user, id).await?;
-    let (name, description, owner, scope, collaborative): (String, Option<String>, String, String, bool) =
-        sqlx::query_as(
-            "SELECT p.name, p.description, u.display_name, p.scope, p.collaborative FROM playlists p \
-             JOIN users u ON u.id = p.owner_id WHERE p.id = $1",
+    type Head = (String, Option<String>, String, String, bool, String, Option<serde_json::Value>);
+    let (name, description, owner, scope, collaborative, kind, rules): Head = sqlx::query_as(
+        "SELECT p.name, p.description, u.display_name, p.scope, p.collaborative, p.kind, p.rules FROM playlists p \
+         JOIN users u ON u.id = p.owner_id WHERE p.id = $1",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await?;
+    if kind == "smart" {
+        let rules: cdrack_core::smart::Rules = rules
+            .and_then(|r| serde_json::from_value(r).ok())
+            .ok_or_else(|| PlaylistError::Rules("These rules no longer read; edit them.".into()))?;
+        let ids = crate::smart::tracks(pool, user, libs, &rules, crate::smart::seed(id)).await?;
+        let entries: Vec<Entry> = sqlx::query_as(
+            "SELECT t.id AS entry, t.id AS track_id, t.title, t.artist, t.album_id, a.title AS album, \
+               c.hash AS cover, t.duration_ms, false AS missing, NULL::text AS added_by \
+             FROM unnest($1::bigint[]) WITH ORDINALITY AS x(id, n) JOIN tracks t ON t.id = x.id \
+             LEFT JOIN albums a ON a.id = t.album_id LEFT JOIN covers c ON c.id = a.cover_id ORDER BY x.n",
         )
-        .bind(id)
-        .fetch_one(pool)
+        .bind(&ids)
+        .fetch_all(pool)
         .await?;
+        let mut covers: Vec<String> = Vec::new();
+        for e in &entries {
+            if let Some(c) = &e.cover
+                && !covers.contains(c)
+                && covers.len() < 4
+            {
+                covers.push(c.clone());
+            }
+        }
+        let duration_ms = entries.iter().filter_map(|e| e.duration_ms).sum();
+        // Nobody edits a smart playlist's songs: only the owner its rules.
+        let access = Access { owner: access.owner, edit: false };
+        return Ok(Detail {
+            id,
+            name,
+            rules: Some(rules),
+            description,
+            owner,
+            scope,
+            collaborative: false,
+            access,
+            entries,
+            hidden: 0,
+            covers,
+            duration_ms,
+        });
+    }
     let entries: Vec<Entry> = sqlx::query_as(
         "SELECT e.id AS entry, t.id AS track_id, t.title, t.artist, t.album_id, a.title AS album, c.hash AS cover, \
            t.duration_ms, t.missing_since IS NOT NULL AS missing, u.display_name AS added_by \
@@ -214,6 +248,7 @@ pub async fn detail(pool: &PgPool, user: i64, libs: &[i64], id: i64) -> Result<D
     Ok(Detail {
         id,
         name,
+        rules: None,
         description,
         owner,
         scope,
@@ -224,6 +259,42 @@ pub async fn detail(pool: &PgPool, user: i64, libs: &[i64], id: i64) -> Result<D
         covers,
         duration_ms,
     })
+}
+
+async fn manual(pool: &PgPool, id: i64) -> Result<()> {
+    let kind: String = sqlx::query_scalar("SELECT kind FROM playlists WHERE id = $1").bind(id).fetch_one(pool).await?;
+    if kind == "manual" { Ok(()) } else { Err(PlaylistError::Smart) }
+}
+
+/// Make a smart playlist from checked rules.
+pub async fn create_smart(pool: &PgPool, user: i64, name: &str, rules: &cdrack_core::smart::Rules) -> Result<i64> {
+    let name = clean_name(name)?;
+    rules.check().map_err(|e| PlaylistError::Rules(e.to_string()))?;
+    Ok(sqlx::query_scalar(
+        "INSERT INTO playlists (owner_id, name, kind, rules) VALUES ($1, $2, 'smart', $3) RETURNING id",
+    )
+    .bind(user)
+    .bind(name)
+    .bind(sqlx::types::Json(rules))
+    .fetch_one(pool)
+    .await?)
+}
+
+/// Change a smart playlist's rules (the owner only).
+pub async fn set_rules(pool: &PgPool, user: i64, id: i64, rules: &cdrack_core::smart::Rules) -> Result<()> {
+    if !access(pool, user, id).await?.owner {
+        return Err(PlaylistError::NotOwner);
+    }
+    if manual(pool, id).await.is_ok() {
+        return Err(PlaylistError::NotFound);
+    }
+    rules.check().map_err(|e| PlaylistError::Rules(e.to_string()))?;
+    sqlx::query("UPDATE playlists SET rules = $2, updated_at = now() WHERE id = $1")
+        .bind(id)
+        .bind(sqlx::types::Json(rules))
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 async fn touch(pool: &PgPool, id: i64) -> sqlx::Result<()> {
@@ -237,6 +308,7 @@ pub async fn add(pool: &PgPool, user: i64, libs: &[i64], id: i64, tracks: &[i64]
     if !access(pool, user, id).await?.edit {
         return Err(PlaylistError::ReadOnly);
     }
+    manual(pool, id).await?;
     let mut tx = pool.begin().await?;
     // One writer at a time per playlist: positions are appended.
     sqlx::query("SELECT 1 FROM playlists WHERE id = $1 FOR UPDATE").bind(id).execute(&mut *tx).await?;
@@ -275,6 +347,7 @@ pub async fn remove(pool: &PgPool, user: i64, id: i64, entry: i64) -> Result<()>
     if !access(pool, user, id).await?.edit {
         return Err(PlaylistError::ReadOnly);
     }
+    manual(pool, id).await?;
     sqlx::query("DELETE FROM playlist_tracks WHERE id = $1 AND playlist_id = $2")
         .bind(entry)
         .bind(id)
@@ -291,6 +364,7 @@ pub async fn move_entry(pool: &PgPool, user: i64, id: i64, entry: i64, target: i
     if !access(pool, user, id).await?.edit {
         return Err(PlaylistError::ReadOnly);
     }
+    manual(pool, id).await?;
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT 1 FROM playlists WHERE id = $1 FOR UPDATE").bind(id).execute(&mut *tx).await?;
     let mut order: Vec<i64> =
@@ -334,6 +408,44 @@ pub async fn rename(pool: &PgPool, user: i64, id: i64, name: &str, description: 
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// Who sees the playlist and whether they may change it (decision 47);
+/// the owner only.
+pub async fn share(pool: &PgPool, user: i64, id: i64, scope: &str, collaborative: bool) -> Result<()> {
+    if !access(pool, user, id).await?.owner {
+        return Err(PlaylistError::NotOwner);
+    }
+    if !["private", "friends", "everyone"].contains(&scope) {
+        return Err(PlaylistError::BadScope);
+    }
+    // Private is private: nobody else to collaborate with.
+    let collaborative = collaborative && scope != "private";
+    sqlx::query(
+        "UPDATE playlists SET scope = $2, collaborative = $3 AND kind = 'manual', updated_at = now() WHERE id = $1",
+    )
+    .bind(id)
+    .bind(scope)
+    .bind(collaborative)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Other people's playlists shared with the user: with everyone here, or
+/// with friends when the owner is one.
+pub async fn shared_with(pool: &PgPool, user: i64, libs: &[i64]) -> Result<Vec<Card>> {
+    Ok(sqlx::query_as(&format!(
+        "{CARD_SQL} WHERE p.owner_id <> $1 AND (p.scope = 'everyone' OR (p.scope = 'friends' AND EXISTS ( \
+           SELECT 1 FROM friendships f WHERE f.state = 'accepted' \
+             AND least(f.requester, f.addressee) = least($1, p.owner_id) \
+             AND greatest(f.requester, f.addressee) = greatest($1, p.owner_id)))) \
+         ORDER BY p.updated_at DESC, p.id DESC"
+    ))
+    .bind(user)
+    .bind(libs)
+    .fetch_all(pool)
+    .await?)
 }
 
 pub async fn delete(pool: &PgPool, user: i64, id: i64) -> Result<()> {

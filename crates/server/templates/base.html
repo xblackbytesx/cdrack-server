@@ -34,6 +34,7 @@
       <a class="nav-link" href="/artists">{% call icons::icon("people") %}{% endcall %}Artists</a>
       <a class="nav-link" href="/liked">{% call icons::icon("heart") %}{% endcall %}Liked</a>
       <a class="nav-link" href="/playlists">{% call icons::icon("playlist-add") %}{% endcall %}Playlists</a>
+      <a class="nav-link" href="/friends">{% call icons::icon("friends") %}{% endcall %}Friends{% if n.friend_requests > 0 %} <span class="nav-badge" aria-label="{{ n.friend_requests }} waiting">{{ n.friend_requests }}</span>{% endif %}</a>
       {% if n.owns_library %}<a class="nav-link" href="/edits">{% call icons::icon("pencil") %}{% endcall %}Edits</a>{% endif %}
     </div>
     {% if n.is_admin %}

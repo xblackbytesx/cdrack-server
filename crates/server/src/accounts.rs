@@ -35,6 +35,9 @@ pub struct User {
     /// session lookup; false elsewhere).
     #[sqlx(default)]
     pub owns_library: bool,
+    /// Friend requests waiting for this account (the session lookup).
+    #[sqlx(default)]
+    pub friend_requests: i64,
 }
 
 /// The account list row for the admin page.
@@ -232,7 +235,8 @@ pub async fn start_session(pool: &PgPool, user_id: i64) -> Result<String, Accoun
 pub async fn session_user(pool: &PgPool, token: &str) -> Result<Option<User>, AccountError> {
     Ok(sqlx::query_as(
         "SELECT u.id, u.name, u.display_name, u.is_admin, u.disabled, u.theme, u.quality, u.replay_gain, \
-         EXISTS (SELECT 1 FROM libraries l WHERE l.owner_id = u.id) AS owns_library \
+         EXISTS (SELECT 1 FROM libraries l WHERE l.owner_id = u.id) AS owns_library, \
+         (SELECT count(*) FROM friendships f WHERE f.addressee = u.id AND f.state = 'pending') AS friend_requests \
          FROM sessions s JOIN users u ON u.id = s.user_id \
          WHERE s.token_sha256 = $1 AND s.expires_at > now() AND NOT u.disabled",
     )

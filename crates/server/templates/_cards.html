@@ -29,7 +29,7 @@
 <article class="cover-card playlist-card">
   <div class="cover-art mosaic" data-count="{{ p.covers.len() }}" aria-hidden="true">{% for h in p.covers %}<img src="/art/{{ h }}/256" alt="" loading="lazy" width="128" height="128">{% endfor %}</div>
   <p class="cover-title"><a class="cover-link" href="/playlists/{{ p.id }}">{{ p.name }}</a></p>
-  <p class="cover-subtitle">{{ p.tracks }} {% if p.tracks == 1 %}song{% else %}songs{% endif %}{% if !p.mine %} · {{ p.owner }}{% endif %}</p>
+  <p class="cover-subtitle">{% if p.kind == "smart" %}Smart playlist{% else %}{{ p.tracks }} {% if p.tracks == 1 %}song{% else %}songs{% endif %}{% endif %}{% if !p.mine %} · {{ p.owner }}{% endif %}</p>
 </article>
 {%- endmacro -%}
 

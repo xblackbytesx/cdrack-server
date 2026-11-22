@@ -842,6 +842,7 @@
   .like-button[aria-pressed="true"] .heart-off { display: none; }
   .like-button[aria-pressed="true"] { color: var(--brand); }
   .player-like[hidden], .player-add[hidden] { display: none; }
+  .nav-badge { display: inline-grid; place-items: center; min-width: 1.4em; padding: 0 0.35em; border-radius: var(--radius-round); background: var(--brand); color: var(--on-brand); font-size: var(--step--1); font-weight: var(--weight-bold); }
 
   /* Playlists (phase 3 step 3). A cover from up to four album covers. */
   .playlist-card .cover-art { background: var(--surface-sunken); }
@@ -857,6 +858,24 @@
   .playlist-entry[data-state="missing"] .track-title, .playlist-entry[data-state="missing"] .track-artist { color: var(--text-faint); text-decoration: line-through; }
   .track-actions .inline-form { margin: 0; }
   .playlist-delete { margin-block-start: var(--space-s); }
+
+  /* The smart playlist editor (phase 3 step 5). */
+  .smart-form { display: grid; gap: var(--space-s); max-width: 48rem; }
+  .smart-name { display: grid; gap: var(--space-3xs); font-weight: var(--weight-medium); }
+  .smart-match { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); }
+  .smart-items { display: grid; gap: var(--space-2xs); }
+  .smart-cond { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); }
+  .smart-cond input { width: 9rem; }
+  .smart-field { min-width: 10rem; }
+  .smart-and { color: var(--text-muted); }
+  .smart-group { border: 1px solid var(--line); border-radius: var(--radius-l); padding: var(--space-xs) var(--space-s); margin: 0; display: grid; gap: var(--space-2xs); }
+  .smart-order { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-xs); }
+  .smart-order label { display: grid; gap: var(--space-3xs); font-weight: var(--weight-medium); }
+  .smart-order input { width: 7rem; }
+  .smart-preview { background: var(--surface); border-radius: var(--radius-l); padding: var(--space-xs) var(--space-s); }
+  .smart-count { margin: 0 0 var(--space-3xs); font-weight: var(--weight-bold); }
+  .smart-first { margin: 0; padding-inline-start: var(--space-m); color: var(--text-muted); font-size: var(--step--1); }
+  .smart-edit { align-self: center; }
 
   /* The "Add to playlist" dialog. */
   .playlist-dialog { width: min(92vw, 26rem); border: none; border-radius: var(--radius-l); padding: var(--space-m); background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-overlay); }

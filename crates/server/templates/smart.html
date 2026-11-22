@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Smart playlist · CDRack{% endblock %}
+{%- import "_icons.html" as icons -%}
+{%- macro cond_row(c) -%}
+<div class="smart-cond">
+  <select name="{{ c.prefix }}.field" class="smart-field" aria-label="What" hx-post="/smart/editor" hx-trigger="change" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML" hx-include="closest form">
+    {% for o in c.fields %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+  </select>
+  <select name="{{ c.prefix }}.op" aria-label="How" hx-post="/smart/editor" hx-trigger="change" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML" hx-include="closest form">
+    {% for o in c.ops %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+  </select>
+  {% if c.values > 0 %}
+  {% if c.kind == "choice" %}
+  <select name="{{ c.prefix }}.v" aria-label="Which" hx-post="/smart/editor" hx-trigger="change" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML" hx-include="closest form">
+    <option value="">Pick one</option>
+    {% for o in c.formats %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label|upper }}</option>{% endfor %}
+  </select>
+  {% else %}
+  <input name="{{ c.prefix }}.v" value="{{ c.value }}" aria-label="Value"{% if c.kind != "text" %} inputmode="numeric"{% endif %} autocomplete="off">
+  {% if c.values == 2 %}<span class="smart-and">and</span><input name="{{ c.prefix }}.v2" value="{{ c.value2 }}" aria-label="Second value" inputmode="numeric" autocomplete="off">{% endif %}
+  {% endif %}
+  {% endif %}
+  <button type="submit" name="action" value="{{ c.remove }}" class="icon-button" aria-label="Remove this rule" formaction="/smart/editor" hx-post="/smart/editor" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML">{% call icons::icon("close") %}{% endcall %}</button>
+</div>
+{%- endmacro -%}
+{% block content %}
+<div id="smart">
+<p class="breadcrumb"><a href="/playlists">Playlists</a></p>
+<h1>{% if new %}New smart playlist{% else %}Rules: {{ name }}{% endif %}</h1>
+{% if let Some(e) = error %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endif %}
+{% if !presets.is_empty() %}
+<p class="hint">It fills itself from rules, with your plays and likes, and keeps up as you listen. Start from scratch or from:
+  {% for (i, label) in presets %}<a href="/playlists/smart/new?preset={{ i }}">{{ label }}</a>{% if !loop.last %} · {% endif %}{% endfor %}</p>
+{% endif %}
+<form method="post" action="{{ save }}" class="smart-form" hx-post="/smart/preview" hx-trigger="input delay:400ms" hx-target="#smart-preview" hx-select="#smart-preview" hx-swap="outerHTML">
+  {% if let Some(id) = playlist %}<input type="hidden" name="playlist" value="{{ id }}">{% endif %}
+  {% if new %}<label class="smart-name">Name <input name="name" value="{{ name }}" maxlength="100" required></label>{% else %}<input type="hidden" name="name" value="{{ name }}">{% endif %}
+  <p class="smart-match">Songs that match
+    <select name="match" aria-label="All or any" hx-post="/smart/editor" hx-trigger="change" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML" hx-include="closest form">
+      <option value="all"{% if all %} selected{% endif %}>all</option><option value="any"{% if !all %} selected{% endif %}>any</option>
+    </select> of these:</p>
+  <div class="smart-items">
+    {% for it in items %}
+    <input type="hidden" name="{{ it.prefix }}.kind" value="{% if it.group %}group{% else %}cond{% endif %}">
+    {% if it.group %}
+    <fieldset class="smart-group">
+      <legend>
+        <select name="{{ it.prefix }}.match" aria-label="All or any in this group" hx-post="/smart/editor" hx-trigger="change" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML" hx-include="closest form">
+          <option value="all"{% if it.all %} selected{% endif %}>All</option><option value="any"{% if !it.all %} selected{% endif %}>Any</option>
+        </select> of:</legend>
+      {% for c in it.conds %}{% call cond_row(c) %}{% endcall %}{% endfor %}
+      <button type="submit" name="action" value="add-to.{{ it.index }}" class="link-button" formaction="/smart/editor" hx-post="/smart/editor" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML">Add a rule to this group</button>
+    </fieldset>
+    {% else %}
+    {% for c in it.conds %}{% call cond_row(c) %}{% endcall %}{% endfor %}
+    {% endif %}
+    {% endfor %}
+  </div>
+  <div class="button-row">
+    <button type="submit" name="action" value="add-cond" formaction="/smart/editor" hx-post="/smart/editor" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML">Add a rule</button>
+    <button type="submit" name="action" value="add-group" formaction="/smart/editor" hx-post="/smart/editor" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML">Add a group (all or any of several)</button>
+  </div>
+  <div class="smart-order">
+    <label>Order
+      <select name="sort" hx-post="/smart/editor" hx-trigger="change" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML" hx-include="closest form">
+        {% for o in sorts %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+      </select></label>
+    <label>Limit
+      <select name="limit_unit" hx-post="/smart/editor" hx-trigger="change" hx-target="#smart" hx-select="#smart" hx-swap="outerHTML" hx-include="closest form">
+        <option value="none"{% if self.is_unit("none") %} selected{% endif %}>No limit</option>
+        <option value="tracks"{% if self.is_unit("tracks") %} selected{% endif %}>Songs</option>
+        <option value="minutes"{% if self.is_unit("minutes") %} selected{% endif %}>Minutes</option>
+      </select></label>
+    {% if !self.is_unit("none") %}<input name="limit_n" value="{{ limit_n }}" inputmode="numeric" aria-label="How many" autocomplete="off">{% endif %}
+  </div>
+  {% include "smart_preview.html" %}
+  <div class="button-row"><button type="submit" class="primary-button">{% if new %}Make the playlist{% else %}Save the rules{% endif %}</button>
+    {% if let Some(id) = playlist %}<a href="/playlists/{{ id }}">Back to the playlist</a>{% endif %}</div>
+</form>
+</div>
+{% endblock %}

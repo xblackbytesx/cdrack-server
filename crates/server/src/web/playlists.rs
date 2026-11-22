@@ -101,6 +101,7 @@ struct ListPage {
     nav: Option<Nav>,
     error: Option<String>,
     mine: Vec<Card>,
+    shared: Vec<Card>,
 }
 
 pub async fn list(State(st): State<AppState>, me: WebUser) -> Response {
@@ -112,13 +113,15 @@ async fn list_view(st: &AppState, me: &WebUser, error: Option<String>) -> Respon
         Ok(l) => l,
         Err(r) => return r,
     };
-    match playlists::mine(&st.pool, me.user.id, &libs).await {
-        Ok(mine) => {
-            let status = if error.is_some() { StatusCode::UNPROCESSABLE_ENTITY } else { StatusCode::OK };
-            render_status(status, &ListPage { nav: Nav::of(&me.user), error, mine })
-        }
-        Err(e) => page_error(me, e),
-    }
+    let (mine, shared) = match tokio::try_join!(
+        playlists::mine(&st.pool, me.user.id, &libs),
+        playlists::shared_with(&st.pool, me.user.id, &libs)
+    ) {
+        Ok(x) => x,
+        Err(e) => return page_error(me, e),
+    };
+    let status = if error.is_some() { StatusCode::UNPROCESSABLE_ENTITY } else { StatusCode::OK };
+    render_status(status, &ListPage { nav: Nav::of(&me.user), error, mine, shared })
 }
 
 #[derive(Deserialize)]
@@ -192,6 +195,7 @@ async fn show_view(
 pub async fn show(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>, Query(d): Query<Done>) -> Response {
     let notice = match d.done.as_deref() {
         Some("saved") => Some("Saved."),
+        Some("shared") => Some("Sharing saved."),
         _ => None,
     };
     show_view(&st, &me, id, notice, None).await
@@ -214,6 +218,21 @@ pub async fn rename(
         Err(e @ (PlaylistError::BadName | PlaylistError::BadDescription)) => {
             show_view(&st, &me, id, None, Some(e.to_string())).await
         }
+        Err(e) => page_error(&me, e),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct ShareForm {
+    scope: String,
+    collaborative: Option<String>,
+}
+
+pub async fn share(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>, Form(f): Form<ShareForm>) -> Response {
+    let collaborative = f.collaborative.as_deref() == Some("on");
+    match playlists::share(&st.pool, me.user.id, id, &f.scope, collaborative).await {
+        Ok(()) => Redirect::to(&format!("/playlists/{id}?done=shared")).into_response(),
+        Err(e @ PlaylistError::BadScope) => show_view(&st, &me, id, None, Some(e.to_string())).await,
         Err(e) => page_error(&me, e),
     }
 }

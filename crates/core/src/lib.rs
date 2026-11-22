@@ -21,6 +21,7 @@ pub mod lyrics;
 pub mod model;
 pub mod normalize;
 pub mod overlay;
+pub mod smart;
 pub mod stream;
 pub mod tags;
 pub mod tagwrite;

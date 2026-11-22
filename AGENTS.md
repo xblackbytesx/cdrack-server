@@ -58,7 +58,8 @@ friends, smart playlists, Last.fm, stats); step 0 settled the same day
 (decisions 44 to 49); step 1 (the listen log) built, decision 50; step 2 (likes) built,
 decision 51; step 3 (manual playlists) built, decision 52. v0.3.0 prepared
 2026-11-22 with steps 1 to 3 (the listen log fills only once deployed);
-the phase ends with v0.4.0. v0.1.1 fixed the
+the phase ends with v0.4.0. Step 4 (friends and sharing) built, decision
+53; step 5 (smart playlists) built, decision 54. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -1150,6 +1151,68 @@ Settled 2026-11-22 in phase 3 step 3 (manual playlists):
     - Checked in headless Chromium at 360 and 1280 px in both themes:
       create from the dialog, add an album, drag, the up button, play from
       a row.
+
+Settled 2026-11-22 in phase 3 step 4 (friends and sharing):
+
+53. **Friends and sharing, as built.**
+    - `friendships`: one row per pair (whoever asked first), pending until
+      the other accepts; declining, cancelling or ending a friendship
+      deletes it. A request goes by account name. There is no directory of
+      accounts (it would show every sign-in name to everyone; the other
+      person says theirs): this narrows the plan's "list of names when
+      sending a request". A request to someone who asked you already makes
+      you friends at once. Refusals are named (no such account, yourself,
+      already friends, already asked).
+    - The Friends page (sidebar, and linked from Settings for phones) with
+      requests to answer, friends, and requests waiting; the session lookup
+      counts waiting requests for a badge.
+    - Playlist sharing (decision 47): the owner picks only you, friends or
+      everyone here, and collaborative or not; private is never
+      collaborative. `playlists::access` asks `friends::are_friends`, so
+      ending a friendship ends the access at once. The Playlists page lists
+      "Shared with you"; a collaborative playlist is offered in the add
+      dialog with its owner's name, and its rows show who added them. Only
+      the owner renames, changes the sharing or deletes.
+    - Tested end to end, including that the test fails when the friends
+      check is removed; checked in headless Chromium with two accounts.
+
+Settled 2026-11-22 in phase 3 step 5 (smart playlists):
+
+54. **Smart playlists, as built.**
+    - Rules (`cdrack_core::smart`, checked there): all or any of items; an
+      item is a condition or one level of group with its own all or any.
+      Fields: genre, artist, album artist, album, title, year, decade,
+      length, format, added, your plays, you last played (or never), you
+      liked (a liked album counts for its songs). Sorts: shuffled (a new
+      order each day, per playlist), added, most played, recently played,
+      longest unplayed, title, artist, year. Limit in songs or minutes
+      (minutes rather than the plan's hours; the last song may run over).
+      Three starting points offered: most played this year, liked and not
+      played in six months, recently added.
+    - One compiler (`smart.rs`): every value is a bound parameter; text
+      matches literally (`%` and `_` escaped); refused before compiling
+      when a value does not fit its field (no control characters in text).
+    - Personal to the viewer: their plays, likes and readable libraries,
+      so a shared smart playlist shows each person their own result.
+      Nobody edits a smart playlist's songs and it is never collaborative;
+      only the owner edits the rules. The add dialog does not offer them.
+    - At most 1,000 songs, what the play queue takes (`/api/queue/tracks`
+      caps there); the order picks which. The playlist page puts the id
+      list once on the list (`data-play-list`) and rows carry their
+      position (`data-play-from`): rows used to repeat the whole list,
+      quadratic in page size, for manual playlists too.
+    - Speed: migration 0019 keeps `tracks.genre_keys` (lower case, by a
+      trigger: a generated column refuses the array cast) and a covering
+      index `tracks_smart` (22 MB at 200k tracks against a 190 MB table).
+      Genre rules use array overlap or a joined string; liked uses IN
+      lists; the query is ORDER BY with LIMIT (a top-N sort). `perf_pg` at
+      200k tracks: smart pages 67 to 91 ms in the sandbox; text rules
+      (title, artist, album) read the table and get 150 ms (109 ms
+      measured). Indexing text too slowed every other rule more than it
+      helped.
+    - The editor is a plain form: a select change or add or remove
+      redraws it (htmx, or a plain post without JS); typing refreshes only
+      the live count and first 20 songs, so focus stays put.
 
 ## Roadmap
 

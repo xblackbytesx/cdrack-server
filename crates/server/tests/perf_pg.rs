@@ -67,12 +67,13 @@ async fn seed(pool: &sqlx::PgPool, words: &[String]) {
         "INSERT INTO album_artists (album_id, position, artist_id) \
            SELECT a.id, 0, ar.id FROM albums a JOIN artists ar ON ar.name = a.artist_name",
         "INSERT INTO tracks (library_id, root_id, path, size, mtime_ns, identity, container, tags, title, artist, album, \
-           album_artist, track_number, disc_number, codec, duration_ms, album_id, album_disc, album_position, search_text) \
+           album_artist, track_number, disc_number, codec, duration_ms, album_id, album_disc, album_position, search_text, \
+           genres, year, created_at) \
          SELECT 1, 1, 'p/' || a.id || '/' || n, 1000, 1, 'audio-sha256:' || lpad(to_hex(a.id * 100 + n), 64, '0'), \
            'flac', '[]'::jsonb, initcap(tt), a.artist_name, a.title, a.artist_name, n, \
            CASE WHEN a.disc_total = 2 AND n > 5 THEN 2 ELSE 1 END, a.formats[1], 240000, a.id, \
            CASE WHEN a.disc_total = 2 AND n > 5 THEN 2 ELSE 1 END, n, \
-           tt || ' ' || a.search_text \
+           tt || ' ' || a.search_text, a.genres, a.year, a.added_at \
          FROM albums a CROSS JOIN generate_series(1, 10) n \
          CROSS JOIN LATERAL (SELECT $1[1 + (a.id * 11 + n * 29) % 400] || ' ' || $1[1 + (n * 3) % 400] AS tt) x",
         "INSERT INTO track_artists (track_id, position, artist_id) \
@@ -81,7 +82,9 @@ async fn seed(pool: &sqlx::PgPool, words: &[String]) {
            SELECT 1, aa.artist_id, count(*) FROM album_artists aa GROUP BY aa.artist_id",
         "INSERT INTO search_words (library_id, word) \
            SELECT DISTINCT 1, w FROM tracks t, regexp_split_to_table(t.search_text, ' ') w WHERE w <> ''",
-        "ANALYZE",
+        // What autovacuum does after a big scan: the visibility map lets
+        // smart playlists read their covering index alone.
+        "VACUUM ANALYZE",
     ];
     for sql in seed {
         let q = sqlx::query(sql);
@@ -96,12 +99,91 @@ async fn seed(pool: &sqlx::PgPool, words: &[String]) {
 #[tokio::test]
 #[ignore]
 async fn every_page_under_100ms_at_200k_tracks() {
+    fn smart_rules() -> Vec<(&'static str, cdrack_core::smart::Rules)> {
+        use cdrack_core::smart::{Cond, Field, Group, Item, Limit, Op, Rules, Sort};
+        let c = |field, op, v: &str| Cond { field, op, value: v.into(), value2: String::new() };
+        vec![
+            (
+                "Jazz or soul from the nineties, shuffled",
+                Rules {
+                    all: true,
+                    items: vec![
+                        Item::Group(Group {
+                            all: false,
+                            conds: vec![c(Field::Genre, Op::Is, "jazz"), c(Field::Genre, Op::Is, "soul")],
+                        }),
+                        Item::Cond(c(Field::Decade, Op::Is, "1990")),
+                    ],
+                    sort: Sort::Random,
+                    limit: None,
+                },
+            ),
+            (
+                "Never played rock, two hours",
+                Rules {
+                    all: true,
+                    items: vec![
+                        Item::Cond(c(Field::Genre, Op::Is, "rock")),
+                        Item::Cond(c(Field::LastPlayed, Op::Never, "")),
+                    ],
+                    sort: Sort::Random,
+                    limit: Some(Limit::Minutes(120)),
+                },
+            ),
+            (
+                "An artist's songs by title (text rules read the table)",
+                Rules {
+                    all: true,
+                    items: vec![Item::Cond(c(Field::Artist, Op::Contains, "mira"))],
+                    sort: Sort::Title,
+                    limit: None,
+                },
+            ),
+            (
+                "Folk-ish flac, longest unplayed",
+                Rules {
+                    all: true,
+                    items: vec![
+                        Item::Cond(c(Field::Genre, Op::Contains, "ol")),
+                        Item::Cond(c(Field::Format, Op::Is, "flac")),
+                    ],
+                    sort: Sort::LongestUnplayed,
+                    limit: Some(Limit::Tracks(200)),
+                },
+            ),
+        ]
+    }
     let Some(db) = common::Db::new().await else { return };
     let words = vocabulary();
     seed(&db.pool, &words).await;
 
     let (user, pass) = accounts::create(&db.pool, "kim", "Kim", false).await.unwrap();
     cdrack_server::libraries::grant(&db.pool, 1, user.id).await.unwrap();
+    // A listener's history: 30,000 played songs, 500 liked albums.
+    for sql in [
+        "INSERT INTO plays (user_id, track_id, count, last_played) \
+           SELECT $1, id, 1 + id % 17, now() - ((id % 900) || ' days')::interval FROM tracks WHERE id % 7 < 1 + (id % 3)",
+        "INSERT INTO likes (user_id, album_id) SELECT $1, id FROM albums WHERE id % 40 = 0",
+        "ANALYZE",
+    ] {
+        let q = sqlx::query(sql);
+        let q = if sql.contains("$1") { q.bind(user.id) } else { q };
+        q.execute(&db.pool).await.unwrap();
+    }
+    let mut smart = Vec::new();
+    // Text rules (title, artist, album) read the wide table rather than the
+    // covering index: their pages get 150 ms (decision 54).
+    let mut text_rule = Vec::new();
+    for (name, rules) in cdrack_core::smart::presets().into_iter().chain(smart_rules()) {
+        let id = cdrack_server::playlists::create_smart(&db.pool, user.id, name, &rules).await.unwrap();
+        if rules
+            .conds()
+            .any(|c| c.field.kind() == cdrack_core::smart::Kind::Text && c.field != cdrack_core::smart::Field::Genre)
+        {
+            text_rule.push(format!("/playlists/{id}"));
+        }
+        smart.push(id);
+    }
     let mut b = Browser::new(db.app());
     b.sign_in("kim", &pass).await;
     let album: i64 =
@@ -127,7 +209,10 @@ async fn every_page_under_100ms_at_200k_tracks() {
         format!("/search?q={w1}+{w2}"),
         format!("/search?q={typo}"),
         "/search?q=ka".into(),
-    ];
+    ]
+    .into_iter()
+    .chain(smart.iter().map(|id| format!("/playlists/{id}")))
+    .collect::<Vec<_>>();
     let mut worst = Duration::ZERO;
     let mut report = Vec::new();
     for p in &pages {
@@ -142,7 +227,11 @@ async fn every_page_under_100ms_at_200k_tracks() {
         }
         times.sort();
         let median = times[2];
-        worst = worst.max(median);
+        if text_rule.contains(p) {
+            assert!(median < Duration::from_millis(150), "{p}: {median:?}");
+        } else {
+            worst = worst.max(median);
+        }
         report.push(format!("{:>7.1} ms  {p}", median.as_secs_f64() * 1000.0));
     }
     println!("{}", report.join("\n"));

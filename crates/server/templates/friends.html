@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Friends · CDRack{% endblock %}
+{% block content %}
+<h1>Friends</h1>
+{% include "_messages.html" %}
+<p class="hint">Friends are people on this server you choose. They see what you share with friends: playlists, and later your listening stats if you let them. Nothing is ever public.</p>
+
+<form method="post" action="/friends" class="inline-form">
+  <label>Add a friend by account name <input name="name" required maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="their sign-in name"></label>
+  <button type="submit" class="primary-button">Send request</button>
+</form>
+<p class="hint">There is no list of accounts to pick from: ask them for the name they sign in with.</p>
+
+{% if !f.incoming.is_empty() %}
+<section class="panel" aria-labelledby="incoming-title">
+  <h2 id="incoming-title">Asking to be your friend</h2>
+  <ul class="plain-list">
+    {% for l in f.incoming %}
+    <li>{{ l.display_name }} <span class="diff-file">{{ l.name }}</span>
+      <form method="post" action="/friends/{{ l.id }}/accept" class="inline-form"><button type="submit" class="primary-button">Accept</button></form>
+      <form method="post" action="/friends/{{ l.id }}/remove" class="inline-form"><button type="submit" class="quiet-button">Decline</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel" aria-labelledby="friends-title">
+  <h2 id="friends-title">Your friends ({{ f.friends.len() }})</h2>
+  {% if f.friends.is_empty() %}<p class="empty-state">None yet.</p>{% else %}
+  <ul class="plain-list">
+    {% for l in f.friends %}
+    <li>{{ l.display_name }} <span class="diff-file">{{ l.name }} · since {{ l.since }}</span>
+      <form method="post" action="/friends/{{ l.id }}/remove" class="inline-form"><button type="submit" class="link-button" aria-label="Remove {{ l.display_name }} as a friend">Remove</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+{% if !f.outgoing.is_empty() %}
+<section class="panel" aria-labelledby="outgoing-title">
+  <h2 id="outgoing-title">Waiting for an answer</h2>
+  <ul class="plain-list">
+    {% for l in f.outgoing %}
+    <li>{{ l.display_name }} <span class="diff-file">{{ l.name }} · asked {{ l.since }}</span>
+      <form method="post" action="/friends/{{ l.id }}/remove" class="inline-form"><button type="submit" class="link-button">Cancel</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

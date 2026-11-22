@@ -1,0 +1,10 @@
+{#- The live preview of a smart playlist's rules. -#}
+<div id="smart-preview" class="smart-preview" aria-live="polite">
+  {% if let Some(e) = preview.error %}<p class="field-error">{{ e }}</p>
+  {% else %}
+  <p class="smart-count">{{ preview.count }} {% if preview.count == 1 %}song{% else %}songs{% endif %} for you now</p>
+  {% if !preview.first.is_empty() %}
+  <ol class="smart-first">{% for (t, a) in preview.first %}<li>{{ t }}{% if !a.is_empty() %} <span class="diff-file">{{ a }}</span>{% endif %}</li>{% endfor %}</ol>
+  {% endif %}
+  {% endif %}
+</div>

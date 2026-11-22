@@ -1045,6 +1045,14 @@ function start(bar) {
       const start = parseInt(play.dataset.index || "0", 10);
       return act(async () => playItems(await api(`/api/queue/album/${play.dataset.playAlbum}`), start, shuffle));
     }
+    // A row of a long list: its position, the list given once on the list.
+    const from = t.closest("[data-play-from]");
+    const list = from && from.closest("[data-play-list]");
+    if (list) {
+      ev.preventDefault();
+      const start = parseInt(from.dataset.playFrom || "0", 10);
+      return act(async () => playItems(await api(`/api/queue/tracks?ids=${list.dataset.playList}`), start, false));
+    }
     const playTracks = t.closest("[data-play-tracks]");
     if (playTracks) {
       ev.preventDefault();

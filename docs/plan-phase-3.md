@@ -117,6 +117,9 @@ then once for real with the owner's account.
 
 ## Step 4: friends and sharing
 
+**Done 2026-11-22** (decision 53). Requests go by account name with no
+directory of accounts (decision 53 says why).
+
 - `friendships (requester, addressee, state, created, accepted)`: a
   request by account name, accept or decline, remove. Every account sees
   the list of names on the server only when sending a request.
@@ -125,6 +128,10 @@ then once for real with the owner's account.
 - Access is checked in one place, as `libraries::readable` is for music.
 
 ## Step 5: smart playlists
+
+**Done 2026-11-22** (decision 54). Changed from this plan: at most 1,000
+songs (the queue's size); limits in minutes rather than hours; text rules
+have a 150 ms budget at 200k tracks, the rest stay under 100 ms.
 
 - A rule tree: groups (all of / any of) of conditions on genre, year,
   decade, added date, artist, album artist, album, format, length, play

@@ -8,7 +8,13 @@
   <label>New playlist <input name="name" maxlength="100" required placeholder="A name"></label>
   <button type="submit" class="primary-button">Create</button>
 </form>
+<p><a href="/playlists/smart/new">New smart playlist</a>: songs picked by rules (genre, year, your plays and likes...), always up to date.</p>
+<h2>Yours</h2>
 {% if mine.is_empty() %}<p class="empty-state">No playlists yet. Make one here, or use the add-to-playlist button on any song or album.</p>{% else %}
 <ul class="cover-grid">{% for p in mine %}<li>{% call cards::playlist_card(p) %}{% endcall %}</li>{% endfor %}</ul>
+{% endif %}
+{% if !shared.is_empty() %}
+<h2>Shared with you</h2>
+<ul class="cover-grid">{% for p in shared %}<li>{% call cards::playlist_card(p) %}{% endcall %}</li>{% endfor %}</ul>
 {% endif %}
 {% endblock %}
