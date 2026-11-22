@@ -64,7 +64,10 @@ decision 55, tested against a stand-in (the real one is the owner's);
 step 7 (the stats dashboard) built, decision 56. Step 8: v0.4.0
 prepared 2026-11-22 (version, README, deploy guide, privacybox
 `apps/cdrack` staged with `TIMEZONE` and the Last.fm settings); phase 3
-closes on the owner's exit criteria in the plan. v0.1.1 fixed the
+closes on the owner's exit criteria in the plan. Phase 4 (the Android
+app) planned 2026-11-22 in `docs/plan-phase-4.md`; step 0 settled
+(decisions 57 to 70) with spike S5, in the sandbox and in three rounds
+on the owner's phone; Opus's last fix is confirmed in step 5. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -1297,6 +1300,124 @@ Settled 2026-11-22 in phase 3 step 7 (the stats dashboard):
     - Recently played (home) reads the newest 2,000 listens instead of
       grouping the whole log (96 ms at 55,000 listens, now 21 ms).
 
+Settled 2026-11-22 for phase 4 (step 0, with the owner's answers and spike
+S5 in the sandbox; the phone's half of S5 is pending):
+
+57. **Media3 plays on Android.** ExoPlayer in a `MediaLibraryService`
+    (session, notification, lock screen, headset buttons). S5 in the
+    sandbox (Media3 1.11.1, Robolectric, which has no real decoders, so
+    on PCM): two tracks of one sweep split off-frame play through one
+    audio track with no sample lost or added, no lag, no underrun, equal
+    to the source within its rounding. Media3's extractors read what
+    gapless needs: FLAC has no delay; a real LAME MP3 gives delay 1105
+    and its padding; Ogg Opus gives its pre-skip. Media3 fades in the
+    first ~23 ms after playback starts (not at track boundaries). With
+    float output off, 24-bit audio reaches the device as 16-bit; with it
+    on, exact: the app turns float output on. On the owner's Pixel 10
+    Pro (Android 17, a spike APK measuring what is written to the audio
+    track), round 1: FLAC 16 and 24 bit sample-exact, one audio track
+    across the boundary, ReplayGain switching at the exact sample. MP3
+    529 samples early on both sides of the boundary: Android's
+    `c2.android.mp3` removes its own decoder delay and keeps the length,
+    and Media3 removes it again. Opus starts right (pre-skip honored) but
+    keeps its end padding, about 14 ms at each boundary, Ogg and WebM
+    alike. A change of sample rate opens a new audio track (a short gap
+    between albums, never within one). Round 2: MP3 exact once the app
+    lowers Media3's delay by the decoder's own 529 samples (and raises
+    the padding by as much) when the MP3 decoder is `c2.android.mp3`:
+    the phone's output equals ffmpeg's gapless decode, boundary
+    included. A queue's last track keeps its end padding (after the
+    music). Opus's end padding is 646 to 649 samples here (the last
+    packet's samples past the final granule; Media3's Ogg reader does
+    not trim it), and Media3 reports the next track one decoder buffer
+    late, so a cut of our own at the exact length lost the next track's
+    first 649 samples. Round 3 (the last; judged against ffmpeg's decode
+    of the same files): FLAC, MP3 and ReplayGain pass at every boundary.
+    Opus without help is exactly 646 samples late after the split (the
+    padding); with the padding handed to Media3's trimmer the next track
+    is exactly 648 samples early. Media3 configures the sink twice for
+    the next Opus track, at the exact end of the previous one's output
+    and again one decoder buffer (648 samples) later; the trimmer treats
+    the second as the end of a stream and drops its held-back tail, which
+    by then is the next track's first 648 samples. So step 5 forwards a
+    configure for the period already configured, with an equal config,
+    no further (the trimmer keeps its state) and confirms Opus on the
+    phone; until then Opus is not called gapless on Android.
+58. **ReplayGain is applied before the sink, per track, at the sample.**
+    Media3 skips custom audio processors when it outputs float, so the
+    gain is not a processor: a forwarding sink scales the decoder's
+    output and takes each track's gain from the item when it is
+    configured (`AudioSinkConfig` names the period). The renderer
+    configures it at the exact end of the previous track's output;
+    `onProcessedStreamChange`, used in rounds 1 and 2, comes one decoder
+    buffer late for Opus (round 2), so it is not used.
+    Gain = the track's or album's (modes as decision 34: off, track,
+    album, auto), capped by the peak. S5 in the sandbox: the gain changes
+    exactly at the first sample of the next track, 16-bit and float, two
+    gains in a row included; on the phone (round 3) at the exact first
+    sample for FLAC 16 and 24 bit (float) and MP3. The phone keeps its own setting (decision
+    10), starting from the account's.
+59. **The phone mirrors the catalog it may read.** `cdrack-client` keeps
+    albums, artists, tracks, the person's playlists and likes in SQLite,
+    updated by delta sync over a server change sequence with tombstones.
+    Browsing is local; search asks the server when online (decision 32)
+    and the local store offline. Losing a grant removes the library from
+    the phone at the next sync, downloads included.
+60. **`/api/v1` is the phone's contract.** Request and answer types live
+    in `cdrack-core::api` (serde), shared by the server and
+    `cdrack-client`; `docs/api-v1.md` describes them. `v1` only grows by
+    new fields, and unknown fields are ignored. The web player's `/api/*`
+    stays internal.
+61. **Devices and pairing** (decision 16 made concrete). The phone asks
+    for a code and shows it (and its QR); the person approves it under
+    Settings, Devices on the web; the phone, polling, gets a token. Codes
+    last 10 minutes, are single use and throttled. The server keeps only
+    a token hash; devices are listed with last use, renamable, revocable
+    at once; disabling an account or resetting its passphrase ends its
+    devices. Requests use `Authorization: Bearer`; cookies do not work
+    on `v1`, and the Origin check of decision 30 does not apply to it.
+    On the phone the token is encrypted with an Android Keystore key.
+62. **Rust does the bookkeeping, Kotlin the device.** `cdrack-client`:
+    store, sync, the listen queue, downloads (plan, fetch with resume,
+    verify, delete), tested against a real server. Kotlin: playback, UI,
+    scheduling (WorkManager calls into Rust). rustls with the system's
+    and user-added CAs.
+63. **Downloads are whole, checked files**, original quality by default
+    (the owner, 2026-11-22), or Opus 160 or MP3 320 per person; length
+    and SHA-256 with every file; transcodes finished before they are
+    sent. App-private storage. Downloaded albums and playlists follow the
+    server. Wi-Fi only unless mobile data is allowed.
+64. **Transcodes the phone can play gaplessly and seek.** Found by S5:
+    the server's transcodes are written to a pipe, so ffmpeg cannot go
+    back to finish them. The MP3 has no LAME gapless header (delay and
+    padding read as 0: about 25 ms of silence at the start and the
+    padding at the end of every track, the web player's MP3 quality
+    included), and the WebM Opus has no duration and no cues (not
+    seekable). Phase 4 step 2 writes transcodes to a seekable file
+    instead; the Opus container for the phone is chosen with the phone's
+    S5 results.
+65. **The stream cache is separate** (Media3's cache, 2 GB by default,
+    least recently used out; downloads never evicted), and the next
+    track is fetched ahead.
+66. **Quality follows the network**: Wi-Fi and mobile settings (metered
+    Wi-Fi counts as mobile), original on Wi-Fi and Opus 160 on mobile by
+    default; downloads always play from the download; offline mode shows
+    and plays only what is on the phone.
+67. **Offline listens**: the rule of decision 44 through `cdrack-ffi`,
+    queued in SQLite with their ids, sent in batches of up to 500
+    (decision 50); Last.fm takes them up to 14 days old (decision 55).
+68. **The app follows the web's design**: CDRack tokens, dark first, the
+    album accent from the server (decision 17), not dynamic color;
+    TalkBack labels, touch targets, font scaling.
+69. **Android 15 and later** (minSdk 35, the owner's usual target);
+    installed and updated with Obtainium from the signed APK on each
+    release; F-Droid possible later.
+70. **Where the server is.** The phone talks to the address it was
+    paired with, public or private over a VPN such as NetBird (the
+    owner's case); the code is the same. An unreachable server puts the
+    app in offline mode until it answers again. Plain `http` only for a
+    local network address, chosen when pairing.
+
 ## Roadmap
 
 1. Phase 1 (planned, `docs/plan-phase-1.md`): workspace, core tag model and
@@ -1306,8 +1427,9 @@ Settled 2026-11-22 in phase 3 step 7 (the stats dashboard):
    write-back journal), ReplayGain job, lyrics job and display.
 3. Phase 3: playlists (manual, smart, shared, collaborative), friends,
    listens, scrobbling, stats dashboard with privacy scopes.
-4. Phase 4: Android app (pairing, downloads, cache, offline listens, data
-   management), `cdrack-client` and `cdrack-ffi`.
+4. Phase 4 (planned 2026-11-22, `docs/plan-phase-4.md`): Android app
+   (pairing, downloads, cache, offline listens, data management),
+   `cdrack-client` and `cdrack-ffi`.
 5. Phase 5: Wrapped.
 6. Maybe later: Subsonic door, ListenBrainz, external login providers.
 

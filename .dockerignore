@@ -2,6 +2,8 @@
 # Build output: gigabytes, and rebuilt inside the image anyway.
 /target
 /dist
+# Spikes: throwaway experiments (spike S5 is an Android project).
+/spikes
 # Local data from `make up`: the database, the cache, maybe music.
 /data
 # Secrets and VCS.
