@@ -1,0 +1,309 @@
+//! `cdrack-client` against the real server on a real socket (phase 4 step
+//! 3): pairing, sync into SQLite, browsing and search from the store, the
+//! listen queue (offline, out of order), downloads (resumed, corrupted,
+//! capped, a grant removed midway), a revoked token.
+
+#[path = "../../server/tests/common/mod.rs"]
+mod common;
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+use cdrack_client::browse::AlbumSort;
+use cdrack_client::downloads::{Step, Target};
+use cdrack_client::{Client, ClientError, Config, pairing};
+use cdrack_core::api::PairingState;
+use cdrack_server::scan::{self, Outcome, Settings};
+use cdrack_server::{accounts, devices, libraries, playlists};
+use sha2::{Digest, Sha256};
+
+struct Fx {
+    db: common::Db,
+    server: String,
+    base: PathBuf,
+    library: i64,
+    kim: i64,
+    sam: i64,
+}
+
+/// Seconds of audio per track: long enough to count as a listen (30 s).
+const SECONDS: usize = 40;
+
+async fn setup() -> Option<Fx> {
+    let db = common::Db::new().await?;
+    let base = std::env::temp_dir().join(format!("cdrack-client-{}", uuid::Uuid::new_v4().simple()));
+    let music = base.join("music");
+    for (dir, album, tracks) in [("A", "Ocean", &["Wave", "Tide"][..]), ("B", "Café Bleu", &["Ölmorgon"][..])] {
+        std::fs::create_dir_all(music.join(dir)).unwrap();
+        for (i, t) in tracks.iter().enumerate() {
+            let n = (i + 1).to_string();
+            let bytes = common::audio::flac(
+                (dir.len() * 10 + i) as u32,
+                44_100 * SECONDS,
+                &[("TITLE", t), ("ARTIST", "Mira"), ("ALBUM", album), ("TRACKNUMBER", &n)],
+                None,
+            );
+            std::fs::write(music.join(dir).join(format!("0{n}.flac")), bytes).unwrap();
+        }
+    }
+    std::fs::create_dir_all(base.join("cache")).unwrap();
+    let st = db.state();
+    let library = libraries::create(&db.pool, &st.scan.cache_dir, "Music", &[music.to_str().unwrap()]).await.unwrap();
+    let kim = accounts::create(&db.pool, "kim", "Kim", false).await.unwrap().0.id;
+    let sam = accounts::create(&db.pool, "sam", "Sam", false).await.unwrap().0.id;
+    libraries::set_owner(&db.pool, library, Some(kim)).await.unwrap();
+    libraries::grant(&db.pool, library, sam).await.unwrap();
+    let settings = Settings { cache_dir: base.join("cache"), workers: 2 };
+    assert!(matches!(scan::scan_library(&db.pool, library, &settings).await.unwrap(), Outcome::Done(_)));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = db.app();
+    tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    Some(Fx { db, server: format!("http://{addr}"), base, library, kim, sam })
+}
+
+/// Pair the way the phone does: ask, the person approves, poll.
+async fn pair(f: &Fx, user: i64, name: &str) -> String {
+    let started = pairing::start(&f.server, name).await.unwrap();
+    assert_eq!(pairing::poll(&f.server, &started.poll).await.unwrap().state, PairingState::Waiting);
+    devices::answer(&f.db.pool, user, &started.code, true, name).await.unwrap();
+    let a = pairing::poll(&f.server, &started.poll).await.unwrap();
+    assert_eq!(a.state, PairingState::Approved);
+    a.token.unwrap()
+}
+
+fn client(f: &Fx, token: &str, name: &str) -> Client {
+    Client::open(Config {
+        server: f.server.clone(),
+        token: token.to_string(),
+        database: f.base.join(name).join("store.db"),
+        files: f.base.join(name).join("files"),
+    })
+    .unwrap()
+}
+
+async fn track(f: &Fx, title: &str) -> i64 {
+    sqlx::query_scalar("SELECT id FROM tracks WHERE title = $1").bind(title).fetch_one(&f.db.pool).await.unwrap()
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64
+}
+
+#[tokio::test]
+async fn sync_browse_search_listens() {
+    let Some(f) = setup().await else { return };
+    let token = pair(&f, f.sam, "Pixel").await;
+    let c = client(&f, &token, "sam");
+    assert_eq!(c.me().await.unwrap().account.name, "sam");
+
+    // First sync: everything Sam reads, browsable from the store.
+    let r = c.sync().await.unwrap();
+    assert_eq!((r.albums, r.tracks), (2, 3), "{r:?}");
+    let albums = c.albums(AlbumSort::Title, 0, 50).unwrap();
+    let titles: Vec<_> = albums.iter().map(|a| a.title.clone().unwrap()).collect();
+    assert_eq!(titles, ["Café Bleu", "Ocean"]);
+    let ocean = albums.iter().find(|a| a.title.as_deref() == Some("Ocean")).unwrap().id;
+    let tracks = c.album_tracks(ocean).unwrap();
+    assert_eq!(tracks.iter().map(|t| t.title.clone().unwrap()).collect::<Vec<_>>(), ["Wave", "Tide"]);
+    assert_eq!(c.artists(0, 10).unwrap()[0].name, "Mira");
+    let detail = c.track(tracks[0].id).unwrap().unwrap();
+    assert_eq!(detail.samples, Some((44_100 * SECONDS) as i64));
+
+    // A second sync with nothing new changes nothing.
+    let r = c.sync().await.unwrap();
+    assert_eq!((r.albums, r.tracks, r.removed), (0, 0, 0));
+
+    // Offline search: accents and case ignored, every word must match.
+    let hits = c.search_local("cafe", 10).unwrap();
+    assert_eq!(hits.albums.len(), 1);
+    assert_eq!(c.search_local("olmorgon", 10).unwrap().tracks, vec![track(&f, "Ölmorgon").await]);
+    assert!(c.search_local("mira wave", 10).unwrap().tracks.contains(&tracks[0].id));
+    assert!(c.search_local("mira zzz", 10).unwrap().tracks.is_empty());
+    assert!(c.search_local("100%", 10).unwrap().tracks.is_empty(), "% is literal");
+    assert_eq!(c.search_online("wave").await.unwrap().tracks, vec![tracks[0].id]);
+
+    // Likes and a playlist shared by Kim arrive with the next sync.
+    c.set_liked(Some(tracks[1].id), None, true).await.unwrap();
+    assert!(c.liked_tracks().unwrap().iter().any(|t| t.id == tracks[1].id), "at once in the store");
+    let pl = playlists::create(&f.db.pool, f.kim, "Road").await.unwrap();
+    let libs = vec![f.library];
+    playlists::add(&f.db.pool, f.kim, &libs, pl, &[tracks[1].id, tracks[0].id]).await.unwrap();
+    playlists::share(&f.db.pool, f.kim, pl, "everyone", false).await.unwrap();
+    let r = c.sync().await.unwrap();
+    assert_eq!(r.playlists_fetched, 1);
+    assert_eq!(c.playlists().unwrap()[0].name, "Road");
+    let order: Vec<i64> = c.playlist_tracks(pl).unwrap().iter().map(|t| t.id).collect();
+    assert_eq!(order, [tracks[1].id, tracks[0].id]);
+    playlists::share(&f.db.pool, f.kim, pl, "private", false).await.unwrap();
+    c.sync().await.unwrap();
+    assert!(c.playlists().unwrap().is_empty(), "unshared: gone from the phone");
+
+    // Listens: too short to count is not queued; counted ones queue.
+    assert!(!c.record_listen(tracks[0].id, now_ms() - 60_000, 5_000).unwrap());
+    // Recorded while the server cannot be reached (another client on the
+    // same store, pointed nowhere), out of order.
+    let offline = Client::open(Config {
+        server: "http://127.0.0.1:1".into(),
+        token: token.clone(),
+        database: f.base.join("sam").join("store.db"),
+        files: f.base.join("sam").join("files"),
+    })
+    .unwrap();
+    let t0 = now_ms() - 3_600_000;
+    for started in [t0 + 600_000, t0, t0 + 300_000] {
+        assert!(offline.record_listen(tracks[0].id, started, 30_000).unwrap());
+    }
+    assert!(matches!(offline.send_listens().await, Err(ClientError::Offline(_))));
+    assert_eq!(c.queued_listens().unwrap(), 3, "kept while offline");
+    let sent = c.send_listens().await.unwrap();
+    assert_eq!((sent.accepted, sent.refused, sent.left), (3, 0, 0), "{sent:?}");
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM listens WHERE source = 'android'")
+        .fetch_one(&f.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, 3);
+    c.now_playing(tracks[0].id).await.unwrap();
+
+    // A revoked pairing: every call says so.
+    let device: i64 = sqlx::query_scalar("SELECT id FROM devices WHERE user_id = $1")
+        .bind(f.sam)
+        .fetch_one(&f.db.pool)
+        .await
+        .unwrap();
+    devices::revoke(&f.db.pool, f.sam, device).await.unwrap();
+    assert!(matches!(c.sync().await, Err(ClientError::Unauthorized)));
+    assert!(matches!(c.download_next().await, Ok(Step::Idle)), "nothing kept: no call made");
+    assert!(c.record_listen(tracks[0].id, now_ms(), 30_000).unwrap(), "queued for later");
+    assert!(matches!(c.send_listens().await, Err(ClientError::Unauthorized)));
+    assert_eq!(c.queued_listens().unwrap(), 1, "not lost");
+
+    std::fs::remove_dir_all(&f.base).ok();
+    f.db.drop().await;
+}
+
+fn sha(p: &str) -> String {
+    Sha256::digest(std::fs::read(p).unwrap()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[tokio::test]
+async fn downloads() {
+    let Some(f) = setup().await else { return };
+    let token = pair(&f, f.sam, "Pixel").await;
+    let c = client(&f, &token, "sam");
+    c.sync().await.unwrap();
+    let ocean = c
+        .albums(AlbumSort::Title, 0, 10)
+        .unwrap()
+        .into_iter()
+        .find(|a| a.title.as_deref() == Some("Ocean"))
+        .unwrap()
+        .id;
+    let (wave, tide) = (track(&f, "Wave").await, track(&f, "Tide").await);
+    let original = std::fs::read(f.base.join("music/A/01.flac")).unwrap();
+
+    // Keep an album: the plan, then one file per call.
+    c.keep(Target::Album(ocean), "original").unwrap();
+    assert_eq!(c.kept(Target::Album(ocean)).unwrap().as_deref(), Some("original"));
+    let plan = c.plan().unwrap();
+    assert_eq!((plan.wanted, plan.done), (2, 0));
+    assert!(plan.missing_bytes > original.len() as u64);
+    assert_eq!(c.download_next().await.unwrap(), Step::Done { track: wave, bytes: original.len() as u64 });
+    let local = c.local_file(wave).unwrap().unwrap();
+    assert_eq!(std::fs::read(&local.path).unwrap(), original);
+    assert!(local.path.ends_with(".flac") && local.content_type == "audio/flac");
+    assert!(matches!(c.download_next().await.unwrap(), Step::Done { track, .. } if track == tide));
+    assert_eq!(c.download_next().await.unwrap(), Step::Idle);
+    assert_eq!(c.storage().unwrap().files, 2);
+    assert_eq!(c.album_tracks(ocean).unwrap().iter().filter(|t| t.downloaded).count(), 2);
+
+    // Interrupted: half a file left behind is resumed with a range, and
+    // the whole checks out.
+    let tide_path = c.local_file(tide).unwrap().unwrap().path;
+    let tide_bytes = std::fs::read(&tide_path).unwrap();
+    let part = f.base.join(format!("sam/files/{tide}-original.part"));
+    std::fs::write(&part, &tide_bytes[..tide_bytes.len() / 2]).unwrap();
+    std::fs::remove_file(&tide_path).unwrap();
+    let digest = sha_bytes(&tide_bytes);
+    set_partial(&f, tide, &part, &digest);
+    assert!(matches!(c.download_next().await.unwrap(), Step::Done { track, .. } if track == tide));
+    assert_eq!(sha(&c.local_file(tide).unwrap().unwrap().path), digest);
+    assert!(!part.exists());
+
+    // A part with wrong bytes: the check fails once, the part goes, the
+    // next call fetches it whole.
+    std::fs::write(&part, vec![0u8; tide_bytes.len() / 2]).unwrap();
+    std::fs::remove_file(c.local_file(tide).unwrap().unwrap().path).unwrap();
+    set_partial(&f, tide, &part, &digest);
+    assert!(matches!(c.download_next().await.unwrap(), Step::Failed { track, .. } if track == tide));
+    assert!(!part.exists(), "a part that failed the check is not kept");
+    assert!(matches!(c.download_next().await.unwrap(), Step::Done { track, .. } if track == tide));
+    assert_eq!(sha(&c.local_file(tide).unwrap().unwrap().path), digest);
+
+    // Forgetting the album deletes its files.
+    assert_eq!(c.forget(Target::Album(ocean)).unwrap(), 2);
+    assert_eq!(c.storage().unwrap().files, 0);
+
+    // A cap stops new downloads (it never deletes).
+    c.keep(Target::Liked, "original").unwrap();
+    c.set_liked(Some(wave), None, true).await.unwrap();
+    c.set_cap(1000).unwrap();
+    assert_eq!(c.download_next().await.unwrap(), Step::CapReached { track: wave });
+    c.set_cap(0).unwrap();
+    assert!(matches!(c.download_next().await.unwrap(), Step::Done { .. }));
+
+    // Opus: the padding the player needs comes with the file.
+    if std::env::var("CDRACK_FFMPEG").is_ok() {
+        c.keep(Target::Album(ocean), "opus").unwrap();
+        loop {
+            match c.download_next().await.unwrap() {
+                Step::Idle => break,
+                Step::Done { .. } => {}
+                s => panic!("{s:?}"),
+            }
+        }
+        let tide_file = c.local_file(tide).unwrap().unwrap();
+        assert_eq!(tide_file.quality, "opus");
+        assert_eq!(tide_file.opus_samples, Some((48_000 * SECONDS) as u64));
+        assert!(tide_file.opus_padding.is_some_and(|p| p < 960));
+        // Wave is liked (original) and in the album (opus): the best wins.
+        assert_eq!(c.local_file(wave).unwrap().unwrap().quality, "original");
+    }
+
+    // The grant goes while a download waits: the fetch fails, and the next
+    // sync drops the library, its tracks and every file.
+    c.keep(Target::Album(ocean), "mp3").unwrap();
+    libraries::revoke(&f.db.pool, f.library, f.sam).await.unwrap();
+    assert!(matches!(c.download_next().await.unwrap(), Step::Failed { .. }));
+    let r = c.sync().await.unwrap();
+    assert_eq!(r.libraries_dropped, 1, "{r:?}");
+    assert!(r.files_deleted >= 1, "{r:?}");
+    assert!(c.albums(AlbumSort::Added, 0, 10).unwrap().is_empty());
+    assert_eq!(c.storage().unwrap().files, 0);
+    assert_eq!(std::fs::read_dir(f.base.join("sam/files")).unwrap().count(), 0, "no file left behind");
+
+    std::fs::remove_dir_all(&f.base).ok();
+    f.db.drop().await;
+}
+
+fn sha_bytes(b: &[u8]) -> String {
+    Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The store says a part of this file is on its way (as an interrupted
+/// fetch leaves it).
+fn set_partial(f: &Fx, track: i64, part: &std::path::Path, sha256: &str) {
+    let db = rusqlite_open(f);
+    db.execute(
+        "UPDATE downloads SET state = 'partial', path = ?3, sha256 = ?4 WHERE track = ?1 AND quality = ?2",
+        rusqlite::params![track, "original", part.to_string_lossy(), sha256],
+    )
+    .unwrap();
+}
+
+fn rusqlite_open(f: &Fx) -> rusqlite::Connection {
+    rusqlite::Connection::open(f.base.join("sam/store.db")).unwrap()
+}

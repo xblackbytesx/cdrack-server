@@ -1,0 +1,38 @@
+[package]
+name = "cdrack-client"
+description = "CDRack on the phone: the catalog store, sync, the listen queue, downloads (decision 62)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+cdrack-core.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The phone's store (decision 59). Bundled: the same SQLite everywhere.
+# 0.32: its libsqlite3-sys (0.30) is the one sqlx already links in this
+# workspace; only one crate may link SQLite.
+rusqlite = { version = "0.32", features = ["bundled"] }
+# rustls on ring, as the server; certificates through the platform
+# verifier (Android's trust store, user CAs included, decision 62).
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "stream", "query"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio = { version = "1", features = ["rt", "fs", "io-util", "time", "sync"] }
+futures-util = "0.3"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+# The tests run the real server against an embedded Postgres.
+cdrack-server = { path = "../server" }
+axum = "0.8.9"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "postgres"] }
+# The server's test harness (tests/common: database, audio, browser).
+flacenc = "0.5"
+mp3lame-encoder = "0.3"
+http-body-util = "0.1"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+tower = { version = "0.5", features = ["util"] }

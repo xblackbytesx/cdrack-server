@@ -1,0 +1,624 @@
+//! cdrack-ffi: the Android app's window into `cdrack-client` (decision 62).
+//!
+//! One `CdrackClient` per paired server; network calls are `suspend` in
+//! Kotlin (run on tokio here), store reads are plain calls. Pairing comes
+//! first, as free functions (no token yet). Records copy the client's
+//! types so the wire format stays in `cdrack-core` alone.
+//!
+//! On Android, call `nl.cdrack.ffi.Tls.init(context)` once before any
+//! network call (`kotlin/nl/cdrack/ffi/Tls.kt`): the platform verifier
+//! then trusts Android's certificate store, user-added CAs included.
+
+use std::sync::Arc;
+
+use cdrack_client as client;
+use cdrack_client::browse::AlbumSort;
+use cdrack_client::downloads::{Step, Target};
+
+uniffi::setup_scaffolding!();
+
+/// Flat: Kotlin gets the text as the exception message (variants with a
+/// `message` field clash with `Throwable.message`). The variant says what
+/// the app does: re-pair, go offline, show the reason.
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+#[uniffi(flat_error)]
+pub enum CdrackError {
+    #[error("{0}")]
+    Unauthorized(String),
+    #[error("{0}")]
+    Offline(String),
+    #[error("{0}")]
+    Server(String),
+    #[error("{0}")]
+    Check(String),
+    #[error("{0}")]
+    Storage(String),
+}
+
+impl From<client::ClientError> for CdrackError {
+    fn from(e: client::ClientError) -> Self {
+        let text = e.to_string();
+        match e {
+            client::ClientError::Unauthorized => CdrackError::Unauthorized(text),
+            client::ClientError::Offline(_) => CdrackError::Offline(text),
+            client::ClientError::Server { .. } => CdrackError::Server(text),
+            client::ClientError::Check(_) => CdrackError::Check(text),
+            client::ClientError::Storage(_) => CdrackError::Storage(text),
+        }
+    }
+}
+
+type Result<T> = std::result::Result<T, CdrackError>;
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Me {
+    pub account_id: i64,
+    pub account_name: String,
+    pub display_name: String,
+    pub device_id: i64,
+    pub device_name: String,
+    pub server_version: String,
+}
+
+impl From<cdrack_core::api::Me> for Me {
+    fn from(m: cdrack_core::api::Me) -> Self {
+        Me {
+            account_id: m.account.id,
+            account_name: m.account.name,
+            display_name: m.account.display_name,
+            device_id: m.device.id,
+            device_name: m.device.name,
+            server_version: m.server_version,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PairingStarted {
+    pub code: String,
+    pub poll: String,
+    pub expires_in_s: u32,
+    pub interval_s: u32,
+    /// Relative to the server address, for a QR code.
+    pub approve_path: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PairingState {
+    Waiting,
+    Approved,
+    Refused,
+    Expired,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PollAnswer {
+    pub state: PairingState,
+    /// Only with `Approved`, once: keep it encrypted (Android Keystore).
+    pub token: Option<String>,
+    pub me: Option<Me>,
+}
+
+/// Ask `server` for a pairing code to show.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn start_pairing(server: String, device_name: String) -> Result<PairingStarted> {
+    let s = client::pairing::start(&server, &device_name).await?;
+    Ok(PairingStarted {
+        code: s.code,
+        poll: s.poll,
+        expires_in_s: s.expires_in_s,
+        interval_s: s.interval_s,
+        approve_path: s.approve_path,
+    })
+}
+
+/// One poll for the answer.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn poll_pairing(server: String, poll: String) -> Result<PollAnswer> {
+    use cdrack_core::api::PairingState as S;
+    let a = client::pairing::poll(&server, &poll).await?;
+    Ok(PollAnswer {
+        state: match a.state {
+            S::Waiting => PairingState::Waiting,
+            S::Approved => PairingState::Approved,
+            S::Refused => PairingState::Refused,
+            S::Expired => PairingState::Expired,
+        },
+        token: a.token,
+        me: a.me.map(Me::from),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SyncReport {
+    pub pages: u32,
+    pub albums: u32,
+    pub tracks: u32,
+    pub removed: u32,
+    pub libraries_dropped: u32,
+    pub playlists_fetched: u32,
+    pub likes_fetched: bool,
+    pub files_deleted: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ListensSent {
+    pub accepted: u32,
+    pub duplicates: u32,
+    pub refused: u32,
+    pub left: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AlbumItem {
+    pub id: i64,
+    pub library: i64,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub year: Option<i32>,
+    pub cover: Option<String>,
+    pub accent: Option<String>,
+    pub track_count: i64,
+    pub duration_ms: i64,
+}
+
+impl From<client::browse::AlbumItem> for AlbumItem {
+    fn from(a: client::browse::AlbumItem) -> Self {
+        AlbumItem {
+            id: a.id,
+            library: a.library,
+            title: a.title,
+            artist: a.artist,
+            year: a.year,
+            cover: a.cover,
+            accent: a.accent,
+            track_count: a.track_count,
+            duration_ms: a.duration_ms,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TrackItem {
+    pub id: i64,
+    pub album_id: Option<i64>,
+    pub disc: Option<i32>,
+    pub position: Option<i32>,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub duration_ms: Option<i64>,
+    pub missing: bool,
+    pub liked: bool,
+    pub downloaded: bool,
+}
+
+impl From<client::browse::TrackItem> for TrackItem {
+    fn from(t: client::browse::TrackItem) -> Self {
+        TrackItem {
+            id: t.id,
+            album_id: t.album_id,
+            disc: t.disc,
+            position: t.position,
+            title: t.title,
+            artist: t.artist,
+            duration_ms: t.duration_ms,
+            missing: t.missing,
+            liked: t.liked,
+            downloaded: t.downloaded,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ArtistItem {
+    pub id: i64,
+    pub name: String,
+    pub albums: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ArtistRef {
+    pub id: i64,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Disc {
+    pub number: i32,
+    pub subtitle: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AlbumDetail {
+    pub id: i64,
+    pub library: i64,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub artists: Vec<ArtistRef>,
+    pub compilation: bool,
+    pub year: Option<i32>,
+    pub discs: Vec<Disc>,
+    pub cover: Option<String>,
+    pub accent: Option<String>,
+    pub genres: Vec<String>,
+    pub formats: Vec<String>,
+    pub track_count: i64,
+    pub duration_ms: i64,
+}
+
+/// What the player needs of a track (decisions 57 and 58).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TrackDetail {
+    pub id: i64,
+    pub album_id: Option<i64>,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub album_artist: Option<String>,
+    pub track_number: Option<i32>,
+    pub disc_number: Option<i32>,
+    pub year: Option<i32>,
+    pub genres: Vec<String>,
+    pub duration_ms: Option<i64>,
+    pub samples: Option<i64>,
+    pub sample_rate: Option<i32>,
+    pub bits_per_sample: Option<i32>,
+    pub codec: Option<String>,
+    pub missing: bool,
+    pub rg_track_gain: Option<f32>,
+    pub rg_track_peak: Option<f32>,
+    pub rg_album_gain: Option<f32>,
+    pub rg_album_peak: Option<f32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Playlist {
+    pub id: i64,
+    pub name: String,
+    pub description: Option<String>,
+    pub owner_name: String,
+    pub owner_display_name: String,
+    /// `manual` or `smart`.
+    pub kind: String,
+    pub scope: String,
+    pub collaborative: bool,
+    pub mine: bool,
+    pub editable: bool,
+    pub entries: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Sort {
+    Added,
+    Title,
+    Artist,
+    Year,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Keep {
+    Album { id: i64 },
+    Playlist { id: i64 },
+    Liked,
+}
+
+impl From<Keep> for Target {
+    fn from(k: Keep) -> Self {
+        match k {
+            Keep::Album { id } => Target::Album(id),
+            Keep::Playlist { id } => Target::Playlist(id),
+            Keep::Liked => Target::Liked,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Plan {
+    pub wanted: u32,
+    pub done: u32,
+    pub failed: u32,
+    pub done_bytes: u64,
+    pub missing_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Storage {
+    pub files: u32,
+    pub bytes: u64,
+    pub cap: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum DownloadStep {
+    Idle,
+    Done { track: i64, bytes: u64 },
+    Failed { track: i64, reason: String },
+    CapReached { track: i64 },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LocalFile {
+    pub path: String,
+    pub quality: String,
+    pub content_type: String,
+    /// Ogg Opus: hand the padding to the player (decision 57).
+    pub opus_samples: Option<u64>,
+    pub opus_padding: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct Hits {
+    pub artists: Vec<i64>,
+    pub albums: Vec<i64>,
+    pub tracks: Vec<i64>,
+}
+
+impl From<client::browse::Hits> for Hits {
+    fn from(h: client::browse::Hits) -> Self {
+        Hits { artists: h.artists, albums: h.albums, tracks: h.tracks }
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct CdrackClient {
+    inner: client::Client,
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl CdrackClient {
+    /// Open the store for a paired server. `database`: the SQLite file;
+    /// `files`: where downloads go (app-private).
+    #[uniffi::constructor]
+    pub fn open(server: String, token: String, database: String, files: String) -> Result<Arc<Self>> {
+        let inner =
+            client::Client::open(client::Config { server, token, database: database.into(), files: files.into() })?;
+        Ok(Arc::new(CdrackClient { inner }))
+    }
+
+    pub async fn me(&self) -> Result<Me> {
+        Ok(self.inner.me().await?.into())
+    }
+
+    pub async fn unpair(&self) -> Result<()> {
+        Ok(self.inner.unpair().await?)
+    }
+
+    pub async fn sync(&self) -> Result<SyncReport> {
+        let r = self.inner.sync().await?;
+        Ok(SyncReport {
+            pages: r.pages,
+            albums: r.albums,
+            tracks: r.tracks,
+            removed: r.removed,
+            libraries_dropped: r.libraries_dropped,
+            playlists_fetched: r.playlists_fetched,
+            likes_fetched: r.likes_fetched,
+            files_deleted: r.files_deleted,
+        })
+    }
+
+    pub async fn fetch_playlist(&self, id: i64) -> Result<()> {
+        Ok(self.inner.fetch_playlist(id).await?)
+    }
+
+    /// Queue a listen if it counts (decision 44); true when queued.
+    pub fn record_listen(&self, track: i64, started_at_ms: i64, played_ms: i64) -> Result<bool> {
+        Ok(self.inner.record_listen(track, started_at_ms, played_ms)?)
+    }
+
+    pub fn queued_listens(&self) -> Result<u32> {
+        Ok(self.inner.queued_listens()?)
+    }
+
+    pub async fn send_listens(&self) -> Result<ListensSent> {
+        let s = self.inner.send_listens().await?;
+        Ok(ListensSent { accepted: s.accepted, duplicates: s.duplicates, refused: s.refused, left: s.left })
+    }
+
+    pub async fn now_playing(&self, track: i64) -> Result<()> {
+        Ok(self.inner.now_playing(track).await?)
+    }
+
+    pub async fn set_liked(&self, track: Option<i64>, album: Option<i64>, liked: bool) -> Result<()> {
+        Ok(self.inner.set_liked(track, album, liked).await?)
+    }
+
+    pub fn albums(&self, sort: Sort, offset: u32, limit: u32) -> Result<Vec<AlbumItem>> {
+        let sort = match sort {
+            Sort::Added => AlbumSort::Added,
+            Sort::Title => AlbumSort::Title,
+            Sort::Artist => AlbumSort::Artist,
+            Sort::Year => AlbumSort::Year,
+        };
+        Ok(self.inner.albums(sort, offset, limit)?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn album(&self, id: i64) -> Result<Option<AlbumDetail>> {
+        Ok(self.inner.album(id)?.map(|a| AlbumDetail {
+            id: a.id,
+            library: a.library,
+            title: a.title,
+            artist: a.artist,
+            artists: a.artists.into_iter().map(|r| ArtistRef { id: r.id, name: r.name }).collect(),
+            compilation: a.compilation,
+            year: a.year,
+            discs: a.discs.into_iter().map(|d| Disc { number: d.number, subtitle: d.subtitle }).collect(),
+            cover: a.cover,
+            accent: a.accent,
+            genres: a.genres,
+            formats: a.formats,
+            track_count: a.track_count,
+            duration_ms: a.duration_ms,
+        }))
+    }
+
+    pub fn album_tracks(&self, id: i64) -> Result<Vec<TrackItem>> {
+        Ok(self.inner.album_tracks(id)?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn track(&self, id: i64) -> Result<Option<TrackDetail>> {
+        Ok(self.inner.track(id)?.map(|t| TrackDetail {
+            id: t.id,
+            album_id: t.album_id,
+            title: t.title,
+            artist: t.artist,
+            album: t.album,
+            album_artist: t.album_artist,
+            track_number: t.track_number,
+            disc_number: t.disc_number,
+            year: t.year,
+            genres: t.genres,
+            duration_ms: t.duration_ms,
+            samples: t.samples,
+            sample_rate: t.sample_rate,
+            bits_per_sample: t.bits_per_sample,
+            codec: t.codec,
+            missing: t.missing,
+            rg_track_gain: t.rg_track_gain,
+            rg_track_peak: t.rg_track_peak,
+            rg_album_gain: t.rg_album_gain,
+            rg_album_peak: t.rg_album_peak,
+        }))
+    }
+
+    pub fn tracks(&self, ids: Vec<i64>) -> Result<Vec<TrackItem>> {
+        Ok(self.inner.tracks(&ids)?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn artists(&self, offset: u32, limit: u32) -> Result<Vec<ArtistItem>> {
+        Ok(self
+            .inner
+            .artists(offset, limit)?
+            .into_iter()
+            .map(|a| ArtistItem { id: a.id, name: a.name, albums: a.albums })
+            .collect())
+    }
+
+    pub fn artist_albums(&self, id: i64) -> Result<Vec<AlbumItem>> {
+        Ok(self.inner.artist_albums(id)?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn playlists(&self) -> Result<Vec<Playlist>> {
+        Ok(self
+            .inner
+            .playlists()?
+            .into_iter()
+            .map(|p| Playlist {
+                id: p.id,
+                name: p.name,
+                description: p.description,
+                owner_name: p.owner.name,
+                owner_display_name: p.owner.display_name,
+                kind: p.kind,
+                scope: p.scope,
+                collaborative: p.collaborative,
+                mine: p.mine,
+                editable: p.editable,
+                entries: p.entries,
+            })
+            .collect())
+    }
+
+    pub fn playlist_tracks(&self, id: i64) -> Result<Vec<TrackItem>> {
+        Ok(self.inner.playlist_tracks(id)?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn liked_tracks(&self) -> Result<Vec<TrackItem>> {
+        Ok(self.inner.liked_tracks()?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn liked_albums(&self) -> Result<Vec<AlbumItem>> {
+        Ok(self.inner.liked_albums()?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn search_local(&self, query: String, limit: u32) -> Result<Hits> {
+        Ok(self.inner.search_local(&query, limit)?.into())
+    }
+
+    pub async fn search_online(&self, query: String) -> Result<Hits> {
+        Ok(self.inner.search_online(&query).await?.into())
+    }
+
+    /// Keep an album, a playlist or the liked songs on the phone at
+    /// `quality` (`original`, `opus`, `mp3`).
+    pub fn keep(&self, target: Keep, quality: String) -> Result<()> {
+        Ok(self.inner.keep(target.into(), &quality)?)
+    }
+
+    /// Stop keeping it; returns the files deleted.
+    pub fn forget(&self, target: Keep) -> Result<u32> {
+        Ok(self.inner.forget(target.into())?)
+    }
+
+    pub fn kept(&self, target: Keep) -> Result<Option<String>> {
+        Ok(self.inner.kept(target.into())?)
+    }
+
+    pub fn plan(&self) -> Result<Plan> {
+        let p = self.inner.plan()?;
+        Ok(Plan {
+            wanted: p.wanted,
+            done: p.done,
+            failed: p.failed,
+            done_bytes: p.done_bytes,
+            missing_bytes: p.missing_bytes,
+        })
+    }
+
+    pub fn storage(&self) -> Result<Storage> {
+        let s = self.inner.storage()?;
+        Ok(Storage { files: s.files, bytes: s.bytes, cap: s.cap })
+    }
+
+    pub fn set_cap(&self, bytes: u64) -> Result<()> {
+        Ok(self.inner.set_cap(bytes)?)
+    }
+
+    pub fn retry_failed(&self) -> Result<()> {
+        Ok(self.inner.retry_failed()?)
+    }
+
+    /// One file; call until `Idle` (WorkManager, decision 62).
+    pub async fn download_next(&self) -> Result<DownloadStep> {
+        Ok(match self.inner.download_next().await? {
+            Step::Idle => DownloadStep::Idle,
+            Step::Done { track, bytes } => DownloadStep::Done { track, bytes },
+            Step::Failed { track, reason } => DownloadStep::Failed { track, reason },
+            Step::CapReached { track } => DownloadStep::CapReached { track },
+        })
+    }
+
+    pub fn local_file(&self, track: i64) -> Result<Option<LocalFile>> {
+        Ok(self.inner.local_file(track)?.map(|f| LocalFile {
+            path: f.path,
+            quality: f.quality,
+            content_type: f.content_type,
+            opus_samples: f.opus_samples,
+            opus_padding: f.opus_padding,
+        }))
+    }
+
+    /// The stream URL for Media3 (with the token as a bearer header).
+    pub fn stream_url(&self, track: i64, quality: String) -> String {
+        self.inner.stream_url(track, &quality)
+    }
+
+    /// A cover thumbnail's URL (256, 512 or 1024).
+    pub fn art_url(&self, cover: String, size: u32) -> String {
+        self.inner.art_url(&cover, size)
+    }
+}
+
+/// `nl.cdrack.ffi.Tls.init(context)`: hands the app's context to the
+/// platform verifier once (`kotlin/nl/cdrack/ffi/Tls.kt`).
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_nl_cdrack_ffi_Tls_init<'caller>(
+    mut unowned_env: jni::EnvUnowned<'caller>,
+    _class: jni::objects::JClass<'caller>,
+    context: jni::objects::JObject<'caller>,
+) {
+    unowned_env
+        .with_env(|env| -> jni::errors::Result<()> { rustls_platform_verifier::android::init_with_env(env, context) })
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}

@@ -65,3 +65,39 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --release
+
+  # The phone's Rust half (phase 4): cdrack-ffi for the two Android ABIs
+  # the app ships, with cargo-ndk. Checks it builds; the app's own CI
+  # packs the libraries into the APK.
+  android-libs:
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: r27d
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust with the Android targets
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          cargo install cargo-ndk --locked
+
+      # unzip keeps the NDK's symlinks and exec bits (jar does not).
+      - name: Install the NDK
+        run: |
+          sudo=$(command -v sudo || true)
+          command -v unzip >/dev/null || { $sudo apt-get update && $sudo apt-get install -y --no-install-recommends unzip; }
+          curl -fsSL -o /tmp/ndk.zip "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip"
+          unzip -q /tmp/ndk.zip -d "$HOME"
+          echo "ANDROID_NDK_HOME=$HOME/android-ndk-${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build cdrack-ffi for arm64-v8a and x86_64
+        run: |
+          cargo ndk -t arm64-v8a -t x86_64 --platform 35 -o android-libs build --release -p cdrack-ffi
+          ls -l android-libs/*/libcdrack_ffi.so

@@ -30,11 +30,17 @@ ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates/core/Cargo.toml crates/core/
 COPY crates/server/Cargo.toml crates/server/
+# The phone's crates (phase 4): not built here, but members all the same.
+COPY crates/client/Cargo.toml crates/client/
+COPY crates/ffi/Cargo.toml crates/ffi/
 RUN set -eux; \
     sed -i '/^\[workspace.package\]/,/^\[/ s/^version = .*/version = "0.0.0"/' Cargo.toml; \
-    mkdir -p crates/core/src crates/server/src; \
+    mkdir -p crates/core/src crates/server/src crates/client/src crates/ffi/src/bin; \
     echo '' > crates/core/src/lib.rs; \
     echo '' > crates/server/src/lib.rs; \
+    echo '' > crates/client/src/lib.rs; \
+    echo '' > crates/ffi/src/lib.rs; \
+    echo 'fn main(){}' > crates/ffi/src/bin/uniffi-bindgen.rs; \
     echo 'fn main(){}' > crates/server/src/main.rs; \
     cargo build --release -p cdrack-server --target "$(cat /target-triple)"; \
     rm -rf crates/*/src

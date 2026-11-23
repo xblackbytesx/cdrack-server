@@ -1,0 +1,31 @@
+[package]
+name = "cdrack-ffi"
+description = "UniFFI bindings over cdrack-client for the Android app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+# cdylib: the .so the app loads; lib: so Rust tests can call the same API.
+crate-type = ["cdylib", "lib"]
+name = "cdrack_ffi"
+
+[[bin]]
+name = "uniffi-bindgen"
+required-features = ["cli"]
+
+[features]
+cli = ["uniffi/cli"]
+
+[dependencies]
+cdrack-client = { path = "../client" }
+cdrack-core.workspace = true
+thiserror.workspace = true
+uniffi = { version = "0.32", features = ["tokio"] }
+
+# Android: the platform verifier needs the app's context once (Tls.init),
+# so TLS trusts Android's store, user-added CAs included (decision 62).
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22.4", default-features = false }
+rustls-platform-verifier = "0.7"

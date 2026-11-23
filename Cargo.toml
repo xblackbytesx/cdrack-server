@@ -5,8 +5,9 @@ resolver = "3"
 # Android app run the same code.
 # server: storage, scanner, jobs, streaming, auth, the web app, the API; the
 # binary.
-# client and ffi join in phase 4.
-members = ["crates/core", "crates/server"]
+# client: the phone's store, sync, listen queue and downloads (phase 4).
+# ffi: UniFFI bindings over client and core for the Android app.
+members = ["crates/core", "crates/server", "crates/client", "crates/ffi"]
 
 [workspace.package]
 version = "0.4.0"
@@ -24,3 +25,8 @@ thiserror = "2"
 [profile.release]
 lto = "thin"
 strip = true
+
+# Tests generate minutes of synthetic FLAC: the encoder is optimized even
+# in debug builds (unoptimized it takes minutes per test).
+[profile.dev.package.flacenc]
+opt-level = 3

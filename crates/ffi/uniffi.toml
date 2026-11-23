@@ -1,0 +1,3 @@
+# Kotlin bindings live beside Tls.kt (kotlin/nl/cdrack/ffi).
+[bindings.kotlin]
+package_name = "nl.cdrack.ffi"

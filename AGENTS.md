@@ -69,7 +69,8 @@ app) planned 2026-11-22 in `docs/plan-phase-4.md`; step 0 settled
 (decisions 57 to 70) with spike S5, in the sandbox and in three rounds
 on the owner's phone; Opus's last fix is confirmed in step 5. Step 1
 (devices and pairing on the server) built, decision 71. Step 2 (sync,
-streams and downloads on the server) built, decision 72. v0.1.1 fixed the
+streams and downloads on the server) built, decision 72. Step 3
+(`cdrack-client` and `cdrack-ffi`) built, decision 73. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -118,9 +119,14 @@ a week of household use.
   `libraries`, `throttle`, `web` (sign-in, settings, admin
   pages; askama templates in `templates/`, embedded `static/`), `cli`,
   `config`.
-- `cdrack-client` (phase 4): the phone's store, sync, download and cache
-  bookkeeping, offline listen queue (SQLite).
-- `cdrack-ffi` (phase 4): UniFFI bindings over client and core.
+- `cdrack-client` (phase 4): the phone's SQLite store, sync, the listen
+  queue, downloads (plan, fetch with resume, check, prune, cap), browsing
+  and offline search over the store, pairing. Built: `store`, `sync`,
+  `listens`, `downloads`, `browse`, `pairing`.
+- `cdrack-ffi` (phase 4): UniFFI 0.32 bindings over the client (Kotlin
+  package `nl.cdrack.ffi`, `uniffi.toml`), plus the JNI entry
+  `nl.cdrack.ffi.Tls.init(context)` for the platform verifier
+  (`kotlin/nl/cdrack/ffi/Tls.kt`).
 
 ## Build and verify
 
@@ -142,6 +148,16 @@ if any browse page takes 100 ms or more; its `explain` test, with
 `CDRACK_PERF_DB` set, keeps a seeded catalog and prints query plans
 (`CDRACK_PERF_SQL`) or per-statement timings of real page requests
 (`CDRACK_PERF_PAGES`).
+
+The phone's libraries: `cargo ndk -t arm64-v8a -t x86_64 --platform 35 -o
+<dir> build --release -p cdrack-ffi` with NDK r27d (`ANDROID_NDK_HOME`);
+CI builds them (`android-libs` in both workflows). Kotlin bindings come
+from an unstripped (debug) host build: `cargo run -p cdrack-ffi --features
+cli --bin uniffi-bindgen -- generate --library
+target/debug/libcdrack_ffi.so --language kotlin --out-dir <dir>`. The
+client's tests (`crates/client/tests`) run the real server on a socket
+with the server's test harness, so they need `CDRACK_TEST_DATABASE_URL`
+like the server's.
 
 Runtime: `DATABASE_URL`, `CDRACK_BIND` (`0.0.0.0:8080`), `CDRACK_CACHE_DIR`
 (`/cache`, must take a write or the server refuses to start),
@@ -1521,6 +1537,65 @@ Settled 2026-11-23 in phase 4 step 2 (sync, streams and downloads):
       never sent, versions, likes, search, listens, lyrics, the original's
       hash and ranges, the Opus file's facts, the refresh's waiting and
       stepping aside. Every page parses as `cdrack_core::api::SyncPage`.
+
+Settled 2026-11-23 in phase 4 step 3 (`cdrack-client` and `cdrack-ffi`):
+
+73. **The phone's Rust half, as built** (decisions 59, 62, 63 and 67).
+    - Store: SQLite through rusqlite 0.32 (bundled; its libsqlite3-sys is
+      the one sqlx already links in this workspace, and only one crate may
+      link SQLite), WAL, migrations by `user_version` (a store from a newer
+      app is refused, never altered). Albums and tracks keep the server's
+      payload whole (`data`) beside the columns browsing sorts and searches
+      by; artists and their album and track links; playlists with the
+      version whose entries are stored; likes; the listen queue; download
+      targets and files. One connection behind a mutex; the lock is never
+      held across an await nor taken twice (a nested take hung the first
+      test run).
+    - Sync: pages applied one transaction each with the cursor, so an
+      interrupted sync resumes; a library no longer listed goes with its
+      albums, tracks, orphaned artists and files; playlists whose version
+      moved are fetched, ones no longer shared dropped with their download
+      target; likes fetched when their version moved. A like set from the
+      phone goes to the server first, then the store.
+    - Listens: the rule (`cdrack_core::listen`) against the stored length;
+      queued with a UUID; sent oldest first in batches of 500; whatever the
+      server answered for leaves the queue (accepted, duplicate, or refused
+      for good); offline or unpaired, everything stays.
+    - Downloads: targets are an album, a playlist or the liked songs (liked
+      albums' tracks included) at a quality; a track wanted twice is
+      fetched once at the best quality asked (original, then Opus, then
+      MP3). One file per `download_next` (WorkManager loops it): the
+      server's `file` facts, a `.part` resumed with a range when it is from
+      the same file (same SHA-256 as when it started), the length and hash
+      checked before the rename; a part that fails the check is deleted.
+      Network trouble does not count as an attempt; other failures count,
+      and a track stops after 3 until `retry_failed`. A cap (bytes) stops
+      new files and never deletes. `prune` (after every sync and every
+      `forget`) deletes what nothing wants. Opus files keep their exact
+      length and padding for the player (decision 57).
+    - Browsing reads the store: albums by added, title, artist or year;
+      album, track, artist pages; playlists; liked songs and albums;
+      offline search (every folded word as a literal substring, prefix
+      matches first) and the server's search as ids.
+    - HTTP: reqwest 0.13 with rustls on ring, certificates through
+      rustls-platform-verifier (Android's store, user-added CAs included);
+      on Android the app calls `Tls.init(context)` once and ships the
+      verifier's Android classes. 401 is always `Unauthorized` (pair
+      again); no answer is `Offline`.
+    - FFI: one `CdrackClient` object (store reads plain, network calls
+      `suspend`), pairing as free functions, flat errors by kind. Built
+      for arm64-v8a and x86_64 with cargo-ndk and NDK r27d (about 6.5 MB
+      each, 38 exported functions and `Tls.init`); CI builds them.
+    - Tests (`client_pg.rs`, the real server on a socket): pairing,
+      first and quiet syncs, browsing, accent-blind search with `%`
+      literal, likes, a shared playlist arriving in order and leaving when
+      unshared, listens queued offline out of order and sent, a revoked
+      token (calls fail, listens stay), downloads one by one, a resumed
+      half file, a corrupted part (fails once, then whole), forget, the
+      cap, Opus padding, best quality wins, a grant removed mid-download
+      (the fetch fails, the sync removes the library and every file).
+      `flacenc` builds optimized in debug (`profile.dev.package`): the
+      40-second test tracks took minutes to encode without it.
 
 ## Roadmap
 
