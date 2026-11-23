@@ -8,7 +8,7 @@
 use std::time::Instant;
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{FromRequestParts, Request, State};
+use axum::extract::{FromRequestParts, Path, Query, Request, State};
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, WWW_AUTHENTICATE};
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
@@ -16,7 +16,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use cdrack_core::api::{ApiError, PairingRequest, PollRequest};
+use cdrack_core::api::{self, ApiError, PairingRequest, PollRequest};
 
 use crate::AppState;
 use crate::devices::{self, DeviceError, DeviceUser};
@@ -24,15 +24,45 @@ use crate::devices::{self, DeviceError, DeviceUser};
 /// Codes a client address may ask for per throttle window (15 minutes).
 pub const PAIRINGS_PER_ADDRESS: u32 = 10;
 
+/// The JSON calls (compressed by the caller's layer).
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/pairings", post(start_pairing))
         .route("/api/v1/pairings/poll", post(poll))
         .route("/api/v1/me", get(me))
         .route("/api/v1/me/unpair", post(unpair))
+        .route("/api/v1/sync", get(sync))
+        .route("/api/v1/likes", get(likes).post(like))
+        .route("/api/v1/playlists", post(create_playlist))
+        .route("/api/v1/playlists/{id}", get(playlist))
+        .route("/api/v1/playlists/{id}/tracks", post(add_tracks))
+        .route("/api/v1/playlists/{id}/entries/{entry}/remove", post(remove_entry))
+        .route("/api/v1/playlists/{id}/entries/{entry}/move", post(move_entry))
+        .route("/api/v1/search", get(search))
+        .route("/api/v1/listens", post(listens))
+        .route("/api/v1/now-playing", post(now_playing))
+        .route("/api/v1/lyrics/{id}", get(lyrics))
+        .route("/api/v1/tracks/{id}/file/{quality}", get(file))
         .route("/api/v1/{*rest}", axum::routing::any(no_such))
-        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
+        // Listen batches of 500 fit.
+        .layer(axum::extract::DefaultBodyLimit::max(256 * 1024))
         .layer(middleware::from_fn(headers))
+}
+
+/// Audio and covers: never compressed (ranges stay byte-exact).
+pub fn media_routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/tracks/{id}/stream/{quality}", get(stream))
+        .route("/api/v1/art/{hash}/{size}", get(art))
+        .layer(middleware::from_fn(media_headers))
+}
+
+async fn media_headers(req: Request, next: Next) -> Response {
+    let mut resp = next.run(req).await;
+    let h = resp.headers_mut();
+    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    h.insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow"));
+    resp
 }
 
 /// Nothing here is cached or sniffed.
@@ -141,4 +171,317 @@ async fn unpair(State(st): State<AppState>, Device(d): Device) -> Response {
         Ok(()) | Err(DeviceError::NotFound) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => fail(e),
     }
+}
+
+/// The libraries the account reads; the error is the response to send.
+fn readable_or_fail(r: Result<Vec<i64>, crate::libraries::LibraryError>) -> Result<Vec<i64>, Box<Response>> {
+    r.map_err(|e| Box::new(fail(e)))
+}
+
+fn not_found(what: &str) -> Response {
+    refuse(StatusCode::NOT_FOUND, "not_found", what)
+}
+
+#[derive(serde::Deserialize, Default)]
+pub struct SyncQuery {
+    #[serde(default)]
+    cursor: String,
+}
+
+/// One page of catalog changes (decision 59).
+async fn sync(State(st): State<AppState>, Device(d): Device, Query(q): Query<SyncQuery>) -> Response {
+    match crate::sync::page(&st.pool, d.user.id, &q.cursor, crate::sync::PAGE).await {
+        Ok(p) => Json(p).into_response(),
+        Err(e) => fail(e),
+    }
+}
+
+async fn likes(State(st): State<AppState>, Device(d): Device) -> Response {
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    let rows: Result<Vec<(Option<i64>, Option<i64>)>, _> = sqlx::query_as(
+        "SELECT l.track_id, l.album_id FROM likes l \
+         LEFT JOIN tracks t ON t.id = l.track_id LEFT JOIN albums a ON a.id = l.album_id \
+         WHERE l.user_id = $1 AND coalesce(t.library_id, a.library_id) = ANY($2) ORDER BY l.created_at DESC",
+    )
+    .bind(d.user.id)
+    .bind(&libs)
+    .fetch_all(&st.pool)
+    .await;
+    match rows {
+        Ok(rows) => Json(api::Likes {
+            tracks: rows.iter().filter_map(|r| r.0).collect(),
+            albums: rows.iter().filter_map(|r| r.1).collect(),
+        })
+        .into_response(),
+        Err(e) => fail(e),
+    }
+}
+
+async fn like(State(st): State<AppState>, Device(d): Device, body: Result<Json<api::Like>, JsonRejection>) -> Response {
+    let Json(b) = match body {
+        Ok(b) => b,
+        Err(e) => return bad_json(e),
+    };
+    let target = match (b.track, b.album) {
+        (Some(t), None) => crate::likes::Target::Track(t),
+        (None, Some(a)) => crate::likes::Target::Album(a),
+        _ => return refuse(StatusCode::BAD_REQUEST, "bad_request", "Name a track or an album."),
+    };
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    match crate::likes::set(&st.pool, d.user.id, &libs, target, b.liked).await {
+        Ok(Some(liked)) => Json(serde_json::json!({ "liked": liked })).into_response(),
+        Ok(None) => not_found("No such track or album."),
+        Err(e) => fail(e),
+    }
+}
+
+fn playlist_error(e: crate::playlists::PlaylistError) -> Response {
+    use crate::playlists::PlaylistError as P;
+    match e {
+        P::Db(e) => fail(e),
+        P::NotFound => not_found(&e.to_string()),
+        P::NotOwner | P::ReadOnly | P::Smart => refuse(StatusCode::FORBIDDEN, "forbidden", &e.to_string()),
+        e => refuse(StatusCode::UNPROCESSABLE_ENTITY, "invalid", &e.to_string()),
+    }
+}
+
+/// A playlist's songs for this account: hidden entries are never sent
+/// (decision 46); a smart playlist's songs as of now.
+async fn playlist(State(st): State<AppState>, Device(d): Device, Path(id): Path<i64>) -> Response {
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    match crate::playlists::detail(&st.pool, d.user.id, &libs, id).await {
+        Ok(p) => Json(api::PlaylistEntries {
+            id,
+            entries: p
+                .entries
+                .iter()
+                .map(|e| api::PlaylistEntry { entry: e.entry, track: e.track_id, added_by: e.added_by.clone() })
+                .collect(),
+            hidden: p.hidden,
+        })
+        .into_response(),
+        Err(e) => playlist_error(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct NewPlaylist {
+    name: String,
+}
+
+async fn create_playlist(
+    State(st): State<AppState>,
+    Device(d): Device,
+    body: Result<Json<NewPlaylist>, JsonRejection>,
+) -> Response {
+    let Json(b) = match body {
+        Ok(b) => b,
+        Err(e) => return bad_json(e),
+    };
+    match crate::playlists::create(&st.pool, d.user.id, &b.name).await {
+        Ok(id) => (StatusCode::CREATED, Json(serde_json::json!({ "id": id }))).into_response(),
+        Err(e) => playlist_error(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct AddTracks {
+    tracks: Vec<i64>,
+}
+
+/// Append tracks (only those the account may read are added).
+async fn add_tracks(
+    State(st): State<AppState>,
+    Device(d): Device,
+    Path(id): Path<i64>,
+    body: Result<Json<AddTracks>, JsonRejection>,
+) -> Response {
+    let Json(b) = match body {
+        Ok(b) => b,
+        Err(e) => return bad_json(e),
+    };
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    match crate::playlists::add(&st.pool, d.user.id, &libs, id, &b.tracks).await {
+        Ok(n) => Json(serde_json::json!({ "added": n })).into_response(),
+        Err(e) => playlist_error(e),
+    }
+}
+
+async fn remove_entry(State(st): State<AppState>, Device(d): Device, Path((id, entry)): Path<(i64, i64)>) -> Response {
+    match crate::playlists::remove(&st.pool, d.user.id, id, entry).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => playlist_error(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct MoveTo {
+    /// The entry whose place it takes (named, not an index: decision 46).
+    to: i64,
+}
+
+async fn move_entry(
+    State(st): State<AppState>,
+    Device(d): Device,
+    Path((id, entry)): Path<(i64, i64)>,
+    body: Result<Json<MoveTo>, JsonRejection>,
+) -> Response {
+    let Json(b) = match body {
+        Ok(b) => b,
+        Err(e) => return bad_json(e),
+    };
+    match crate::playlists::move_entry(&st.pool, d.user.id, id, entry, b.to).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => playlist_error(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct SearchQuery {
+    #[serde(default)]
+    q: String,
+}
+
+/// The web's search (typo tolerant, decision 32), as ids.
+async fn search(State(st): State<AppState>, Device(d): Device, Query(q): Query<SearchQuery>) -> Response {
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    match crate::browse::search(&st.pool, &libs, q.q.chars().take(200).collect::<String>().as_str()).await {
+        Ok(r) => Json(api::SearchResults {
+            artists: r.artists.iter().map(|a| a.id).collect(),
+            albums: r.albums.iter().map(|a| a.id).collect(),
+            tracks: r.tracks.iter().map(|t| t.id).collect(),
+        })
+        .into_response(),
+        Err(e) => fail(e),
+    }
+}
+
+/// Listens from the phone's queue (decisions 44, 45 and 67).
+async fn listens(
+    State(st): State<AppState>,
+    Device(d): Device,
+    body: Result<Json<api::Listens>, JsonRejection>,
+) -> Response {
+    let Json(b) = match body {
+        Ok(b) => b,
+        Err(e) => return bad_json(e),
+    };
+    let reports: Vec<crate::listens::Report> = b
+        .listens
+        .into_iter()
+        .map(|l| crate::listens::Report { id: l.id, track: l.track, started_at: l.started_at, played_ms: l.played_ms })
+        .collect();
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    match crate::listens::record(&st.pool, d.user.id, "android", &reports, now_ms).await {
+        Ok(o) => {
+            if o.accepted > 0
+                && let Some(lf) = &st.lastfm
+            {
+                lf.wake.notify_one();
+            }
+            Json(api::ListensAnswer {
+                accepted: o.accepted,
+                duplicates: o.duplicates,
+                refused: o.refused.into_iter().map(|(id, reason)| api::Refused { id, reason: reason.into() }).collect(),
+            })
+            .into_response()
+        }
+        Err(e) => fail(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub struct NowPlaying {
+    track: i64,
+}
+
+async fn now_playing(
+    State(st): State<AppState>,
+    Device(d): Device,
+    body: Result<Json<NowPlaying>, JsonRejection>,
+) -> Response {
+    let Json(b) = match body {
+        Ok(b) => b,
+        Err(e) => return bad_json(e),
+    };
+    if let Some(lf) = st.lastfm.clone() {
+        let pool = st.pool.clone();
+        let user = d.user.id;
+        tokio::spawn(async move {
+            if let Err(e) = crate::lastfm::now_playing(&pool, &lf, user, b.track).await {
+                tracing::warn!(error = %format!("{e:#}"), "Last.fm now playing");
+            }
+        });
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// A track's lyrics as the web shows them (decision 43).
+async fn lyrics(State(st): State<AppState>, Device(d): Device, Path(id): Path<i64>) -> Response {
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    let found: Result<Option<i64>, _> =
+        sqlx::query_scalar("SELECT id FROM tracks WHERE id = $1 AND library_id = ANY($2)")
+            .bind(id)
+            .bind(&libs)
+            .fetch_optional(&st.pool)
+            .await;
+    match found {
+        Ok(Some(_)) => {}
+        Ok(None) => return not_found("No such track."),
+        Err(e) => return fail(e),
+    }
+    match crate::lyrics::shown(&st.pool, id).await {
+        Ok(Some(s)) => {
+            Json(serde_json::json!({ "source": s.source, "synced": s.parsed.synced, "lines": s.parsed.lines }))
+                .into_response()
+        }
+        Ok(None) => Json(serde_json::json!({ "source": null, "synced": false, "lines": [] })).into_response(),
+        Err(e) => fail(e),
+    }
+}
+
+/// A complete file's length and hash, ready to download (decision 63).
+async fn file(State(st): State<AppState>, Device(d): Device, Path((id, quality)): Path<(i64, String)>) -> Response {
+    match super::stream::file_info(&st, d.user.id, id, &quality).await {
+        Ok(info) => Json(info).into_response(),
+        Err(r) => r,
+    }
+}
+
+/// The audio, with ranges (a download resumes; Media3 seeks).
+async fn stream(
+    State(st): State<AppState>,
+    Device(d): Device,
+    Path((id, quality)): Path<(i64, String)>,
+    req: Request,
+) -> Response {
+    if quality == "player" {
+        return not_found("No such quality.");
+    }
+    super::stream::serve(&st, d.user.id, id, &quality, req).await
+}
+
+/// A cover thumbnail of an album the account may read.
+async fn art(State(st): State<AppState>, Device(d): Device, Path((hash, size)): Path<(String, u32)>) -> Response {
+    super::browse::cover_for(&st, d.user.id, &hash, size).await
 }

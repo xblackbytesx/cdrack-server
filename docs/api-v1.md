@@ -10,8 +10,10 @@ shared by the server and `cdrack-client`; this page describes them.
 - Every answer is `cache-control: no-store`.
 - Refusals carry `{ "error": "<code>", "message": "<sentence for the
   person>" }`. Codes so far: `bad_request` (400), `unauthorized` (401),
-  `not_found` (404), `bad_name` (422), `throttled` (429), `internal`
-  (500).
+  `forbidden` (403), `not_found` (404), `bad_name` and `invalid` (422),
+  `throttled` (429), `internal` (500). Audio answers 503 with plain text
+  when the server cannot transcode.
+- Ids are numbers; times are milliseconds since 1970.
 
 ## Authentication
 
@@ -68,4 +70,75 @@ admin disabling the account or resetting its passphrase removes them all.
 `POST /api/v1/me/unpair`: the phone removes its own device (signing out).
 Answers 204; the token stops working at once.
 
-Catalog sync, streams, downloads and listens follow in phase 4 step 2.
+## Sync
+
+`GET /api/v1/sync?cursor=<cursor>`: the catalog the account may read,
+as changes since the cursor (start with none). Keep the `cursor` from
+each answer; while `more` is true, ask again at once.
+
+```json
+{ "cursor": "1:5821", "more": false,
+  "libraries": [{ "id": 1, "name": "Music" }],
+  "changes": [
+    { "kind": "album", "id": 7, "library": 1, "gone": false, "data": { ... } },
+    { "kind": "track", "id": 70, "library": 1, "gone": true } ],
+  "playlists": [ ... ], "likes_version": "9f0c..." }
+```
+
+- A change carries the whole current row (`Album` or `Track` in
+  `cdrack_core::api`; fields without a value are left out) or
+  `gone: true`. Apply them in order; a track may arrive before its album.
+- `libraries` is the whole list every time: drop everything of a library
+  that is no longer listed (downloads included). A library granted later
+  arrives whole.
+- Tracks carry effective tags (the owner's edits applied), stream facts,
+  `size` and `audio_id` (unchanged by retags), `missing` when the file is
+  gone, and the ReplayGain the web player uses.
+- `playlists` is every playlist the account sees, on every page, each with
+  a `version`: fetch the ones whose version changed. `likes_version`
+  likewise for `GET /api/v1/likes`.
+
+Up to 1000 changes a page (about 600 bytes each).
+
+## Playlists and likes
+
+- `GET /api/v1/playlists/{id}`: `{ "id", "entries": [{ "entry", "track",
+  "added_by" }], "hidden" }`. Entries of libraries the account cannot read
+  are never sent; `hidden` counts them. A smart playlist's songs are as of
+  now (they follow plays): fetch them when shown.
+- `POST /api/v1/playlists` `{ "name" }`: a new private playlist, 201
+  `{ "id" }`.
+- `POST /api/v1/playlists/{id}/tracks` `{ "tracks": [ids] }`: appended
+  (only readable ones), `{ "added": n }`.
+- `POST /api/v1/playlists/{id}/entries/{entry}/remove`, and `.../move`
+  `{ "to": <entry> }` (it takes that entry's place): 204. Only the owner,
+  or collaborators of a collaborative playlist (403 otherwise).
+- `GET /api/v1/likes`: `{ "tracks": [ids], "albums": [ids] }`, newest
+  first. `POST /api/v1/likes` `{ "track": id, "liked": true }` (or
+  `"album"`).
+
+## Search, lyrics, listens
+
+- `GET /api/v1/search?q=`: `{ "artists", "albums", "tracks" }` as ids,
+  best first, typo tolerant; show them from the phone's store.
+- `GET /api/v1/lyrics/{track}`: `{ "source", "synced", "lines" }` (synced
+  lines carry their start in milliseconds).
+- `POST /api/v1/listens` `{ "listens": [{ "id": "<uuid>", "track",
+  "started_at", "played_ms" }] }`, up to 500: `{ "accepted",
+  "duplicates", "refused": [{ "id", "reason" }] }`. A listen sent twice is
+  kept once; refused ones are kept nowhere, do not send them again.
+- `POST /api/v1/now-playing` `{ "track" }`: 204.
+
+## Audio and covers
+
+- `GET /api/v1/tracks/{id}/stream/{quality}`, quality `original`, `opus`
+  (Ogg, 160 kbps) or `mp3` (320 kbps): the audio, with ranges. A
+  transcode not finished yet streams as it is made (no ranges until then).
+- `GET /api/v1/tracks/{id}/file/{quality}`: waits until the file is
+  complete (up to two minutes, else 503: ask again), then `{ "quality",
+  "content_type", "bytes", "sha256" }`, and for Ogg Opus `opus_samples`
+  (exact, at 48 kHz) and `opus_padding` (the end padding to hand to the
+  player). Download from the stream call (resume with a range) and check
+  the length and hash.
+- `GET /api/v1/art/{cover}/{256|512|1024}`: a JPEG; content-addressed,
+  cache it forever.

@@ -369,25 +369,30 @@ pub async fn search(State(st): State<AppState>, me: WebUser, Query(q): Query<Sea
 
 /// A cover thumbnail from the cache, for readers of an album that uses it.
 pub async fn cover(State(st): State<AppState>, me: WebUser, Path((hash, size)): Path<(String, u32)>) -> Response {
+    cover_for(&st, me.user.id, &hash, size).await
+}
+
+/// A cover thumbnail for `user` (the web's session, the phone's token).
+pub async fn cover_for(st: &AppState, user: i64, hash: &str, size: u32) -> Response {
     let valid = hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     if !valid || !art::SIZES.contains(&size) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let libs = match readable(&st, &me).await {
+    let libs = match libraries::readable(&st.pool, user).await {
         Ok(l) => l,
-        Err(r) => return r,
+        Err(e) => return internal(e),
     };
-    match browse::cover_readable(&st.pool, &libs, &hash).await {
+    match browse::cover_readable(&st.pool, &libs, hash).await {
         Ok(true) => {}
         // A cover the owner uploaded or staged, before any album uses it.
-        Ok(false) => match editor::may_preview(&st.pool, me.user.id, &hash).await {
+        Ok(false) => match editor::may_preview(&st.pool, user, hash).await {
             Ok(true) => {}
             Ok(false) => return StatusCode::NOT_FOUND.into_response(),
             Err(e) => return internal(e),
         },
         Err(e) => return internal(e),
     }
-    match tokio::fs::read(art::thumb_path(&st.scan.cache_dir, &hash, size)).await {
+    match tokio::fs::read(art::thumb_path(&st.scan.cache_dir, hash, size)).await {
         Ok(bytes) => (
             [
                 (CONTENT_TYPE, HeaderValue::from_static("image/jpeg")),

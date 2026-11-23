@@ -35,7 +35,8 @@ uuid = { version = "1", features = ["v4"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 serde.workspace = true
-serde_json.workspace = true
+# Sync pages pass stored payloads through unparsed (raw_value).
+serde_json = { workspace = true, features = ["raw_value"] }
 # Tags are read only through the format types without implicit
 # conversions (decision 23).
 lofty = "0.25"

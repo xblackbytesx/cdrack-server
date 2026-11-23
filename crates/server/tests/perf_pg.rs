@@ -288,6 +288,90 @@ async fn every_page_under_100ms_at_200k_tracks() {
     assert!(slow_text < Duration::from_millis(150), "slowest text-rule page {slow_text:?}");
 }
 
+/// Phase 4 step 2: the phone's first sync of 200,000 tracks pages in
+/// under 100 ms each (the server's renumbering runs beforehand, in the
+/// background); after one album's edit the next sync is one small page.
+#[tokio::test]
+#[ignore]
+async fn sync_pages_under_100ms_at_200k_tracks() {
+    use sha2::Digest as _;
+    let Some(db) = common::Db::new().await else { return };
+    seed(&db.pool, &vocabulary()).await;
+    let (user, _) = cdrack_server::accounts::create(&db.pool, "kim", "", false).await.unwrap();
+    cdrack_server::libraries::grant(&db.pool, 1, user.id).await.unwrap();
+    let token = format!("{:0>43}", "perf");
+    sqlx::query("INSERT INTO devices (user_id, name, token_sha256) VALUES ($1, 'Phone', $2)")
+        .bind(user.id)
+        .bind(sha2::Sha256::digest(token.as_bytes()).to_vec())
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let t = Instant::now();
+    cdrack_server::sync::refresh_dirty(&db.pool, Duration::from_secs(5)).await.unwrap();
+    println!("first numbering of 220,000 rows: {:.1} s (background)", t.elapsed().as_secs_f64());
+    sqlx::query("VACUUM ANALYZE sync_rows").execute(&db.pool).await.unwrap();
+
+    let app = db.app();
+    let page = |cursor: String| {
+        let app = app.clone();
+        let token = token.clone();
+        async move {
+            let req = axum::http::Request::get(format!("/api/v1/sync?cursor={cursor}"))
+                .header("host", "music.test")
+                .header("authorization", format!("Bearer {token}"))
+                .body(axum::body::Body::empty())
+                .unwrap();
+            let t = Instant::now();
+            let res = tower::ServiceExt::oneshot(app, req).await.unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+            let bytes = http_body_util::BodyExt::collect(res.into_body()).await.unwrap().to_bytes();
+            let took = t.elapsed();
+            let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            (took, bytes.len(), v)
+        }
+    };
+    let (mut cursor, mut n, mut rows, mut worst, mut total) =
+        (String::new(), 0, 0usize, Duration::ZERO, Duration::ZERO);
+    let mut sizes = 0usize;
+    loop {
+        let (took, size, v) = page(cursor.clone()).await;
+        n += 1;
+        rows += v["changes"].as_array().unwrap().len();
+        worst = worst.max(took);
+        total += took;
+        sizes += size;
+        cursor = v["cursor"].as_str().unwrap().to_string();
+        if !v["more"].as_bool().unwrap() {
+            break;
+        }
+    }
+    println!(
+        "first sync: {rows} changes in {n} pages, {:.1} MB, {:.1} s in all, slowest page {:.1} ms",
+        sizes as f64 / 1e6,
+        total.as_secs_f64(),
+        worst.as_secs_f64() * 1000.0
+    );
+    assert_eq!(rows, 220_000);
+
+    // One album retitled by its owner: renumbered in the background, then
+    // one small page.
+    sqlx::query("UPDATE tracks SET album = 'Renamed' WHERE album_id = 7").execute(&db.pool).await.unwrap();
+    sqlx::query("UPDATE albums SET title = 'Renamed' WHERE id = 7").execute(&db.pool).await.unwrap();
+    let t = Instant::now();
+    cdrack_server::sync::refresh_dirty(&db.pool, Duration::from_secs(5)).await.unwrap();
+    println!("renumbering after one album's edit: {:.1} s (background)", t.elapsed().as_secs_f64());
+    let (took, size, v) = page(cursor).await;
+    println!(
+        "delta: {} changes, {size} bytes, {:.1} ms",
+        v["changes"].as_array().unwrap().len(),
+        took.as_secs_f64() * 1000.0
+    );
+    assert_eq!(v["changes"].as_array().unwrap().len(), 11, "the album and its 10 tracks");
+    assert!(!v["more"].as_bool().unwrap());
+    db.drop().await;
+    assert!(worst < Duration::from_millis(100), "slowest sync page {worst:?}");
+}
+
 /// Development aid: `CDRACK_PERF_DB=<database>` keeps a seeded catalog
 /// between runs (seeding takes a while) and prints the plans of the browse
 /// and search queries. Run with `-- --ignored --nocapture explain`.

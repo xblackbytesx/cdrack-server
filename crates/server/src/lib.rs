@@ -24,6 +24,7 @@ pub mod report;
 pub mod scan;
 pub mod smart;
 pub mod stats;
+pub mod sync;
 pub mod throttle;
 pub mod transcode;
 pub mod walk;
@@ -115,6 +116,7 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .merge(web::routes(&state).layer(CompressionLayer::new()))
         .merge(web::v1::routes().layer(CompressionLayer::new()))
+        .merge(web::v1::media_routes())
         .merge(web::media_routes(&state))
         .layer(TraceLayer::new_for_http())
         .with_state(state)

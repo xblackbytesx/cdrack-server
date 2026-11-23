@@ -220,12 +220,23 @@ async fn transcodes_share_one_job_and_the_cache_stays_capped() {
     }
     // Opus and MP3 from the FLAC.
     let (st, h, opus) = s.b.get_raw(&format!("/stream/{}/opus", s.flac), &[]).await;
-    assert_eq!((st, header(&h, "content-type").as_str()), (StatusCode::OK, "audio/webm"));
+    assert_eq!((st, header(&h, "content-type").as_str()), (StatusCode::OK, "audio/ogg; codecs=opus"));
     let frames = decode(&opus).len() / 2;
     assert!(frames.abs_diff(FRAMES) < 2_000, "opus decodes to about the right length: {frames}");
     let (_, h, mp3) = s.b.get_raw(&format!("/stream/{}/mp3", s.flac), &[]).await;
     assert_eq!(header(&h, "content-type"), "audio/mpeg");
     assert!(decode(&mp3).len() / 2 >= FRAMES);
+    // Decision 64: the finished files (from the cache now) say exactly how
+    // long they are. The MP3 carries its LAME header (ffmpeg went back to
+    // fill it in); the Ogg its last granule and its end padding.
+    let (_, _, mp3) = s.b.get_raw(&format!("/stream/{}/mp3", s.flac), &[]).await;
+    let info = cdrack_core::stream::mpeg(&mut mp3.as_slice()).unwrap().unwrap();
+    assert_eq!(info.total_samples, Some(FRAMES as u64), "{info:?}");
+    assert!(info.encoder_delay.is_some_and(|d| d > 0) && info.encoder_padding.is_some(), "{info:?}");
+    let (_, _, opus) = s.b.get_raw(&format!("/stream/{}/opus", s.flac), &[]).await;
+    let (exact, padding) = cdrack_server::transcode::ogg_opus_facts(&opus).unwrap();
+    assert!(exact.abs_diff((FRAMES * 48_000 / 44_100) as u64) <= 1, "{exact}");
+    assert!(padding < 960, "less than one 20 ms frame: {padding}");
     // An MP3 of 320 kbps asked for as MP3 is the original, untouched.
     let original = std::fs::read(s.music.join("A/02.mp3")).unwrap();
     let (_, _, same) = s.b.get_raw(&format!("/stream/{}/mp3", s.mp3), &[]).await;

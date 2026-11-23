@@ -68,7 +68,8 @@ closes on the owner's exit criteria in the plan. Phase 4 (the Android
 app) planned 2026-11-22 in `docs/plan-phase-4.md`; step 0 settled
 (decisions 57 to 70) with spike S5, in the sandbox and in three rounds
 on the owner's phone; Opus's last fix is confirmed in step 5. Step 1
-(devices and pairing on the server) built, decision 71. v0.1.1 fixed the
+(devices and pairing on the server) built, decision 71. Step 2 (sync,
+streams and downloads on the server) built, decision 72. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -112,7 +113,8 @@ a week of household use.
   `changesets` (the owner's edits: stage, apply, revert), `editor`
   (selection, batch form, helpers, review), `issues` (what the owner
   fixes: albums to look at, compare, relink, purge),
-  `accounts`, `devices` (pairing and device tokens, phase 4),
+  `accounts`, `devices` (pairing and device tokens, phase 4), `sync`
+  (the phone's catalog mirror, phase 4),
   `libraries`, `throttle`, `web` (sign-in, settings, admin
   pages; askama templates in `templates/`, embedded `static/`), `cli`,
   `config`.
@@ -1397,7 +1399,7 @@ S5 in the sandbox; the phone's half of S5 is pending):
     included), and the WebM Opus has no duration and no cues (not
     seekable). Phase 4 step 2 writes transcodes to a seekable file
     instead; the Opus container for the phone is chosen with the phone's
-    S5 results.
+    S5 results. Built in step 2 (decision 72): Ogg for everyone.
 65. **The stream cache is separate** (Media3's cache, 2 GB by default,
     least recently used out; downloads never evicted), and the next
     track is fetched ahead.
@@ -1463,6 +1465,62 @@ Settled 2026-11-23 in phase 4 step 1 (devices and pairing):
       throttles; removing the collection delete or the wrong-code count
       makes them fail. Checked in headless Chromium at 360 and 1280 px in
       both themes.
+
+Settled 2026-11-23 in phase 4 step 2 (sync, streams and downloads):
+
+72. **The phone's side of the server, as built** (decisions 59 to 66).
+    - Sync (migration 0025, `sync.rs`): views build each album's and
+      track's payload (effective tags, artists, discs, cover and accent,
+      stream facts, size, audio identity, missing, effective ReplayGain;
+      nulls left out). `sync_rows` keeps per row the payload as sent, its
+      MD5 and the change number (`sync_seq`) it last changed at; a gone
+      row keeps a tombstone. Statement triggers with transition tables
+      mark a library dirty on any write to tracks, albums, their artists
+      and discs, computed ReplayGain, artist names, or the library's name
+      and ReplayGain source. A refresh clears the mark in a short
+      transaction (a writer in flight on an already dirty library is
+      waited for: a row whose committed state is clean is not, its mark
+      lands at commit), then recomputes the library under an advisory
+      lock and numbers only rows whose payload changed: a rescan that
+      changes nothing changes nothing. It runs every 5 s in the
+      background and before each sync answer (giving up after 200 ms, so
+      a scan in progress never holds a phone).
+    - `GET /api/v1/sync?cursor=`: per library its own last number in the
+      cursor (`1:5821,3:40`), libraries in id order, up to 1000 changes a
+      page with the stored payloads passed through unparsed. A library
+      granted later arrives whole; a revoked one leaves the list and the
+      cursor (the phone drops it). Playlists (every one the account sees,
+      with a version over what this viewer sees, decision 46) and a likes
+      version come on every page; changes there are fetched by id.
+    - Measured (`perf_pg`, release, 200,000 tracks): first sync 221 pages,
+      the slowest 39 ms, 130 MB, 6 s in all; after one album's edit one
+      page of 11 changes (6 KB, 10 ms). Recomputing costs about 0.1 ms a
+      row in the background (25 s at 200,000 tracks, 1 to 2 s for the
+      household's 12,000): a scan or an edit regroups the whole library and
+      rewrites every artist link, so every payload is rebuilt to find the
+      few that changed. Pages first built payloads per request (159 ms);
+      storing them fixed it.
+    - `v1` calls with the web's rules: playlists (fetch, create, add,
+      remove, move by entry; `playlists::access`), likes, search (ids),
+      lyrics, listens (source `android`), now playing, covers, streams
+      (ranges, never compressed) and `file`: waits up to two minutes for a
+      finished transcode, then its length and SHA-256 (hashed in chunks),
+      and for Ogg Opus its exact length and end padding read from the
+      packets (`transcode::ogg_opus_facts`, the spike's method).
+    - Transcodes (decision 64): MP3 and Opus are written by ffmpeg to the
+      cache's `.part` file itself, not a pipe; listeners follow its size.
+      MP3s now carry the LAME header with delay and padding (the web
+      player's MP3 quality gains), checked by `stream_pg`. Opus is Ogg for
+      everyone (the web's element engine plays it; WebM had no duration
+      or cues); a listener who streams a file still being made gets the
+      provisional header. Old WebM files in a cache simply age out.
+    - Tests (`sync_pg.rs`): first sync whole and paged, nothing after a
+      quiet rescan, an owner's edit as one change, computed ReplayGain,
+      missing then purged (a tombstone; removing the tombstone step makes
+      it fail), grants and revocation, a shared playlist's hidden entry
+      never sent, versions, likes, search, listens, lyrics, the original's
+      hash and ranges, the Opus file's facts, the refresh's waiting and
+      stepping aside. Every page parses as `cdrack_core::api::SyncPage`.
 
 ## Roadmap
 

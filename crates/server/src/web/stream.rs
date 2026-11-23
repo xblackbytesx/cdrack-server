@@ -42,8 +42,8 @@ struct Track {
 }
 
 /// The track, if the reader may have it and it is present.
-async fn track(st: &AppState, me: &WebUser, id: i64) -> Result<Option<Track>, Response> {
-    let libs = libraries::readable(&st.pool, me.user.id).await.map_err(internal)?;
+async fn track(st: &AppState, user: i64, id: i64) -> Result<Option<Track>, Response> {
+    let libs = libraries::readable(&st.pool, user).await.map_err(internal)?;
     type Row = (String, String, String, String, Option<String>, Option<i32>);
     let row: Option<Row> = sqlx::query_as(
         "SELECT r.path, t.path, t.identity, t.container, t.codec, t.bitrate_kbps \
@@ -96,14 +96,21 @@ pub async fn stream(
     Path((id, kind)): Path<(i64, String)>,
     req: Request,
 ) -> Response {
-    let profile = match kind.as_str() {
-        "original" => None,
-        other => match Profile::parse(other) {
-            Some(p) => Some(p),
-            None => return gone(),
-        },
-    };
-    let t = match track(&st, &me, id).await {
+    serve(&st, me.user.id, id, &kind, req).await
+}
+
+/// `original`, or a transcode profile; None for anything else.
+fn kind(kind: &str) -> Option<Option<Profile>> {
+    match kind {
+        "original" => Some(None),
+        other => Profile::parse(other).map(Some),
+    }
+}
+
+/// A track's audio for `user` (the web's session, the phone's token).
+pub async fn serve(st: &AppState, user: i64, id: i64, kind_name: &str, req: Request) -> Response {
+    let Some(profile) = kind(kind_name) else { return gone() };
+    let t = match track(st, user, id).await {
         Ok(Some(t)) => t,
         Ok(None) => return gone(),
         Err(r) => return r,
@@ -180,4 +187,78 @@ fn follow(file: std::fs::File, state: tokio::sync::watch::Receiver<JobState>, pr
         Body::from_stream(stream),
     )
         .into_response()
+}
+
+/// What a download needs to know (decision 63): a complete file's
+/// length and SHA-256, and for Ogg Opus its exact length and end padding.
+/// A transcode is waited for (up to two minutes) so the file is whole.
+/// Err is the response to send instead.
+pub async fn file_info(
+    st: &AppState,
+    user: i64,
+    id: i64,
+    kind_name: &str,
+) -> Result<cdrack_core::api::FileInfo, Response> {
+    let Some(profile) = kind(kind_name).filter(|p| *p != Some(Profile::Player)) else { return Err(gone()) };
+    let t = match track(st, user, id).await? {
+        Some(t) => t,
+        None => return Err(gone()),
+    };
+    let Some(real) = contained(&t) else { return Err(gone()) };
+    let (path, content_type) = match profile {
+        Some(p) if !transcode::original_suffices(p, &t.source) => {
+            if !st.transcoder.enabled.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err((
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "Transcoding is unavailable on this server (no ffmpeg).",
+                )
+                    .into_response());
+            }
+            let src = Source { path: real, ..t.source.clone() };
+            match st.transcoder.finished(p, &src, Duration::from_secs(120)).await {
+                Ok(Some(path)) => (path, p.content_type()),
+                Ok(None) => {
+                    return Err((StatusCode::SERVICE_UNAVAILABLE, "Still encoding, or the encode failed. Try again.")
+                        .into_response());
+                }
+                Err(e) => return Err(internal(e)),
+            }
+        }
+        _ => (real, content_type(&t.container, &t.source.codec)),
+    };
+    let opus = content_type.starts_with("audio/ogg; codecs=opus");
+    // Bytes, SHA-256, and Ogg Opus's exact length and padding.
+    type Facts = (u64, String, Option<(u64, u64)>);
+    let facts = tokio::task::spawn_blocking(move || -> io::Result<Facts> {
+        use sha2::Digest as _;
+        use std::io::Read as _;
+        // Hashed in chunks: originals can be hundreds of MB. Ogg Opus
+        // files are small and read whole for their pages.
+        let mut f = std::fs::File::open(&path)?;
+        let mut h = sha2::Sha256::new();
+        let mut buf = vec![0u8; 1 << 20];
+        let mut bytes = 0u64;
+        loop {
+            let n = f.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            h.update(&buf[..n]);
+            bytes += n as u64;
+        }
+        let sha: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let facts = if opus { transcode::ogg_opus_facts(&std::fs::read(&path)?) } else { None };
+        Ok((bytes, sha, facts))
+    })
+    .await
+    .map_err(internal)?
+    .map_err(internal)?;
+    Ok(cdrack_core::api::FileInfo {
+        quality: kind_name.to_string(),
+        content_type: content_type.to_string(),
+        bytes: facts.0,
+        sha256: facts.1,
+        opus_samples: facts.2.map(|f| f.0),
+        opus_padding: facts.2.map(|f| f.1),
+    })
 }
