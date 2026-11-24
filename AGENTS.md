@@ -90,7 +90,9 @@ A24). Phase 5 (Wrapped) planned 2026-11-24 in `docs/plan-phase-5.md`;
 step 0 settled the same day (decisions 74 to 80); step 1 (the numbers)
 step 2 (the web story) and step 3 (Together, the summary image) built the
 same day (decisions 81 to 83); step 4 (the phone) the same day
-(decision 84, app A25). Next: step 5 (release and hand-off). v0.1.1 fixed the
+(decision 84, app A25); step 5 prepared 2026-11-25: version 0.6.0, the
+app 0.2.0 pinned to `v0.6.0`. The tags (server first) and phase 5's exit
+criteria are the owner's. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.

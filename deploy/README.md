@@ -88,7 +88,7 @@ scan makes the thumbnails again and transcodes are made on demand.
 | `CDRACK_FFMPEG` | `ffmpeg` | the ffmpeg binary (the image ships one) |
 | `CDRACK_LRCLIB` | `off` | look up lyrics at lrclib.net for tracks without their own; sends each such track's artist, title, album and duration there (one a second) |
 | `CDRACK_LRCLIB_URL` | `https://lrclib.net` | the LRCLIB server (a mirror, if you run one) |
-| `CDRACK_TIMEZONE` | `UTC` | where days and hours fall on the stats dashboard, like `Europe/Amsterdam` (checked at start) |
+| `CDRACK_TIMEZONE` | `UTC` | where days and hours fall on the stats dashboard and the year a listen counts in for Wrapped, like `Europe/Amsterdam` (checked at start) |
 | `CDRACK_LASTFM_KEY`, `CDRACK_LASTFM_SECRET` | unset | offer Last.fm scrobbling (both, or neither; below) |
 | `CDRACK_PUBLIC_URL` | unset | the address people open CDRack at, like `https://music.example.com`; Last.fm's sign-in returns there |
 | `CDRACK_JOB_WORKERS` | `1` | albums measured for ReplayGain at a time, at the lowest CPU priority (`0` turns measuring off) |
@@ -161,7 +161,10 @@ CPU priority; progress on the library page). The first start of 0.4.0
 builds the stats from the listens logged so far (seconds to minutes).
 0.5.0 adds the phones' API: the first phone sync after the upgrade
 prepares the catalog for phones once, so it takes longer than later ones;
-nothing else changes for the web.
+nothing else changes for the web. 0.6.0 adds Wrapped: nothing to
+configure (one small migration). A year opens on December 1, counted in
+`CDRACK_TIMEZONE`; who may see someone's Wrapped follows their stats
+setting.
 
 ## Commands
 

@@ -103,8 +103,12 @@ friends; nothing is ever public. An Android app joins later.
   with ReplayGain, lock screen and headset buttons, synced lyrics, likes
   and playlist editing. Albums, playlists and liked songs download for
   offline use; listens made offline reach the log (and Last.fm) later.
+- **Wrapped, once a year:** from December 1, each person's year as a
+  story of cards on the web and the phone (top artists, songs, albums
+  and genres, when and how they listened, the household together),
+  saved as a playlist or shared as an image of their own figures.
 
-Coming next: a yearly Wrapped.
+Maybe later: a Subsonic door for other players, ListenBrainz.
 
 ## Deploy
 

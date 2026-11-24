@@ -137,6 +137,10 @@ answers to the questions at the end.
 
 - Server 0.6.0, app 0.2.0 (`cdrackCoreRef` to `v0.6.0`); docs, the
   deploy note, privacybox's `docs/cdrack.md` if anything changes there.
+- Prepared 2026-11-25: version 0.6.0, the deploy guide's upgrade note and
+  `CDRACK_TIMEZONE` row, the README, the app at 0.2.0 pinned to
+  `v0.6.0`, privacybox's `TIMEZONE` sentence (staged). The tags (server
+  first) and the exit criteria are the owner's.
 - Exit criteria (the owner's): everyone in the household opens their
   2026 Wrapped on the web and the phone, the figures match the
   dashboard's year, and nobody sees someone else's without that
