@@ -38,12 +38,28 @@ pub struct TrackItem {
     pub downloaded: bool,
 }
 
+/// One place in a playlist: `entry` names it for a move or a removal
+/// (a song may appear twice in a manual playlist).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistRow {
+    pub entry: i64,
+    pub added_by: Option<String>,
+    pub track: TrackItem,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtistItem {
     pub id: i64,
     pub name: String,
     /// Albums credited to the artist.
     pub albums: i64,
+}
+
+/// How much the store holds (the first sync's progress).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub albums: i64,
+    pub tracks: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,12 +115,46 @@ fn track_item(r: &Row<'_>) -> rusqlite::Result<TrackItem> {
     })
 }
 
+/// Albums with at least one song on the phone.
+const DL_ALBUMS: &str = "SELECT t.album_id FROM tracks t JOIN downloads d ON d.track = t.id AND d.state = 'done' \
+     WHERE t.album_id IS NOT NULL";
+
+/// A song (as `t`) on the phone.
+const DL_TRACK: &str = "EXISTS (SELECT 1 FROM downloads d WHERE d.track = t.id AND d.state = 'done')";
+
 /// `%`, `_` and `\` taken literally in a LIKE pattern.
 fn like_escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
 }
 
 impl Client {
+    /// Offline mode: every list shows only what is on the phone (albums
+    /// and artists with a downloaded song, the downloaded songs of an
+    /// album or playlist). Counts stay the library's.
+    pub fn set_downloaded_only(&self, on: bool) {
+        self.downloaded_only.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn downloaded_only(&self) -> bool {
+        self.downloaded_only.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// `AND <a condition>` when offline mode is on, else nothing.
+    fn only(&self, cond: &str) -> String {
+        if self.downloaded_only() { format!(" AND {cond}") } else { String::new() }
+    }
+
+    fn album_filter(&self, col: &str) -> String {
+        self.only(&format!("{col} IN ({DL_ALBUMS})"))
+    }
+
+    pub fn counts(&self) -> Result<Counts> {
+        let db = self.db();
+        Ok(db.query_row("SELECT (SELECT count(*) FROM albums), (SELECT count(*) FROM tracks)", [], |r| {
+            Ok(Counts { albums: r.get(0)?, tracks: r.get(1)? })
+        })?)
+    }
+
     pub fn albums(&self, sort: AlbumSort, offset: u32, limit: u32) -> Result<Vec<AlbumItem>> {
         let order = match sort {
             AlbumSort::Added => "added_ms DESC, id DESC",
@@ -113,7 +163,8 @@ impl Client {
             AlbumSort::Year => "year DESC NULLS LAST, sort_artist, id",
         };
         let db = self.db();
-        let mut st = db.prepare(&format!("{ALBUM} ORDER BY {order} LIMIT ?1 OFFSET ?2"))?;
+        let mut st =
+            db.prepare(&format!("{ALBUM} WHERE 1 = 1{} ORDER BY {order} LIMIT ?1 OFFSET ?2", self.album_filter("id")))?;
         Ok(st.query_map(params![limit, offset], album_item)?.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -126,7 +177,10 @@ impl Client {
 
     pub fn album_tracks(&self, id: i64) -> Result<Vec<TrackItem>> {
         let db = self.db();
-        let mut st = db.prepare(&format!("{TRACK} WHERE t.album_id = ?1 ORDER BY t.disc, t.position, t.id"))?;
+        let mut st = db.prepare(&format!(
+            "{TRACK} WHERE t.album_id = ?1{} ORDER BY t.disc, t.position, t.id",
+            self.only(DL_TRACK)
+        ))?;
         Ok(st.query_map([id], track_item)?.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -136,10 +190,11 @@ impl Client {
         Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
     }
 
-    /// Tracks by id, in the order given; unknown ids left out.
+    /// Tracks by id, in the order given; unknown ids left out (and, in
+    /// offline mode, those not on the phone).
     pub fn tracks(&self, ids: &[i64]) -> Result<Vec<TrackItem>> {
         let db = self.db();
-        let mut st = db.prepare(&format!("{TRACK} WHERE t.id = ?1"))?;
+        let mut st = db.prepare(&format!("{TRACK} WHERE t.id = ?1{}", self.only(DL_TRACK)))?;
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {
             if let Some(t) = st.query_row([id], track_item).optional()? {
@@ -151,10 +206,11 @@ impl Client {
 
     pub fn artists(&self, offset: u32, limit: u32) -> Result<Vec<ArtistItem>> {
         let db = self.db();
-        let mut st = db.prepare(
+        let mut st = db.prepare(&format!(
             "SELECT ar.id, ar.name, count(aa.album) FROM artists ar JOIN album_artists aa ON aa.artist = ar.id \
-             GROUP BY ar.id ORDER BY coalesce(ar.sort, ar.search), ar.id LIMIT ?1 OFFSET ?2",
-        )?;
+                 WHERE 1 = 1{} GROUP BY ar.id ORDER BY coalesce(ar.sort, ar.search), ar.id LIMIT ?1 OFFSET ?2",
+            self.album_filter("aa.album")
+        ))?;
         Ok(st
             .query_map(params![limit, offset], |r| {
                 Ok(ArtistItem { id: r.get(0)?, name: r.get(1)?, albums: r.get(2)? })
@@ -166,14 +222,20 @@ impl Client {
     pub fn artist_albums(&self, id: i64) -> Result<Vec<AlbumItem>> {
         let db = self.db();
         let mut st = db.prepare(&format!(
-            "{ALBUM} WHERE id IN (SELECT album FROM album_artists WHERE artist = ?1) ORDER BY year DESC NULLS LAST, id"
+            "{ALBUM} WHERE id IN (SELECT album FROM album_artists WHERE artist = ?1){} ORDER BY year DESC NULLS LAST, id",
+            self.album_filter("id")
         ))?;
         Ok(st.query_map([id], album_item)?.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn playlists(&self) -> Result<Vec<api::PlaylistSummary>> {
         let db = self.db();
-        let mut st = db.prepare("SELECT data FROM playlists ORDER BY id")?;
+        let mut st = db.prepare(&format!(
+            "SELECT data FROM playlists WHERE 1 = 1{} ORDER BY id",
+            self.only(
+                "id IN (SELECT e.playlist FROM playlist_entries e JOIN downloads d ON d.track = e.track AND d.state = 'done')"
+            )
+        ))?;
         let rows = st.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
         rows.iter().map(|d| Ok(serde_json::from_str(d)?)).collect()
     }
@@ -186,6 +248,81 @@ impl Client {
             st.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
         };
         self.tracks(&ids)
+    }
+
+    /// A playlist's places in order, with the entries to edit them by;
+    /// songs the store does not hold are left out.
+    pub fn playlist_rows(&self, id: i64) -> Result<Vec<PlaylistRow>> {
+        let db = self.db();
+        let mut entries =
+            db.prepare("SELECT entry, added_by, track FROM playlist_entries WHERE playlist = ?1 ORDER BY position")?;
+        let mut track = db.prepare(&format!("{TRACK} WHERE t.id = ?1{}", self.only(DL_TRACK)))?;
+        let rows = entries
+            .query_map([id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut out = Vec::with_capacity(rows.len());
+        for (entry, added_by, t) in rows {
+            if let Some(track) = track.query_row([t], track_item).optional()? {
+                out.push(PlaylistRow { entry, added_by, track });
+            }
+        }
+        Ok(out)
+    }
+
+    /// One playlist of the list, as last synced.
+    pub fn playlist(&self, id: i64) -> Result<Option<api::PlaylistSummary>> {
+        let data: Option<String> =
+            self.db().query_row("SELECT data FROM playlists WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+
+    /// Albums by id, in the order given (search hits, jump back in);
+    /// unknown ids left out.
+    pub fn albums_by_id(&self, ids: &[i64]) -> Result<Vec<AlbumItem>> {
+        let db = self.db();
+        let mut st = db.prepare(&format!("{ALBUM} WHERE id = ?1{}", self.album_filter("id")))?;
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Some(a) = st.query_row([id], album_item).optional()? {
+                out.push(a);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Artists by id, in the order given (`albums` may be 0: credited on
+    /// songs only); unknown ids left out.
+    pub fn artists_by_id(&self, ids: &[i64]) -> Result<Vec<ArtistItem>> {
+        let db = self.db();
+        let mut st = db.prepare(&format!(
+            "SELECT ar.id, ar.name, count(aa.album) FROM artists ar LEFT JOIN album_artists aa ON aa.artist = ar.id \
+             WHERE ar.id = ?1{} GROUP BY ar.id",
+            self.only(&format!(
+                "(ar.id IN (SELECT x.artist FROM album_artists x WHERE x.album IN ({DL_ALBUMS})) \
+                 OR ar.id IN (SELECT ta.artist FROM track_artists ta JOIN downloads d ON d.track = ta.track AND d.state = 'done'))"
+            ))
+        ))?;
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            let a = st
+                .query_row([id], |r| Ok(ArtistItem { id: r.get(0)?, name: r.get(1)?, albums: r.get(2)? }))
+                .optional()?;
+            out.extend(a);
+        }
+        Ok(out)
+    }
+
+    /// Songs credited to an artist that are not on an album credited to
+    /// them (guest appearances, compilations), by album.
+    pub fn artist_appearances(&self, id: i64) -> Result<Vec<TrackItem>> {
+        let db = self.db();
+        let mut st = db.prepare(&format!(
+            "{TRACK} WHERE t.id IN (SELECT track FROM track_artists WHERE artist = ?1) \
+             AND (t.album_id IS NULL OR t.album_id NOT IN (SELECT album FROM album_artists WHERE artist = ?1)){} \
+             ORDER BY t.album_id, t.disc, t.position, t.id LIMIT 500",
+            self.only(DL_TRACK)
+        ))?;
+        Ok(st.query_map([id], track_item)?.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Liked songs, last liked first.
@@ -201,8 +338,9 @@ impl Client {
     pub fn liked_albums(&self) -> Result<Vec<AlbumItem>> {
         let db = self.db();
         let mut st = db.prepare(&format!(
-            "{ALBUM} WHERE id IN (SELECT id FROM likes WHERE kind = 'album') \
-             ORDER BY (SELECT position FROM likes l WHERE l.kind = 'album' AND l.id = albums.id)"
+            "{ALBUM} WHERE id IN (SELECT id FROM likes WHERE kind = 'album'){} \
+             ORDER BY (SELECT position FROM likes l WHERE l.kind = 'album' AND l.id = albums.id)",
+            self.album_filter("id")
         ))?;
         Ok(st.query_map([], album_item)?.collect::<rusqlite::Result<_>>()?)
     }

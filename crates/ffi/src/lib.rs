@@ -58,6 +58,8 @@ pub struct Me {
     pub device_id: i64,
     pub device_name: String,
     pub server_version: String,
+    /// The account's ReplayGain setting on the web (decision 58).
+    pub replay_gain: String,
 }
 
 impl From<cdrack_core::api::Me> for Me {
@@ -69,6 +71,7 @@ impl From<cdrack_core::api::Me> for Me {
             device_id: m.device.id,
             device_name: m.device.name,
             server_version: m.server_version,
+            replay_gain: m.replay_gain,
         }
     }
 }
@@ -209,6 +212,12 @@ impl From<client::browse::TrackItem> for TrackItem {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct Counts {
+    pub albums: i64,
+    pub tracks: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ArtistItem {
     pub id: i64,
@@ -287,6 +296,32 @@ pub struct Playlist {
     pub entries: i64,
 }
 
+impl From<cdrack_core::api::PlaylistSummary> for Playlist {
+    fn from(p: cdrack_core::api::PlaylistSummary) -> Self {
+        Playlist {
+            id: p.id,
+            name: p.name,
+            description: p.description,
+            owner_name: p.owner.name,
+            owner_display_name: p.owner.display_name,
+            kind: p.kind,
+            scope: p.scope,
+            collaborative: p.collaborative,
+            mine: p.mine,
+            editable: p.editable,
+            entries: p.entries,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PlaylistRow {
+    /// Names this place for a move or a removal.
+    pub entry: i64,
+    pub added_by: Option<String>,
+    pub track: TrackItem,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Sort {
     Added,
@@ -310,6 +345,39 @@ impl From<Keep> for Target {
             Keep::Liked => Target::Liked,
         }
     }
+}
+
+impl From<Target> for Keep {
+    fn from(t: Target) -> Self {
+        match t {
+            Target::Album(id) => Keep::Album { id },
+            Target::Playlist(id) => Keep::Playlist { id },
+            Target::Liked => Keep::Liked,
+        }
+    }
+}
+
+/// One kept album, playlist or liked songs, and how far it is.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TargetStatus {
+    pub target: Keep,
+    pub name: Option<String>,
+    pub quality: String,
+    pub wanted: u32,
+    pub done: u32,
+    pub failed: u32,
+    pub done_bytes: u64,
+    pub missing_bytes: u64,
+}
+
+/// A file that gave up after its attempts.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DownloadFailure {
+    pub track: i64,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub quality: String,
+    pub error: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -342,6 +410,29 @@ pub struct LocalFile {
     pub quality: String,
     pub content_type: String,
     /// Ogg Opus: hand the padding to the player (decision 57).
+    pub opus_samples: Option<u64>,
+    pub opus_padding: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LyricLine {
+    pub ms: Option<u32>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Lyrics {
+    pub source: Option<String>,
+    pub synced: bool,
+    pub lines: Vec<LyricLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FileInfo {
+    pub quality: String,
+    pub content_type: String,
+    pub bytes: u64,
+    pub sha256: String,
     pub opus_samples: Option<u64>,
     pub opus_padding: Option<u64>,
 }
@@ -423,6 +514,12 @@ impl CdrackClient {
         Ok(self.inner.set_liked(track, album, liked).await?)
     }
 
+    /// Albums and songs in the store (progress while a sync fills it).
+    pub fn counts(&self) -> Result<Counts> {
+        let c = self.inner.counts()?;
+        Ok(Counts { albums: c.albums, tracks: c.tracks })
+    }
+
     pub fn albums(&self, sort: Sort, offset: u32, limit: u32) -> Result<Vec<AlbumItem>> {
         let sort = match sort {
             Sort::Added => AlbumSort::Added,
@@ -499,24 +596,70 @@ impl CdrackClient {
     }
 
     pub fn playlists(&self) -> Result<Vec<Playlist>> {
+        Ok(self.inner.playlists()?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn playlist(&self, id: i64) -> Result<Option<Playlist>> {
+        Ok(self.inner.playlist(id)?.map(Into::into))
+    }
+
+    /// A playlist's places, with the entries to edit them by.
+    pub fn playlist_rows(&self, id: i64) -> Result<Vec<PlaylistRow>> {
         Ok(self
             .inner
-            .playlists()?
+            .playlist_rows(id)?
             .into_iter()
-            .map(|p| Playlist {
-                id: p.id,
-                name: p.name,
-                description: p.description,
-                owner_name: p.owner.name,
-                owner_display_name: p.owner.display_name,
-                kind: p.kind,
-                scope: p.scope,
-                collaborative: p.collaborative,
-                mine: p.mine,
-                editable: p.editable,
-                entries: p.entries,
-            })
+            .map(|r| PlaylistRow { entry: r.entry, added_by: r.added_by, track: r.track.into() })
             .collect())
+    }
+
+    pub fn albums_by_id(&self, ids: Vec<i64>) -> Result<Vec<AlbumItem>> {
+        Ok(self.inner.albums_by_id(&ids)?.into_iter().map(Into::into).collect())
+    }
+
+    pub fn artists_by_id(&self, ids: Vec<i64>) -> Result<Vec<ArtistItem>> {
+        Ok(self
+            .inner
+            .artists_by_id(&ids)?
+            .into_iter()
+            .map(|a| ArtistItem { id: a.id, name: a.name, albums: a.albums })
+            .collect())
+    }
+
+    pub fn artist_appearances(&self, id: i64) -> Result<Vec<TrackItem>> {
+        Ok(self.inner.artist_appearances(id)?.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn create_playlist(&self, name: String) -> Result<i64> {
+        Ok(self.inner.create_playlist(&name).await?)
+    }
+
+    pub async fn rename_playlist(&self, id: i64, name: String, description: Option<String>) -> Result<()> {
+        Ok(self.inner.rename_playlist(id, &name, description.as_deref()).await?)
+    }
+
+    pub async fn delete_playlist(&self, id: i64) -> Result<()> {
+        Ok(self.inner.delete_playlist(id).await?)
+    }
+
+    pub async fn add_to_playlist(&self, id: i64, tracks: Vec<i64>) -> Result<u32> {
+        Ok(self.inner.add_to_playlist(id, &tracks).await?)
+    }
+
+    pub async fn remove_entry(&self, id: i64, entry: i64) -> Result<()> {
+        Ok(self.inner.remove_entry(id, entry).await?)
+    }
+
+    pub async fn move_entry(&self, id: i64, entry: i64, to: i64) -> Result<()> {
+        Ok(self.inner.move_entry(id, entry, to).await?)
+    }
+
+    pub fn recent_albums(&self) -> Result<Vec<AlbumItem>> {
+        Ok(self.inner.recent_albums()?.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn refresh_recent(&self) -> Result<()> {
+        Ok(self.inner.refresh_recent().await?)
     }
 
     pub fn playlist_tracks(&self, id: i64) -> Result<Vec<TrackItem>> {
@@ -533,6 +676,28 @@ impl CdrackClient {
 
     pub fn search_local(&self, query: String, limit: u32) -> Result<Hits> {
         Ok(self.inner.search_local(&query, limit)?.into())
+    }
+
+    pub async fn lyrics(&self, track: i64) -> Result<Lyrics> {
+        let l = self.inner.lyrics(track).await?;
+        Ok(Lyrics {
+            source: l.source,
+            synced: l.synced,
+            lines: l.lines.into_iter().map(|x| LyricLine { ms: x.ms, text: x.text }).collect(),
+        })
+    }
+
+    /// The facts of a complete file; waits for a transcode (decision 63).
+    pub async fn file_info(&self, track: i64, quality: String) -> Result<FileInfo> {
+        let f = self.inner.file_info(track, &quality).await?;
+        Ok(FileInfo {
+            quality: f.quality,
+            content_type: f.content_type,
+            bytes: f.bytes,
+            sha256: f.sha256,
+            opus_samples: f.opus_samples,
+            opus_padding: f.opus_padding,
+        })
     }
 
     pub async fn search_online(&self, query: String) -> Result<Hits> {
@@ -572,6 +737,50 @@ impl CdrackClient {
 
     pub fn set_cap(&self, bytes: u64) -> Result<()> {
         Ok(self.inner.set_cap(bytes)?)
+    }
+
+    /// Each kept target with its own progress.
+    pub fn targets(&self) -> Result<Vec<TargetStatus>> {
+        Ok(self
+            .inner
+            .targets()?
+            .into_iter()
+            .map(|t| TargetStatus {
+                target: t.target.into(),
+                name: t.name,
+                quality: t.quality,
+                wanted: t.wanted,
+                done: t.done,
+                failed: t.failed,
+                done_bytes: t.done_bytes,
+                missing_bytes: t.missing_bytes,
+            })
+            .collect())
+    }
+
+    pub fn failures(&self) -> Result<Vec<DownloadFailure>> {
+        Ok(self
+            .inner
+            .failures()?
+            .into_iter()
+            .map(|f| DownloadFailure {
+                track: f.track,
+                title: f.title,
+                artist: f.artist,
+                quality: f.quality,
+                error: f.error,
+            })
+            .collect())
+    }
+
+    /// Keep nothing; returns the files deleted.
+    pub fn forget_all(&self) -> Result<u32> {
+        Ok(self.inner.forget_all()?)
+    }
+
+    /// Offline mode: lists show only what is on the phone.
+    pub fn set_downloaded_only(&self, on: bool) {
+        self.inner.set_downloaded_only(on)
     }
 
     pub fn retry_failed(&self) -> Result<()> {

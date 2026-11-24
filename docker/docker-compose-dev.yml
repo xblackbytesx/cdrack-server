@@ -36,6 +36,18 @@ services:
       - cache-dev:/cache
       - ${CDRACK_MUSIC_DIR:-../data/music}:/music:ro
 
+  # The Android app's Rust half into dist/ (make android-core).
+  android-core:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.android-core
+    image: cdrack-server-android-core
+    profiles: ["android"]
+    volumes:
+      - ..:/app
+      - cargo-registry:/usr/local/cargo/registry
+      - android-target:/app/target
+
   db:
     image: postgres:17
     container_name: cdrack-server-dev-db
@@ -54,5 +66,6 @@ services:
 volumes:
   cargo-registry:
   target:
+  android-target:
   cache-dev:
   db-dev:

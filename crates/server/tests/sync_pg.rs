@@ -334,6 +334,18 @@ async fn playlists_likes_search_listens() {
     assert_eq!(st, StatusCode::NO_CONTENT);
     let (st, _, _) = call(&f.app, "POST", &format!("/api/v1/playlists/{pl}/entries/{}/remove", e[0]), &kim, None).await;
     assert_eq!(st, StatusCode::NO_CONTENT);
+    // Rename and delete: the owner only.
+    let rename = |name: &str| Some(json!({ "name": name, "description": "Long drives" }));
+    let path = format!("/api/v1/playlists/{pl}/rename");
+    assert_eq!(call(&f.app, "POST", &path, &sam, rename("Mine now")).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&f.app, "POST", &path, &kim, rename("   ")).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(call(&f.app, "POST", &path, &kim, rename("Road mix")).await.0, StatusCode::NO_CONTENT);
+    let summary = get(&f.app, "/api/v1/sync", &sam).await["playlists"][0].clone();
+    assert_eq!((summary["name"].clone(), summary["description"].clone()), (json!("Road mix"), json!("Long drives")));
+    assert_eq!(
+        call(&f.app, "POST", &format!("/api/v1/playlists/{pl}/delete"), &sam, None).await.0,
+        StatusCode::FORBIDDEN
+    );
     // Private again: gone from Sam's list, not found by id.
     playlists::share(&f.db.pool, f.kim, pl, "private", false).await.unwrap();
     let p = get(&f.app, "/api/v1/sync", &sam).await;
@@ -371,6 +383,15 @@ async fn playlists_likes_search_listens() {
         call(&f.app, "POST", "/api/v1/now-playing", &sam, Some(json!({ "track": one }))).await.0,
         StatusCode::NO_CONTENT
     );
+
+    // Jump back in: nothing counted yet.
+    assert_eq!(get(&f.app, "/api/v1/recent", &sam).await, json!({ "albums": [] }));
+    // Kim deletes the playlist: gone for her too.
+    assert_eq!(
+        call(&f.app, "POST", &format!("/api/v1/playlists/{pl}/delete"), &kim, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(call(&f.app, "GET", &format!("/api/v1/playlists/{pl}"), &kim, None).await.0, StatusCode::NOT_FOUND);
 
     // Lyrics: none, but the call answers for a readable track only.
     assert_eq!(get(&f.app, &format!("/api/v1/lyrics/{one}"), &sam).await["lines"], json!([]));

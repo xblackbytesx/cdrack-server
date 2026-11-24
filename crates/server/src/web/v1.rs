@@ -36,9 +36,12 @@ pub fn routes() -> Router<AppState> {
         .route("/api/v1/playlists", post(create_playlist))
         .route("/api/v1/playlists/{id}", get(playlist))
         .route("/api/v1/playlists/{id}/tracks", post(add_tracks))
+        .route("/api/v1/playlists/{id}/rename", post(rename_playlist))
+        .route("/api/v1/playlists/{id}/delete", post(delete_playlist))
         .route("/api/v1/playlists/{id}/entries/{entry}/remove", post(remove_entry))
         .route("/api/v1/playlists/{id}/entries/{entry}/move", post(move_entry))
         .route("/api/v1/search", get(search))
+        .route("/api/v1/recent", get(recent))
         .route("/api/v1/listens", post(listens))
         .route("/api/v1/now-playing", post(now_playing))
         .route("/api/v1/lyrics/{id}", get(lyrics))
@@ -345,6 +348,43 @@ async fn move_entry(
     match crate::playlists::move_entry(&st.pool, d.user.id, id, entry, b.to).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => playlist_error(e),
+    }
+}
+
+/// Name and description, the owner only (as on the web).
+async fn rename_playlist(
+    State(st): State<AppState>,
+    Device(d): Device,
+    Path(id): Path<i64>,
+    body: Result<Json<api::RenamePlaylist>, JsonRejection>,
+) -> Response {
+    let Json(b) = match body {
+        Ok(b) => b,
+        Err(e) => return bad_json(e),
+    };
+    match crate::playlists::rename(&st.pool, d.user.id, id, &b.name, b.description.as_deref().unwrap_or("")).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => playlist_error(e),
+    }
+}
+
+async fn delete_playlist(State(st): State<AppState>, Device(d): Device, Path(id): Path<i64>) -> Response {
+    match crate::playlists::delete(&st.pool, d.user.id, id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => playlist_error(e),
+    }
+}
+
+/// The albums this account played last, newest first ("Jump back in",
+/// the web's home shelf), as ids the phone shows from its store.
+async fn recent(State(st): State<AppState>, Device(d): Device) -> Response {
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    match crate::listens::recently_played(&st.pool, d.user.id, &libs, 24).await {
+        Ok(a) => Json(api::Recent { albums: a.iter().map(|a| a.id).collect() }).into_response(),
+        Err(e) => fail(e),
     }
 }
 

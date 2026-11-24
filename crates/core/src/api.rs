@@ -87,6 +87,31 @@ pub struct Me {
     /// The server's version (`CARGO_PKG_VERSION`).
     #[serde(default)]
     pub server_version: String,
+    /// The account's ReplayGain setting on the web (`off`, `track`,
+    /// `album`, `auto`): the phone's own setting starts from it
+    /// (decision 58).
+    #[serde(default)]
+    pub replay_gain: String,
+}
+
+/// `GET /api/v1/lyrics/{track}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lyrics {
+    /// `owner`, `embedded`, `sidecar`, `lrclib`; none without lyrics.
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub synced: bool,
+    #[serde(default)]
+    pub lines: Vec<LyricLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LyricLine {
+    /// Start in milliseconds (synced lyrics only).
+    #[serde(default)]
+    pub ms: Option<u32>,
+    pub text: String,
 }
 
 /// `GET /api/v1/sync?cursor=`: one page of catalog changes.
@@ -298,6 +323,21 @@ pub struct Like {
     pub liked: bool,
 }
 
+/// `POST /api/v1/playlists/{id}/rename`: the owner only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RenamePlaylist {
+    pub name: String,
+    /// Empty or absent: none.
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+/// `GET /api/v1/recent`: the albums played last, newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Recent {
+    pub albums: Vec<i64>,
+}
+
 /// `GET /api/v1/search?q=`: ids, best first; the phone shows them from
 /// its store.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -397,7 +437,7 @@ mod tests {
             r#"{"account":{"id":1,"name":"kim","display_name":"Kim"},"device":{"id":2,"name":"P"}}"#,
         )
         .unwrap();
-        assert_eq!(m.server_version, "");
+        assert_eq!((m.server_version.as_str(), m.replay_gain.as_str()), ("", ""));
         assert_eq!(serde_json::to_string(&PairingState::Expired).unwrap(), r#""expired""#);
     }
 }

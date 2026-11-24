@@ -98,7 +98,13 @@ friends; nothing is ever public. An Android app joins later.
   security policy, nothing loaded from elsewhere, and no page reachable
   without signing in.
 
-Coming next: the Android app and a yearly Wrapped.
+- **An Android app** (its own repo, `cdrack`; installs with Obtainium):
+  pair with a code, browse and search your libraries, gapless playback
+  with ReplayGain, lock screen and headset buttons, synced lyrics, likes
+  and playlist editing. Albums, playlists and liked songs download for
+  offline use; listens made offline reach the log (and Last.fm) later.
+
+Coming next: a yearly Wrapped.
 
 ## Deploy
 

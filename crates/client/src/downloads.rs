@@ -86,6 +86,71 @@ pub struct LocalFile {
     pub opus_padding: Option<u64>,
 }
 
+/// One kept target and how far it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TargetStatus {
+    pub target: Target,
+    /// The album's title or the playlist's name (none for liked songs, or
+    /// gone from the store).
+    pub name: Option<String>,
+    pub quality: String,
+    pub wanted: u32,
+    pub done: u32,
+    pub failed: u32,
+    pub done_bytes: u64,
+    pub missing_bytes: u64,
+}
+
+impl Default for TargetStatus {
+    fn default() -> Self {
+        TargetStatus {
+            target: Target::Liked,
+            name: None,
+            quality: String::new(),
+            wanted: 0,
+            done: 0,
+            failed: 0,
+            done_bytes: 0,
+            missing_bytes: 0,
+        }
+    }
+}
+
+/// A file that gave up (tried [`MAX_ATTEMPTS`] times).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    pub track: i64,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub quality: String,
+    pub error: String,
+    pub attempts: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FileState {
+    Done,
+    Failed,
+    Missing,
+}
+
+/// Each track once, at the best of the qualities asked for it.
+fn best(rows: impl Iterator<Item = (i64, String)>) -> Vec<(i64, String)> {
+    let mut best: Vec<(i64, String)> = Vec::new();
+    let mut at: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
+    for (t, q) in rows {
+        match at.get(&t) {
+            Some(&i) if rank(&q) < rank(&best[i].1) => best[i].1 = q,
+            Some(_) => {}
+            None => {
+                at.insert(t, best.len());
+                best.push((t, q));
+            }
+        }
+    }
+    best
+}
+
 fn rank(q: &str) -> i32 {
     match q {
         "original" => 0,
@@ -142,64 +207,146 @@ impl Client {
             .optional()?)
     }
 
-    /// Every track the targets want, each at its best wanted quality,
-    /// present on the server (not missing), in a stable order.
-    fn wanted(&self) -> Result<Vec<(i64, String)>> {
+    /// Every (target, track, quality) the targets ask for, present on the
+    /// server (not missing), in a stable order.
+    fn asked(&self) -> Result<Vec<(String, i64, i64, String)>> {
         let db = self.db();
         let mut st = db.prepare(
-            "SELECT t.id, w.quality FROM ( \
-               SELECT tr.id AS track, d.quality FROM download_targets d JOIN tracks tr ON tr.album_id = d.id \
-                 WHERE d.kind = 'album' \
-               UNION ALL SELECT e.track, d.quality FROM download_targets d JOIN playlist_entries e ON e.playlist = d.id \
-                 WHERE d.kind = 'playlist' \
-               UNION ALL SELECT l.id, d.quality FROM download_targets d JOIN likes l ON l.kind = 'track' \
-                 WHERE d.kind = 'liked' \
-               UNION ALL SELECT tr.id, d.quality FROM download_targets d JOIN likes l ON l.kind = 'album' \
-                 JOIN tracks tr ON tr.album_id = l.id WHERE d.kind = 'liked') w \
+            "SELECT w.kind, w.id, t.id, w.quality FROM ( \
+               SELECT d.kind, d.id, tr.id AS track, d.quality FROM download_targets d \
+                 JOIN tracks tr ON tr.album_id = d.id WHERE d.kind = 'album' \
+               UNION ALL SELECT d.kind, d.id, e.track, d.quality FROM download_targets d \
+                 JOIN playlist_entries e ON e.playlist = d.id WHERE d.kind = 'playlist' \
+               UNION ALL SELECT d.kind, d.id, l.id, d.quality FROM download_targets d \
+                 JOIN likes l ON l.kind = 'track' WHERE d.kind = 'liked' \
+               UNION ALL SELECT d.kind, d.id, tr.id, d.quality FROM download_targets d \
+                 JOIN likes l ON l.kind = 'album' JOIN tracks tr ON tr.album_id = l.id WHERE d.kind = 'liked') w \
              JOIN tracks t ON t.id = w.track AND NOT t.missing \
              ORDER BY t.album_id, t.disc, t.position, t.id",
         )?;
-        let rows = st
-            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        let mut best: Vec<(i64, String)> = Vec::new();
-        for (t, q) in rows {
-            match best.iter_mut().find(|(id, _)| *id == t) {
-                Some(b) if rank(&q) < rank(&b.1) => b.1 = q,
-                Some(_) => {}
-                None => best.push((t, q)),
+        Ok(st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// Every track the targets want, each once at its best wanted quality.
+    fn wanted(&self) -> Result<Vec<(i64, String)>> {
+        Ok(best(self.asked()?.into_iter().map(|(_, _, t, q)| (t, q))))
+    }
+
+    /// Where one wanted file stands, and its bytes (on the phone, or
+    /// still to fetch: estimated for transcodes).
+    fn state_of(&self, track: i64, quality: &str) -> Result<(FileState, u64)> {
+        let db = self.db();
+        let row: Option<(String, i64, i64)> = db
+            .query_row(
+                "SELECT state, bytes, attempts FROM downloads WHERE track = ?1 AND quality = ?2",
+                params![track, quality],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        Ok(match row {
+            Some((s, bytes, _)) if s == "done" => (FileState::Done, bytes as u64),
+            Some((s, _, attempts)) if s == "failed" && attempts >= MAX_ATTEMPTS => (FileState::Failed, 0),
+            _ => {
+                let (size, ms): (i64, Option<i64>) =
+                    db.query_row("SELECT size, duration_ms FROM tracks WHERE id = ?1", [track], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })?;
+                let kbps = if quality == "opus" { 160 } else { 320 };
+                let est = if quality == "original" { size as u64 } else { (ms.unwrap_or(0).max(0) as u64) * kbps / 8 };
+                (FileState::Missing, est)
             }
+        })
+    }
+
+    /// Each kept target with its own progress (a song wanted by two
+    /// targets counts in both, at the best quality either wants).
+    pub fn targets(&self) -> Result<Vec<TargetStatus>> {
+        let asked = self.asked()?;
+        let best = best(asked.iter().map(|(_, _, t, q)| (*t, q.clone())));
+        let kept: Vec<(String, i64, String)> = {
+            let db = self.db();
+            let mut st = db.prepare("SELECT kind, id, quality FROM download_targets ORDER BY kind, id")?;
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?
+        };
+        let mut out = Vec::with_capacity(kept.len());
+        for (kind, id, quality) in kept {
+            let target = match kind.as_str() {
+                "album" => Target::Album(id),
+                "playlist" => Target::Playlist(id),
+                _ => Target::Liked,
+            };
+            let name: Option<String> = match target {
+                Target::Album(a) => self
+                    .db()
+                    .query_row("SELECT title FROM albums WHERE id = ?1", [a], |r| r.get(0))
+                    .optional()?
+                    .flatten(),
+                Target::Playlist(p) => self.playlist(p)?.map(|p| p.name),
+                Target::Liked => None,
+            };
+            let mut st = TargetStatus { target, name, quality, ..TargetStatus::default() };
+            let mut seen = std::collections::HashSet::new();
+            for (k, i, t, _) in &asked {
+                if *k != kind || *i != id || !seen.insert(*t) {
+                    continue;
+                }
+                let q = best.iter().find(|(bt, _)| bt == t).map_or("original", |(_, q)| q.as_str());
+                st.wanted += 1;
+                match self.state_of(*t, q)? {
+                    (FileState::Done, b) => {
+                        st.done += 1;
+                        st.done_bytes += b;
+                    }
+                    (FileState::Failed, _) => st.failed += 1,
+                    (FileState::Missing, b) => st.missing_bytes += b,
+                }
+            }
+            out.push(st);
         }
-        Ok(best)
+        Ok(out)
+    }
+
+    /// Files that failed [`MAX_ATTEMPTS`] times, newest first, with why.
+    pub fn failures(&self) -> Result<Vec<Failure>> {
+        let db = self.db();
+        let mut st = db.prepare(
+            "SELECT d.track, t.title, t.artist, d.quality, coalesce(d.error, ''), d.attempts FROM downloads d \
+             JOIN tracks t ON t.id = d.track WHERE d.state = 'failed' AND d.attempts >= ?1 \
+             ORDER BY d.updated_ms DESC, d.track",
+        )?;
+        Ok(st
+            .query_map([MAX_ATTEMPTS], |r| {
+                Ok(Failure {
+                    track: r.get(0)?,
+                    title: r.get(1)?,
+                    artist: r.get(2)?,
+                    quality: r.get(3)?,
+                    error: r.get(4)?,
+                    attempts: r.get(5)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Keep nothing: every target forgotten, every file deleted.
+    pub fn forget_all(&self) -> Result<u32> {
+        self.db().execute("DELETE FROM download_targets", [])?;
+        self.prune()
     }
 
     pub fn plan(&self) -> Result<Plan> {
         let wanted = self.wanted()?;
-        let db = self.db();
         let mut p = Plan { wanted: wanted.len() as u32, ..Plan::default() };
         for (t, q) in &wanted {
-            let row: Option<(String, i64, i64)> = db
-                .query_row(
-                    "SELECT state, bytes, attempts FROM downloads WHERE track = ?1 AND quality = ?2",
-                    params![t, q],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                )
-                .optional()?;
-            match row {
-                Some((s, bytes, _)) if s == "done" => {
+            match self.state_of(*t, q)? {
+                (FileState::Done, b) => {
                     p.done += 1;
-                    p.done_bytes += bytes as u64;
+                    p.done_bytes += b;
                 }
-                Some((s, _, attempts)) if s == "failed" && attempts >= MAX_ATTEMPTS => p.failed += 1,
-                _ => {
-                    let (size, ms): (i64, Option<i64>) =
-                        db.query_row("SELECT size, duration_ms FROM tracks WHERE id = ?1", [t], |r| {
-                            Ok((r.get(0)?, r.get(1)?))
-                        })?;
-                    let kbps = if q == "opus" { 160 } else { 320 };
-                    p.missing_bytes +=
-                        if q == "original" { size as u64 } else { (ms.unwrap_or(0).max(0) as u64) * kbps / 8 };
-                }
+                (FileState::Failed, _) => p.failed += 1,
+                (FileState::Missing, b) => p.missing_bytes += b,
             }
         }
         Ok(p)

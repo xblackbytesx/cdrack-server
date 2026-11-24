@@ -13,6 +13,7 @@ pub mod browse;
 pub mod downloads;
 pub mod listens;
 pub mod pairing;
+pub mod playlists;
 pub mod store;
 pub mod sync;
 
@@ -86,6 +87,8 @@ pub struct Client {
     pub(crate) server: String,
     pub(crate) token: String,
     pub(crate) files: PathBuf,
+    /// Browse only what is on the phone (offline mode).
+    pub(crate) downloaded_only: std::sync::atomic::AtomicBool,
 }
 
 impl Client {
@@ -110,6 +113,7 @@ impl Client {
             server: cfg.server.trim_end_matches('/').to_string(),
             token: cfg.token,
             files: cfg.files,
+            downloaded_only: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -143,6 +147,17 @@ impl Client {
     /// A cover thumbnail (256, 512 or 1024 px; send the token too).
     pub fn art_url(&self, cover: &str, size: u32) -> String {
         self.url(&format!("/art/{cover}/{size}"))
+    }
+
+    /// A track's lyrics (decision 43): synced lines carry their start.
+    pub async fn lyrics(&self, track: i64) -> Result<cdrack_core::api::Lyrics> {
+        json(self.get(&format!("/lyrics/{track}")).send().await?).await
+    }
+
+    /// A complete file's facts (waits for a transcode to finish): what the
+    /// player needs of an Opus stream (its end padding, decision 57).
+    pub async fn file_info(&self, track: i64, quality: &str) -> Result<cdrack_core::api::FileInfo> {
+        json(self.get(&format!("/tracks/{track}/file/{quality}")).send().await?).await
     }
 
     /// Forget this phone on the server (signing out).

@@ -98,11 +98,13 @@ async fn sync_browse_search_listens() {
     let Some(f) = setup().await else { return };
     let token = pair(&f, f.sam, "Pixel").await;
     let c = client(&f, &token, "sam");
-    assert_eq!(c.me().await.unwrap().account.name, "sam");
+    let me = c.me().await.unwrap();
+    assert_eq!((me.account.name.as_str(), me.replay_gain.as_str()), ("sam", "off"));
 
     // First sync: everything Sam reads, browsable from the store.
     let r = c.sync().await.unwrap();
     assert_eq!((r.albums, r.tracks), (2, 3), "{r:?}");
+    assert_eq!(c.counts().unwrap(), cdrack_client::browse::Counts { albums: 2, tracks: 3 });
     let albums = c.albums(AlbumSort::Title, 0, 50).unwrap();
     let titles: Vec<_> = albums.iter().map(|a| a.title.clone().unwrap()).collect();
     assert_eq!(titles, ["Café Bleu", "Ocean"]);
@@ -142,6 +144,34 @@ async fn sync_browse_search_listens() {
     c.sync().await.unwrap();
     assert!(c.playlists().unwrap().is_empty(), "unshared: gone from the phone");
 
+    // Sam's own playlist, edited from the phone; the store follows each change.
+    let mine = c.create_playlist("Walks").await.unwrap();
+    let p = c.playlist(mine).unwrap().unwrap();
+    assert!(p.mine && p.editable && p.entries == 0, "{p:?}");
+    let (wave, tide) = (tracks[0].id, tracks[1].id);
+    assert_eq!(c.add_to_playlist(mine, &[wave, tide, wave]).await.unwrap(), 3);
+    let rows = c.playlist_rows(mine).unwrap();
+    assert_eq!(rows.iter().map(|r| r.track.id).collect::<Vec<_>>(), [wave, tide, wave]);
+    c.move_entry(mine, rows[2].entry, rows[0].entry).await.unwrap();
+    c.remove_entry(mine, rows[1].entry).await.unwrap();
+    let rows = c.playlist_rows(mine).unwrap();
+    assert_eq!(rows.iter().map(|r| r.track.id).collect::<Vec<_>>(), [wave, wave], "the moved copy first");
+    assert_ne!(rows[0].entry, rows[1].entry);
+    c.rename_playlist(mine, "Long walks", Some("Sundays")).await.unwrap();
+    let p = c.playlist(mine).unwrap().unwrap();
+    assert_eq!((p.name.as_str(), p.description.as_deref(), p.entries), ("Long walks", Some("Sundays"), 2));
+    assert!(matches!(c.rename_playlist(mine, "", None).await, Err(ClientError::Server { status: 422, .. })));
+    c.delete_playlist(mine).await.unwrap();
+    assert!(c.playlist(mine).unwrap().is_none() && c.playlist_rows(mine).unwrap().is_empty());
+
+    // Lookups by id keep the order asked for and leave out the unknown.
+    let cafe = albums[0].id;
+    let by_id: Vec<i64> = c.albums_by_id(&[ocean, -1, cafe]).unwrap().iter().map(|a| a.id).collect();
+    assert_eq!(by_id, [ocean, cafe]);
+    let mira = c.artists(0, 1).unwrap()[0].clone();
+    assert_eq!(c.artists_by_id(&[mira.id, -1]).unwrap(), std::slice::from_ref(&mira));
+    assert!(c.artist_appearances(mira.id).unwrap().is_empty(), "all on her own albums");
+
     // Listens: too short to count is not queued; counted ones queue.
     assert!(!c.record_listen(tracks[0].id, now_ms() - 60_000, 5_000).unwrap());
     // Recorded while the server cannot be reached (another client on the
@@ -166,7 +196,17 @@ async fn sync_browse_search_listens() {
         .await
         .unwrap();
     assert_eq!(stored, 3);
+    // Jump back in: the album just heard, kept for offline.
+    assert!(c.recent_albums().unwrap().is_empty());
+    c.refresh_recent().await.unwrap();
+    assert_eq!(c.recent_albums().unwrap().iter().map(|a| a.id).collect::<Vec<_>>(), [ocean]);
+    assert!(offline.refresh_recent().await.is_err());
+    assert_eq!(offline.recent_albums().unwrap().len(), 1, "the last list stays");
     c.now_playing(tracks[0].id).await.unwrap();
+    let lyrics = c.lyrics(tracks[0].id).await.unwrap();
+    assert!(lyrics.lines.is_empty() && lyrics.source.is_none());
+    let info = c.file_info(tracks[0].id, "original").await.unwrap();
+    assert!(info.bytes > 0 && info.opus_padding.is_none());
 
     // A revoked pairing: every call says so.
     let device: i64 = sqlx::query_scalar("SELECT id FROM devices WHERE user_id = $1")
@@ -211,7 +251,32 @@ async fn downloads() {
     let plan = c.plan().unwrap();
     assert_eq!((plan.wanted, plan.done), (2, 0));
     assert!(plan.missing_bytes > original.len() as u64);
+
+    // Offline mode before anything is on the phone: nothing shows.
+    c.set_downloaded_only(true);
+    assert!(c.albums(AlbumSort::Title, 0, 10).unwrap().is_empty());
+    assert!(c.artists(0, 10).unwrap().is_empty());
+    assert!(c.album_tracks(ocean).unwrap().is_empty());
+    c.set_downloaded_only(false);
+
     assert_eq!(c.download_next().await.unwrap(), Step::Done { track: wave, bytes: original.len() as u64 });
+    // Per target: one of two on the phone.
+    let t = c.targets().unwrap();
+    assert_eq!(t.len(), 1);
+    assert_eq!(
+        (t[0].target, t[0].name.as_deref(), t[0].wanted, t[0].done, t[0].done_bytes),
+        (Target::Album(ocean), Some("Ocean"), 2, 1, original.len() as u64)
+    );
+    // Offline mode now: the album and its one downloaded song, its artist;
+    // the other album is gone from the lists.
+    c.set_downloaded_only(true);
+    let shown: Vec<i64> = c.albums(AlbumSort::Title, 0, 10).unwrap().iter().map(|a| a.id).collect();
+    assert_eq!(shown, [ocean]);
+    assert_eq!(c.album_tracks(ocean).unwrap().iter().map(|t| t.id).collect::<Vec<_>>(), [wave]);
+    assert_eq!(c.tracks(&[tide, wave]).unwrap().iter().map(|t| t.id).collect::<Vec<_>>(), [wave]);
+    assert_eq!(c.artists(0, 10).unwrap().len(), 1);
+    assert_eq!(c.counts().unwrap().albums, 2, "counts stay the library's");
+    c.set_downloaded_only(false);
     let local = c.local_file(wave).unwrap().unwrap();
     assert_eq!(std::fs::read(&local.path).unwrap(), original);
     assert!(local.path.ends_with(".flac") && local.content_type == "audio/flac");
@@ -246,6 +311,7 @@ async fn downloads() {
     // Forgetting the album deletes its files.
     assert_eq!(c.forget(Target::Album(ocean)).unwrap(), 2);
     assert_eq!(c.storage().unwrap().files, 0);
+    assert!(c.targets().unwrap().is_empty());
 
     // A cap stops new downloads (it never deletes).
     c.keep(Target::Liked, "original").unwrap();
@@ -272,6 +338,32 @@ async fn downloads() {
         // Wave is liked (original) and in the album (opus): the best wins.
         assert_eq!(c.local_file(wave).unwrap().unwrap().quality, "original");
     }
+
+    // A file that keeps failing gives up and is listed; retry lets it try again.
+    assert!(c.failures().unwrap().is_empty());
+    {
+        let db = rusqlite_open(&f);
+        db.execute(
+            "INSERT INTO downloads (track, quality, state, path, attempts, error) VALUES (?1, 'mp3', 'failed', '', 3, 'boom')",
+            [tide],
+        )
+        .unwrap();
+    }
+    c.keep(Target::Album(ocean), "mp3").unwrap();
+    let failed = c.failures().unwrap();
+    assert_eq!((failed.len(), failed[0].track, failed[0].error.as_str()), (1, tide, "boom"));
+    let album = c.targets().unwrap().into_iter().find(|t| t.target == Target::Album(ocean)).unwrap();
+    assert_eq!(album.failed, 1, "{album:?}");
+    c.retry_failed().unwrap();
+    assert!(c.failures().unwrap().is_empty());
+
+    // Remove all: every target and file.
+    let before = c.storage().unwrap().files;
+    assert!(before > 0);
+    assert_eq!(c.forget_all().unwrap(), before);
+    assert!(c.targets().unwrap().is_empty() && c.storage().unwrap().files == 0);
+    c.keep(Target::Liked, "original").unwrap();
+    assert!(matches!(c.download_next().await.unwrap(), Step::Done { track, .. } if track == wave));
 
     // The grant goes while a download waits: the fetch fails, and the next
     // sync drops the library, its tracks and every file.

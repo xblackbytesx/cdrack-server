@@ -15,6 +15,7 @@
 #   make lint          rustfmt --check + clippy -D warnings (same gate as CI)
 #   make fmt           rustfmt
 #   make report        structure-only report of CDRACK_MUSIC_DIR (absolute path), read-only
+#   make android-core  cdrack-ffi for Android + Kotlin bindings into dist/ (the app's input)
 #
 # Local production-image smoke test (reads ./.env)
 #   make image         build cdrack-server:local from docker/Dockerfile
@@ -25,7 +26,7 @@ DEV_COMPOSE   = docker compose -f docker/docker-compose-dev.yml
 LOCAL_COMPOSE = docker compose --env-file .env -f docker/docker-compose-build.yml
 DEV_RUN       = $(DEV_COMPOSE) run --rm --build cdrack-server
 
-.PHONY: dev reset test lint fmt report image up down logs
+.PHONY: dev reset test lint fmt report android-core image up down logs
 
 dev:
 	$(DEV_COMPOSE) up --build
@@ -37,6 +38,9 @@ reset:
 
 test:
 	$(DEV_RUN) cargo test --workspace --release
+
+android-core:
+	$(DEV_COMPOSE) --profile android run --rm --build android-core
 
 lint:
 	$(DEV_RUN) sh -c 'cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings'

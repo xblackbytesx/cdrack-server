@@ -31,6 +31,32 @@ The first scan reads every file once (on NFS this is the slow part; a few
 minutes for a thousand albums). Later scans only look at sizes and dates
 and run every hour by default.
 
+## Phones
+
+The Android app (minSdk 35, no Google services) lives in its own repo,
+`github.com/xblackbytesx/cdrack`; each release carries a signed
+APK. Install it with Obtainium: add that repo's URL as an app source,
+and Obtainium offers every new release.
+
+To pair a phone: open the app, type the address you use on the web, and it
+shows a code. On the web, under **Settings, Devices**, type the code (or
+scan the QR code the phone shows with a device that is signed in) and
+approve. The phone then copies the catalog it may read (a few minutes for
+a large library), streams at the quality set for Wi-Fi and mobile data,
+and keeps albums, playlists and liked songs for offline use.
+
+- The phone uses the same address and route as the web (`/api/v1`, a
+  token per phone instead of a cookie). Plain `http://` is accepted only
+  for a local or VPN address (192.168/16, 10/8, 172.16/12, 100.64/10 as
+  NetBird and Tailscale use, `.local`, `.lan`, `.home.arpa`); anything
+  else needs `https://`. A certificate from a household CA works once the
+  CA is installed on the phone.
+- Remove a phone under **Settings, Devices**; disabling an account or
+  resetting its passphrase removes all its phones. Signing out in the app
+  removes it too, with its downloads.
+- Listens from the phone are kept on the phone while offline and arrive
+  in the log (and on Last.fm) when it is back online.
+
 ## Volumes
 
 | Container path | Purpose | Mode |
@@ -133,6 +159,9 @@ take a backup first. After the upgrade to 0.2.0 the server measures
 ReplayGain for the whole library in the background (hours, at the lowest
 CPU priority; progress on the library page). The first start of 0.4.0
 builds the stats from the listens logged so far (seconds to minutes).
+0.5.0 adds the phones' API: the first phone sync after the upgrade
+prepares the catalog for phones once, so it takes longer than later ones;
+nothing else changes for the web.
 
 ## Commands
 

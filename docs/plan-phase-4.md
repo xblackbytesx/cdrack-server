@@ -238,7 +238,8 @@ answers to the questions at the end and S5's results.
   trimmer, and a repeated equal configure for the same track not
   forwarded. Confirmed on the owner's phone with Opus from the server
   before Opus is called gapless; the spike's harness
-  (`spikes/s5`, git-ignored) can measure it.
+  (`spikes/s5`, git-ignored) can measure it. Built 2026-11-24 with the
+  trim in the app's own sink instead (app decision A11).
 
 ## Step 6: browsing
 
@@ -249,7 +250,9 @@ answers to the questions at the end and S5's results.
   playlists the person may edit; smart and shared playlists play.
 - Checked on the sandbox emulator image if it runs, otherwise with
   Compose screenshot tests at phone and tablet sizes, both themes, large
-  font.
+  font. Built 2026-11-24 (app decisions A15 to A18), checked with
+  screenshot tests: the sandbox has no emulator. Reordering is move up
+  and move down in a song's menu.
 
 ## Step 7: downloads and offline
 
@@ -260,8 +263,19 @@ answers to the questions at the end and S5's results.
   or all.
 - Offline mode: only what is on the phone shows and plays; listens queue
   and send later.
+- Built 2026-11-24 (app decisions A19 to A22): plain WorkManager work, no
+  foreground notification (parts resume when the system stops it); one
+  Downloads page holds storage too; offline is automatic when the server
+  cannot be reached, and a switch.
 
 ## Step 8: release and hand-off
+
+**Prepared 2026-11-24**: version 0.5.0; the README's feature list; the
+deploy guide's Phones section (Obtainium, pairing, addresses, removing a
+phone) and the 0.5.0 upgrade note; the app's `cdrackCoreRef` pinned to
+`v0.5.0` and its README; privacybox's `docs/cdrack.md` gains the phone,
+staged. The tags (server first: the app's CI builds the core from
+`v0.5.0`), the CI runs and the exit criteria are the owner's.
 
 - Server `v0.5.0` with `/api/v1`; app `v0.1.0` APK on the release;
   install and pairing in the deploy guide and in privacybox's

@@ -70,7 +70,20 @@ app) planned 2026-11-22 in `docs/plan-phase-4.md`; step 0 settled
 on the owner's phone; Opus's last fix is confirmed in step 5. Step 1
 (devices and pairing on the server) built, decision 71. Step 2 (sync,
 streams and downloads on the server) built, decision 72. Step 3
-(`cdrack-client` and `cdrack-ffi`) built, decision 73. v0.1.1 fixed the
+(`cdrack-client` and `cdrack-ffi`) built, decision 73. Step 4 (the app's
+skeleton in `/workspace/cdrack`, its own `AGENTS.md` with app decisions
+A1 to A8) built 2026-11-23: `make android-core` here builds its input into
+`dist/`. Step 5 (playback, app decisions A9 to A14) built 2026-11-24; the
+Opus padding is trimmed by the app's own sink at the end of each track
+(A11), amending decision 57's plan; gapless on the phone is the owner's to
+hear. Step 6 (browsing, app decisions A15 to A18) built 2026-11-24:
+`/api/v1` gained playlist rename and delete (owner only, as on the web)
+and `GET /api/v1/recent` (jump back in). Step 7 (downloads and offline,
+app decisions A19 to A22) built 2026-11-24: the client gained per-target
+progress, failures, remove-all and a downloaded-only filter for offline
+browsing. Step 8 prepared 2026-11-24: version 0.5.0, the deploy guide's
+Phones section, the app pinned to `v0.5.0`; the tags (server first) and
+phase 4's exit criteria are the owner's. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -149,7 +162,11 @@ if any browse page takes 100 ms or more; its `explain` test, with
 (`CDRACK_PERF_SQL`) or per-statement timings of real page requests
 (`CDRACK_PERF_PAGES`).
 
-The phone's libraries: `cargo ndk -t arm64-v8a -t x86_64 --platform 35 -o
+`make android-core` (Docker, `docker/Dockerfile.android-core` running
+`docker/build-android-core.sh`) builds what the app takes into `dist/`:
+the libraries per ABI, the Kotlin bindings with `Tls.kt`, and a host
+library for the app's JVM tests. The app's CI runs the same script.
+The phone's libraries by hand: `cargo ndk -t arm64-v8a -t x86_64 --platform 35 -o
 <dir> build --release -p cdrack-ffi` with NDK r27d (`ANDROID_NDK_HOME`);
 CI builds them (`android-libs` in both workflows). Kotlin bindings come
 from an unstripped (debug) host build: `cargo run -p cdrack-ffi --features
@@ -1362,7 +1379,13 @@ S5 in the sandbox; the phone's half of S5 is pending):
     by then is the next track's first 648 samples. So step 5 forwards a
     configure for the period already configured, with an equal config,
     no further (the trimmer keeps its state) and confirms Opus on the
-    phone; until then Opus is not called gapless on Android.
+    phone; until then Opus is not called gapless on Android. Built in
+    step 5 another way (app decision A11): the app's sink holds an Opus
+    track's last 120 ms and trims the padding itself at the next track's
+    configure, so Media3's trimmer gets no padding and its repeated
+    configure is harmless (round 3's run without padding), and the
+    padding can arrive late (a stream whose transcode was still running).
+    Checked sample by sample under Robolectric; the phone is the owner's.
 58. **ReplayGain is applied before the sink, per track, at the sample.**
     Media3 skips custom audio processors when it outputs float, so the
     gain is not a processor: a forwarding sink scales the decoder's

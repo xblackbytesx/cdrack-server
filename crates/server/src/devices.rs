@@ -167,13 +167,13 @@ pub async fn poll(pool: &PgPool, poll: &str) -> Result<api::PollAnswer, DeviceEr
     sqlx::query("DELETE FROM pairings WHERE id = $1").bind(id).execute(&mut *tx).await?;
     let answer = match (state.as_str(), user_id) {
         ("approved", Some(uid)) if live => {
-            let user: Option<(String, String)> =
-                sqlx::query_as("SELECT name, display_name FROM users WHERE id = $1 AND NOT disabled")
+            let user: Option<(String, String, String)> =
+                sqlx::query_as("SELECT name, display_name, replay_gain FROM users WHERE id = $1 AND NOT disabled")
                     .bind(uid)
                     .fetch_optional(&mut *tx)
                     .await?;
             match user {
-                Some((uname, display_name)) => {
+                Some((uname, display_name, replay_gain)) => {
                     let token = secret();
                     let device_id: i64 = sqlx::query_scalar(
                         "INSERT INTO devices (user_id, name, token_sha256) VALUES ($1, $2, $3) RETURNING id",
@@ -190,6 +190,7 @@ pub async fn poll(pool: &PgPool, poll: &str) -> Result<api::PollAnswer, DeviceEr
                             account: api::Account { id: uid, name: uname, display_name },
                             device: api::Device { id: device_id, name: device_name },
                             server_version: env!("CARGO_PKG_VERSION").into(),
+                            replay_gain,
                         }),
                     }
                 }
@@ -220,6 +221,7 @@ impl DeviceUser {
             },
             device: self.device.clone(),
             server_version: env!("CARGO_PKG_VERSION").into(),
+            replay_gain: self.user.replay_gain.clone(),
         }
     }
 }

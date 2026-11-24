@@ -64,8 +64,11 @@ admin disabling the account or resetting its passphrase removes them all.
 ```json
 { "account": { "id": 1, "name": "kim", "display_name": "Kim" },
   "device": { "id": 7, "name": "Pixel 10 Pro" },
-  "server_version": "0.4.0" }
+  "server_version": "0.5.0", "replay_gain": "off" }
 ```
+
+`replay_gain` is the account's setting on the web (off, track, album,
+auto); the phone starts its own setting from it.
 
 `POST /api/v1/me/unpair`: the phone removes its own device (signing out).
 Answers 204; the token stops working at once.
@@ -113,6 +116,9 @@ Up to 1000 changes a page (about 600 bytes each).
 - `POST /api/v1/playlists/{id}/entries/{entry}/remove`, and `.../move`
   `{ "to": <entry> }` (it takes that entry's place): 204. Only the owner,
   or collaborators of a collaborative playlist (403 otherwise).
+- `POST /api/v1/playlists/{id}/rename` `{ "name", "description" }`
+  (description optional, empty for none) and `POST .../delete`: 204, the
+  owner only (403 otherwise, 422 for an empty or too long name).
 - `GET /api/v1/likes`: `{ "tracks": [ids], "albums": [ids] }`, newest
   first. `POST /api/v1/likes` `{ "track": id, "liked": true }` (or
   `"album"`).
@@ -121,6 +127,8 @@ Up to 1000 changes a page (about 600 bytes each).
 
 - `GET /api/v1/search?q=`: `{ "artists", "albums", "tracks" }` as ids,
   best first, typo tolerant; show them from the phone's store.
+- `GET /api/v1/recent`: `{ "albums": [ids] }`, the albums the account
+  played last, newest first (up to 24; the web's "Jump back in").
 - `GET /api/v1/lyrics/{track}`: `{ "source", "synced", "lines" }` (synced
   lines carry their start in milliseconds).
 - `POST /api/v1/listens` `{ "listens": [{ "id": "<uuid>", "track",
