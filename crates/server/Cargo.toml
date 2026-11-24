@@ -49,6 +49,9 @@ getrandom = "0.3"
 base64 = "0.22"
 # Server-rendered pages, escaped by default.
 askama = "0.16"
+# Wrapped's summary image (decision 79): SVG to PNG in pure Rust, text
+# only (fonts embedded, no system fonts, no raster image decoding).
+resvg = { version = "0.50", default-features = false, features = ["text"] }
 
 [dev-dependencies]
 # Synthetic audio for the scanner tests (no personal files in the repo).

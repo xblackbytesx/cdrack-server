@@ -21,6 +21,7 @@ mod smart;
 mod stats;
 mod stream;
 pub mod v1;
+mod wrapped;
 mod writes;
 
 use std::net::SocketAddr;
@@ -59,6 +60,11 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/settings/devices/{id}/revoke", post(devices::revoke))
         .route("/stats", get(stats::mine))
         .route("/stats/{id}", get(stats::theirs))
+        .route("/wrapped", get(wrapped::latest))
+        .route("/wrapped/{year}", get(wrapped::mine))
+        .route("/wrapped/{year}/playlist", post(wrapped::save))
+        .route("/wrapped/{year}/summary.png", get(wrapped::image))
+        .route("/wrapped/{year}/{id}", get(wrapped::theirs))
         .route("/settings/lastfm/connect", get(lastfm::connect))
         .route("/settings/lastfm/callback", get(lastfm::callback))
         .route("/settings/lastfm/disconnect", post(lastfm::disconnect))

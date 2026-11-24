@@ -83,7 +83,14 @@ app decisions A19 to A22) built 2026-11-24: the client gained per-target
 progress, failures, remove-all and a downloaded-only filter for offline
 browsing. Step 8 prepared 2026-11-24: version 0.5.0, the deploy guide's
 Phones section, the app pinned to `v0.5.0`; the tags (server first) and
-phase 4's exit criteria are the owner's. v0.1.1 fixed the
+phase 4's exit criteria are the owner's. The first phone (Android 17)
+paired after two app fixes: the local network permission (app A23) and
+certificates checked against the phone's trust store (`client::tls`, app
+A24). Phase 5 (Wrapped) planned 2026-11-24 in `docs/plan-phase-5.md`;
+step 0 settled the same day (decisions 74 to 80); step 1 (the numbers)
+step 2 (the web story) and step 3 (Together, the summary image) built the
+same day (decisions 81 to 83); step 4 (the phone) the same day
+(decision 84, app A25). Next: step 5 (release and hand-off). v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
@@ -1626,6 +1633,174 @@ Settled 2026-11-23 in phase 4 step 3 (`cdrack-client` and `cdrack-ffi`):
       `flacenc` builds optimized in debug (`profile.dev.package`): the
       40-second test tracks took minutes to encode without it.
 
+Settled 2026-11-24 for phase 5 (step 0, with the owner's answers):
+
+74. **A Wrapped is a person's calendar year**, in `CDRACK_TIMEZONE` as the
+    dashboard's years (decision 56). It opens on 1 December, counting 1
+    January to today, and keeps updating through 31 December; past years
+    stay. Computed on request from the log and the rollups, never stored
+    (a late phone batch or a purge shows at once; no second copy of
+    anyone's listening). Names from the log's snapshots (decision 45);
+    links, covers and play buttons only where the viewer may read the
+    library. Fewer than 50 listens or less than 3 hours in the year:
+    "not enough listening yet".
+75. **The cards**, in order, each skipped when its data is too thin:
+    listening time (hero, with listens and days); top artist (hours,
+    share, their most played song); top 5 artists, songs (by plays) and
+    albums; top genres by time (the catalog's, of linked tracks); new
+    this year (artists first heard); when you listen (hours of the day as
+    a clock chart and a pattern name: early bird, daytime, evening, night
+    owl); biggest day, longest streak, the song on repeat (most plays in
+    one day); albums front to back (decision 56's rule); web against
+    phone; compared to last year; Together (decision 78); the summary
+    with "Save as playlist". Charts as the dashboard's (SVG on the
+    server, dataviz method, decision 49); colors from the top albums'
+    accents (decision 17), contrast checked in both themes.
+76. **Who sees a Wrapped:** its owner always; others when the owner's
+    stats scope lets them see the dashboard (decision 47), otherwise not
+    found. No new setting.
+77. **One contract, two renderers.** `cdrack-core::api::Wrapped`: the
+    web's templates render it at `/wrapped/{year}` (full-screen cards:
+    tap or click halves, swipe, arrow keys, a progress bar; the plain
+    page at `?all` and without JavaScript); `/api/v1/wrapped/{year}`
+    serves it to the phone, which draws the cards in Compose (no web
+    view). Motion: a short slide and counting figures, a plain cut and
+    final figures under reduced motion; every card readable by a screen
+    reader. Home (web and app) shows a banner while a year is open, until
+    the end of January.
+78. **Together**, the household card: the total time of the viewer and
+    the friends whose stats scope lets the viewer see them, the artist
+    all of them played most, and the listening twin (the friend whose top
+    artists overlap the viewer's most). Nobody outside those scopes is
+    counted; with no such friend the card is skipped.
+79. **A summary image you share yourself.** The summary card as a PNG,
+    rendered on the server from its SVG with `resvg` (pure Rust): a
+    download on the web, the share sheet on the phone. Nothing is
+    published (decision 14); the person decides where it goes. It shows
+    only that person's own figures, never Together's.
+80. **"Save as playlist"** makes a private manual playlist "Top songs
+    {year}" from the year's top songs, once; pressing again opens it.
+    Never made automatically.
+
+Settled 2026-11-24 in phase 5 step 1 (the numbers):
+
+81. **Wrapped's numbers, as built.**
+    - `wrapped::wrapped(pool, viewer, viewer_libs, owner, year, tz)`:
+      `Ready(api::Wrapped)`, `NotEnough` (below 50 listens or 3 hours),
+      `NotYet` (the current year before 1 December) or `NotFound` (scope,
+      a future year, no account). `wrapped::years` lists the open years
+      that pass the minimum (from the day rollups, one query).
+    - Artists and albums ranked by time heard, songs by plays (5 each);
+      the top artist carries its most played song. Genres from the
+      catalog's `tracks.genres` of linked listens, case folded, a song's
+      time split evenly between its genres. New artists from
+      `listen_firsts`. Hours, streak (longest run of local days, the
+      latest on a tie), biggest day and totals from `stats_days` and the
+      log; the song on repeat needs 3 plays in one local day; front to
+      back from `album_done` (decision 56). Accents from the top albums'
+      covers the viewer may read. The pattern: the part of the day with
+      the most time (early bird 5 to 11, daytime 11 to 17, evening 17 to
+      22, night owl 22 to 5), a tie to the earlier part.
+    - Every query bounds the year with `make_timestamptz(year, 1, 1, 0,
+      0, 0, tz)`, so the year's edge follows `CDRACK_TIMEZONE` (tested
+      with Europe/Amsterdam at 23:30 and 00:30 around New Year).
+    - Speed: on `perf_pg` (four people, three years, 219,000 listens)
+      156 to 168 ms per person-year, the queries side by side; no
+      rollup per year needed.
+
+Settled 2026-11-24 in phase 5 step 2 (the web story):
+
+82. **Wrapped on the web, as built.**
+    - `/wrapped` (the latest open year, or a note on when one opens),
+      `/wrapped/{year}` (yours), `/wrapped/{year}/{id}` (someone's, by
+      their stats scope, else not found), `POST /wrapped/{year}/playlist`
+      (yours, an open year). Not enough and not yet are notes, not errors.
+    - One page of cards (`wrapped.html`): without JavaScript and at
+      `?all` they stack as the plain page. `app.js` makes the story: one
+      card at a time over the whole window, a progress bar, previous,
+      next and close buttons (in the markup, hidden until then), tap the
+      left third or the rest, swipe, arrow keys, space (not on a focused
+      button), Escape or close to the plain page in place. Focus moves to
+      each card's heading; cards are "n of m"; the shell behind is inert.
+      Figures count up, the cards slide; under reduced motion neither.
+      `.page`'s entrance animation is off while the story is open: its
+      filled translate made `main` the box a fixed element sits in.
+    - Cards in decision 75's order, each skipped when empty; accents
+      cycle through the top albums' (data-accent, applied by app.js under
+      the CSP). Dates read the American way ("Tuesday, June 10"); hours
+      24-hour as everywhere else.
+    - Charts: the clock (24 wedges from an inner ring, labels outside the
+      longest, SVG titles, a table); genres as a meter list (`<meter>`,
+      track a lighter step of the brand); web against phone as a thin
+      segmented bar with a 2px surface gap and a legend with shares. The
+      two categories are new tokens `--chart-web` (the reference
+      palette's blue) and `--chart-phone` (the brand, a step darker in
+      dark mode to stay in the lightness band), validated in both themes
+      on `--surface` with the dataviz script.
+    - "Save as playlist": "Top songs {year}", the year's 50 most played
+      songs the person may still play, kept in `wrapped_playlists`
+      (migration 0026); the button then opens it; deleting the playlist
+      lets the button make a new one. Two presses at once keep one.
+    - Home shows a banner while a year is announced (`wrapped::banner`:
+      December this year's, January last year's, when open and above the
+      minimum); the stats page links every open year.
+    - Checked in headless Chromium at 360 and 1280 px in both themes:
+      every card shown alone, focus, no overflow, Tab never reaches the
+      shell, tap, swipe, Escape, reduced motion, saving; no console
+      errors or CSP violations.
+
+Settled 2026-11-24 in phase 5 step 3 (Together and the image):
+
+83. **Together and the summary image, as built.**
+    - `wrapped::together(pool, viewer, year, tz)`, on the viewer's own
+      Wrapped only (`api::Wrapped::together`, `#[serde(default)]`):
+      accepted friends whose `stats_scope` is friends or everyone, not
+      disabled, with listening that year; nobody else is read (not
+      someone with scope everyone who is no friend). Total time includes
+      the viewer's; the shared artist is the one every one of them
+      played, most combined time; the twin has the most of the viewer's
+      top 20 artists (by time) among their own top 20, a tie to more
+      time on those, up to three named in the viewer's order. Names from
+      the viewer's rollup labels. The card says it counts only friends
+      who share their stats.
+    - The image: `wrapped_image::summary_svg` lays out the summary at
+      1080 by 1350 (4:5) and `summary_png` rasterizes it with resvg 0.50
+      (`text` only: no system fonts, no memory-mapped fonts, no raster
+      decoders), fonts embedded from `crates/server/assets/fonts`
+      (DejaVu Sans and Bold, the Bitstream Vera license beside them as
+      `LICENSE-DejaVu.txt`). Contents: the year, the owner's name, the
+      minutes, top 5 artists and songs (cut to 20 characters with an
+      ellipsis), listens, days, time, the top genre, "CDRack". No server
+      address, no covers, nothing of Together's. Text is XML-escaped.
+      The background mixes the top album's accent into the dark canvas
+      only as far as keeps both text colors at 4.5:1 or better (tested
+      with yellow, white, gray, dark blue). Scripts DejaVu lacks (CJK)
+      show as empty boxes.
+    - `GET /wrapped/{year}/summary.png`: your own open year only,
+      `attachment`, `private, no-store`, rendered off the async threads.
+      130 to 180 ms per request in a release build (the Wrapped
+      included). The summary card links it with `download` and
+      `hx-boost="false"`.
+
+Settled 2026-11-24 in phase 5 step 4 (the phone):
+
+84. **Wrapped in `/api/v1` and the client, as built.**
+    - `GET /api/v1/wrapped` (`WrappedYears`: open years and `announce`,
+      the year home shows now, from `wrapped::banner`), `GET
+      /api/v1/wrapped/{year}` (`api::Wrapped`; 404 `not_enough` or
+      `not_yet` with the web's sentence, shared as
+      `wrapped::not_enough_text` and `not_yet_text`, or `not_found`),
+      `GET /api/v1/wrapped/{year}/summary.png` (with the media routes: not
+      compressed, `private, no-store`), `POST /api/v1/wrapped/{year}/playlist`
+      (`WrappedSaved`). The account's own year only; `docs/api-v1.md`.
+    - `cdrack-client::wrapped`: `wrapped_years`, `wrapped` (a
+      `WrappedAnswer`: ready, or the note), `wrapped_image` (to a path the
+      app gives), `save_wrapped_playlist` (then the sync every playlist
+      change does). Nothing is stored. The FFI mirrors the contract as
+      records (a macro for the flat ones) and `WrappedAnswer` as an enum.
+    - Tested end to end in `client_pg.rs` (open years, a year, the notes,
+      a future year, the image, saving twice and the store following).
+
 ## Roadmap
 
 1. Phase 1 (planned, `docs/plan-phase-1.md`): workspace, core tag model and
@@ -1638,7 +1813,7 @@ Settled 2026-11-23 in phase 4 step 3 (`cdrack-client` and `cdrack-ffi`):
 4. Phase 4 (planned 2026-11-22, `docs/plan-phase-4.md`): Android app
    (pairing, downloads, cache, offline listens, data management),
    `cdrack-client` and `cdrack-ffi`.
-5. Phase 5: Wrapped.
+5. Phase 5 (planned 2026-11-24, `docs/plan-phase-5.md`): Wrapped.
 6. Maybe later: Subsonic door, ListenBrainz, external login providers.
 
 ## Invariants

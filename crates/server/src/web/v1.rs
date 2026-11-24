@@ -46,6 +46,9 @@ pub fn routes() -> Router<AppState> {
         .route("/api/v1/now-playing", post(now_playing))
         .route("/api/v1/lyrics/{id}", get(lyrics))
         .route("/api/v1/tracks/{id}/file/{quality}", get(file))
+        .route("/api/v1/wrapped", get(wrapped_years))
+        .route("/api/v1/wrapped/{year}", get(wrapped_year))
+        .route("/api/v1/wrapped/{year}/playlist", post(wrapped_playlist))
         .route("/api/v1/{*rest}", axum::routing::any(no_such))
         // Listen batches of 500 fit.
         .layer(axum::extract::DefaultBodyLimit::max(256 * 1024))
@@ -57,6 +60,7 @@ pub fn media_routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/tracks/{id}/stream/{quality}", get(stream))
         .route("/api/v1/art/{hash}/{size}", get(art))
+        .route("/api/v1/wrapped/{year}/summary.png", get(wrapped_image))
         .layer(middleware::from_fn(media_headers))
 }
 
@@ -505,6 +509,88 @@ async fn file(State(st): State<AppState>, Device(d): Device, Path((id, quality))
     match super::stream::file_info(&st, d.user.id, id, &quality).await {
         Ok(info) => Json(info).into_response(),
         Err(r) => r,
+    }
+}
+
+/// The years with a Wrapped open, and the one home announces (decisions
+/// 74 and 77). The phone shows its own Wrapped only.
+async fn wrapped_years(State(st): State<AppState>, Device(d): Device) -> Response {
+    let me = d.user.id;
+    let (years, announce) = tokio::join!(
+        crate::wrapped::years(&st.pool, me, me, &st.timezone),
+        crate::wrapped::banner(&st.pool, me, &st.timezone)
+    );
+    match (years, announce) {
+        (Ok(years), Ok(announce)) => Json(api::WrappedYears { years, announce }).into_response(),
+        (Err(e), _) | (_, Err(e)) => fail(e),
+    }
+}
+
+/// A year's Wrapped as `api::Wrapped`; a year too thin or not open yet is
+/// refused with `not_enough` or `not_yet` and the sentence the web shows.
+async fn wrapped_year(State(st): State<AppState>, Device(d): Device, Path(year): Path<i32>) -> Response {
+    use crate::wrapped::{self, Outcome};
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    match wrapped::wrapped(&st.pool, d.user.id, &libs, d.user.id, year, &st.timezone).await {
+        Ok(Outcome::Ready(w)) => Json(*w).into_response(),
+        Ok(Outcome::NotEnough { listens, ms }) => {
+            refuse(StatusCode::NOT_FOUND, "not_enough", &wrapped::not_enough_text(year, listens, ms))
+        }
+        Ok(Outcome::NotYet { .. }) => refuse(StatusCode::NOT_FOUND, "not_yet", wrapped::not_yet_text()),
+        Ok(Outcome::NotFound) => not_found("No Wrapped for that year."),
+        Err(e) => fail(e),
+    }
+}
+
+/// The summary image (decision 79): the phone's share sheet.
+async fn wrapped_image(State(st): State<AppState>, Device(d): Device, Path(year): Path<i32>) -> Response {
+    use crate::wrapped::{self, Outcome};
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    let w = match wrapped::wrapped(&st.pool, d.user.id, &libs, d.user.id, year, &st.timezone).await {
+        Ok(Outcome::Ready(w)) => w,
+        Ok(_) => return not_found("No Wrapped for that year."),
+        Err(e) => return fail(e),
+    };
+    match tokio::task::spawn_blocking(move || crate::wrapped_image::summary_png(&w)).await {
+        Ok(Ok(png)) => (
+            [
+                (axum::http::header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
+                (CACHE_CONTROL, HeaderValue::from_static("private, no-store")),
+            ],
+            png,
+        )
+            .into_response(),
+        Ok(Err(e)) => fail(e),
+        Err(e) => fail(e),
+    }
+}
+
+/// "Save as playlist" (decision 80); the phone syncs right after.
+async fn wrapped_playlist(State(st): State<AppState>, Device(d): Device, Path(year): Path<i32>) -> Response {
+    let me = d.user.id;
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, me).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    match crate::wrapped::years(&st.pool, me, me, &st.timezone).await {
+        Ok(y) if y.contains(&year) => {}
+        Ok(_) => return not_found("No Wrapped for that year."),
+        Err(e) => return fail(e),
+    }
+    match crate::wrapped::save_playlist(&st.pool, me, &libs, year, &st.timezone).await {
+        Ok(Some(id)) => Json(api::WrappedSaved { playlist: id }).into_response(),
+        Ok(None) => refuse(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "nothing_to_save",
+            "None of this year's songs can be played here any more.",
+        ),
+        Err(e) => fail(e),
     }
 }
 

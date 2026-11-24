@@ -69,6 +69,8 @@ struct HomePage {
     played: Vec<AlbumCard>,
     random: Vec<AlbumCard>,
     accent: Option<String>,
+    /// A Wrapped to announce (December and January).
+    wrapped: Option<i32>,
 }
 
 pub async fn home(State(st): State<AppState>, me: WebUser) -> Response {
@@ -76,13 +78,19 @@ pub async fn home(State(st): State<AppState>, me: WebUser) -> Response {
         Ok(l) => l,
         Err(r) => return r,
     };
-    let (recent, random, played) = tokio::join!(
+    let (recent, random, played, wrapped) = tokio::join!(
         browse::recently_added(&st.pool, &libs, 12),
         browse::random_albums(&st.pool, &libs, 12),
-        crate::listens::recently_played(&st.pool, me.user.id, &libs, 12)
+        crate::listens::recently_played(&st.pool, me.user.id, &libs, 12),
+        crate::wrapped::banner(&st.pool, me.user.id, &st.timezone)
     );
+    let wrapped = match wrapped {
+        Ok(w) => w,
+        Err(e) => return internal(e),
+    };
     match (recent, random, played) {
         (Ok(recent), Ok(random), Ok(played)) => render(&HomePage {
+            wrapped,
             nav: Nav::of(&me.user),
             greeting: format!("Hi, {}", me.user.display_name),
             has_libraries: !libs.is_empty(),

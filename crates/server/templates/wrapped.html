@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{%- import "_icons.html" as icons -%}
+{% block title %}Wrapped {{ w.year }} · CDRack{% endblock %}
+{% block content %}
+<div class="wrapped"{% if story %} data-story{% endif %} data-plain-href="{{ base }}?all">
+{%- if story %}
+<div class="wrapped-chrome" data-story-chrome hidden>
+  <ol class="wrapped-progress" aria-hidden="true"></ol>
+  <a class="icon-button" href="{{ base }}?all" data-story-leave aria-label="Leave the story">{% call icons::icon("close") %}{% endcall %}</a>
+</div>
+<div class="wrapped-steps" data-story-chrome hidden>
+  <button type="button" class="icon-button" data-story-step="-1" aria-label="Previous card">{% call icons::icon("previous") %}{% endcall %}</button>
+  <button type="button" class="icon-button" data-story-step="1" aria-label="Next card">{% call icons::icon("next") %}{% endcall %}</button>
+</div>
+{%- endif %}
+<header class="wrapped-head">
+  <p class="hero-kicker">Wrapped</p>
+  <h1>{% if mine %}Your {{ w.year }}{% else %}{{ w.owner }}'s {{ w.year }}{% endif %}</h1>
+  <p class="hint">{% if story %}<a href="{{ base }}?all" data-story-leave>Show as one page</a><a href="{{ base }}" data-story-replay hidden>Play as a story</a>{% else %}<a href="{{ base }}">Play as a story</a>{% endif %}
+    · <a href="{{ stats }}">{% if mine %}Your{% else %}Their{% endif %} stats</a>{% if !w.complete %} · Counted through {{ through }}; it keeps counting until the year ends.{% endif %}</p>
+</header>
+
+<section class="wrapped-card" data-accent="{{ self.accent(0) }}" aria-labelledby="wc-intro">
+  <p class="wrapped-kicker">Wrapped {{ w.year }}</p>
+  <h2 class="wrapped-title" id="wc-intro" tabindex="-1">{% if mine %}Your year in music{% else %}{{ w.owner }}'s year in music{% endif %}</h2>
+  <p class="wrapped-figure"><span aria-hidden="true" data-count="{{ minutes }}">{{ self.number(minutes) }}</span><span class="sr-text">{{ self.number(minutes) }}</span></p>
+  <p class="wrapped-figure-label">minutes of music</p>
+  <p class="wrapped-text">That is {{ time }}, over {{ self.number(w.totals.days) }} {% if w.totals.days == 1 %}day{% else %}days{% endif %} and {{ self.number(w.totals.listens) }} listens: {{ self.number(w.totals.songs) }} songs by {{ self.number(w.totals.artists) }} artists.</p>
+  {% if !w.complete %}<p class="wrapped-note">So far: counted through {{ through }}.</p>{% endif %}
+</section>
+
+{% if let Some(top) = w.top_artists.first() %}
+<section class="wrapped-card" data-accent="{{ self.accent(1) }}" aria-labelledby="wc-artist">
+  <p class="wrapped-kicker">{% if mine %}Your{% else %}Their{% endif %} top artist</p>
+  <h2 class="wrapped-title wrapped-name" id="wc-artist" tabindex="-1">{{ top.name }}</h2>
+  <p class="wrapped-text">{{ artists[0].figure }}, {{ top_artist_share }}% of {{ self.whose() }} listening this year.</p>
+  {% if let Some(song) = top.top_song %}<p class="wrapped-text">Most played: <strong>{{ song }}</strong>.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if artists.len() > 1 %}
+<section class="wrapped-card" data-accent="{{ self.accent(2) }}" aria-labelledby="wc-artists">
+  <p class="wrapped-kicker">By time heard</p>
+  <h2 class="wrapped-title" id="wc-artists" tabindex="-1">Top artists</h2>
+  <ol class="wrapped-list">{% for a in artists %}<li><span class="wrapped-rank" aria-hidden="true">{{ loop.index }}</span><span class="wrapped-main"><span class="wrapped-name">{{ a.name }}</span></span><span class="wrapped-num">{{ a.figure }}</span></li>{% endfor %}</ol>
+</section>
+{% endif %}
+
+{% if !songs.is_empty() %}
+<section class="wrapped-card" data-accent="{{ self.accent(3) }}" aria-labelledby="wc-songs">
+  <p class="wrapped-kicker">By plays</p>
+  <h2 class="wrapped-title" id="wc-songs" tabindex="-1">Top songs</h2>
+  <ol class="wrapped-list">{% for s in songs %}<li>
+    {% if let Some(id) = s.track_id %}<button type="button" class="top-play" data-play-tracks="{{ id }}" aria-label="Play {{ s.name }}">{% call icons::icon("play") %}{% endcall %}</button>{% else %}<span class="wrapped-rank" aria-hidden="true">{{ loop.index }}</span>{% endif %}
+    <span class="wrapped-main"><span class="wrapped-name">{{ s.name }}</span>{% if let Some(ar) = s.sub %}<span class="wrapped-sub">{{ ar }}</span>{% endif %}</span>
+    <span class="wrapped-num">{{ s.figure }}</span></li>{% endfor %}</ol>
+  {% if !play_all.is_empty() %}<p><button type="button" class="primary-button" data-play-tracks="{{ play_all }}">{% call icons::icon("play") %}{% endcall %}Play these</button></p>{% endif %}
+</section>
+{% endif %}
+
+{% if !albums.is_empty() %}
+<section class="wrapped-card" data-accent="{{ self.accent(4) }}" aria-labelledby="wc-albums">
+  <p class="wrapped-kicker">By time heard</p>
+  <h2 class="wrapped-title" id="wc-albums" tabindex="-1">Top albums</h2>
+  <ol class="wrapped-list">{% for a in albums %}<li>
+    {% if let Some(h) = a.cover %}<img class="wrapped-cover" src="/art/{{ h }}/256" alt="" width="256" height="256">{% else %}<span class="wrapped-cover" aria-hidden="true"></span>{% endif %}
+    <span class="wrapped-main">{% if let Some(id) = a.album_id %}<a class="wrapped-name" href="/albums/{{ id }}">{{ a.name }}</a>{% else %}<span class="wrapped-name">{{ a.name }}</span>{% endif %}{% if let Some(ar) = a.sub %}<span class="wrapped-sub">{{ ar }}</span>{% endif %}</span>
+    <span class="wrapped-num">{{ a.figure }}</span></li>{% endfor %}</ol>
+</section>
+{% endif %}
+
+{% if !genres.is_empty() %}
+<section class="wrapped-card" data-accent="{{ self.accent(5) }}" aria-labelledby="wc-genres">
+  <p class="wrapped-kicker">Share of {{ self.whose() }} listening</p>
+  <h2 class="wrapped-title" id="wc-genres" tabindex="-1">Top genres</h2>
+  <ol class="wrapped-meters wrapped-panel">{% for g in genres %}<li title="{{ g.title }}">
+    <span class="wrapped-name">{{ g.name }}</span>
+    <meter class="wrapped-meter" min="0" max="100" value="{{ g.width }}" aria-label="{{ g.title }}"></meter>
+    <span class="wrapped-num">{{ g.share }}</span></li>{% endfor %}</ol>
+</section>
+{% endif %}
+
+{% if w.new_artists.count > 0 %}
+<section class="wrapped-card" data-accent="{{ self.accent(6) }}" aria-labelledby="wc-new">
+  <p class="wrapped-kicker">New this year</p>
+  <h2 class="wrapped-title" id="wc-new" tabindex="-1"><span aria-hidden="true" data-count="{{ w.new_artists.count }}">{{ self.number(w.new_artists.count) }}</span><span class="sr-text">{{ self.number(w.new_artists.count) }}</span> new {% if w.new_artists.count == 1 %}artist{% else %}artists{% endif %}</h2>
+  <p class="wrapped-text">Heard for the first time in {{ w.year }}.{% if !new_artists.is_empty() %} Played most:{% endif %}</p>
+  {% if !new_artists.is_empty() %}<ol class="wrapped-list">{% for a in new_artists %}<li><span class="wrapped-rank" aria-hidden="true">{{ loop.index }}</span><span class="wrapped-main"><span class="wrapped-name">{{ a.name }}</span></span><span class="wrapped-num">{{ a.figure }}</span></li>{% endfor %}</ol>{% endif %}
+</section>
+{% endif %}
+
+<section class="wrapped-card" data-accent="{{ self.accent(7) }}" aria-labelledby="wc-when">
+  <p class="wrapped-kicker">When {% if mine %}you{% else %}they{% endif %} listen</p>
+  <h2 class="wrapped-title" id="wc-when" tabindex="-1">{{ pattern_name }}</h2>
+  <p class="wrapped-text">{{ pattern_text }}</p>
+  <figure class="wrapped-panel wrapped-clock">
+    <svg viewBox="-40 -22 320 284" role="img" aria-label="Time heard per hour of the day, as in the table below">
+      <circle class="clock-ring" cx="120" cy="120" r="40" vector-effect="non-scaling-stroke"/>
+      {% for wd in clock.wedges %}<path class="clock-wedge" d="{{ wd.path }}"><title>{{ wd.title }}</title></path>{% endfor %}
+      <text class="clock-label" x="120" y="8" text-anchor="middle">0:00</text>
+      <text class="clock-label" x="230" y="124">6:00</text>
+      <text class="clock-label" x="120" y="242" text-anchor="middle">12:00</text>
+      <text class="clock-label" x="10" y="124" text-anchor="end">18:00</text>
+    </svg>
+    <figcaption class="hint">{{ clock.peak }} Hours in this server's time zone.</figcaption>
+    <details class="chart-table"><summary>As a table</summary>
+      <table class="data-table"><thead><tr><th scope="col">Hour</th><th scope="col">Time</th></tr></thead>
+        <tbody>{% for (h, t) in clock.rows %}<tr><td>{{ h }}</td><td class="num">{{ t }}</td></tr>{% endfor %}</tbody></table>
+    </details>
+  </figure>
+</section>
+
+{% if let Some(d) = days %}
+<section class="wrapped-card" data-accent="{{ self.accent(8) }}" aria-labelledby="wc-days">
+  <p class="wrapped-kicker">Days to remember</p>
+  <h2 class="wrapped-title" id="wc-days" tabindex="-1">{% if mine %}Your{% else %}Their{% endif %} days</h2>
+  <dl class="wrapped-facts">
+    {% if let Some((date, t, n)) = d.biggest %}<div><dt>Biggest day</dt><dd><strong>{{ date }}</strong>: {{ t }}, {{ n }}.</dd></div>{% endif %}
+    {% if let Some((n, span)) = d.streak %}<div><dt>Longest streak</dt><dd><strong>{{ n }} days</strong> in a row, {{ span }}.</dd></div>{% endif %}
+    {% if let Some((title, artist, date, n, track)) = d.repeat %}<div><dt>On repeat</dt><dd>
+      {% if let Some(id) = track %}<button type="button" class="top-play" data-play-tracks="{{ id }}" aria-label="Play {{ title }}">{% call icons::icon("play") %}{% endcall %}</button>{% endif %}
+      <strong>{{ title }}</strong>{% if let Some(a) = artist %} by {{ a }}{% endif %}, {{ n }} times on {{ date }}.</dd></div>{% endif %}
+  </dl>
+</section>
+{% endif %}
+
+{% if w.front_to_back.times > 0 %}
+<section class="wrapped-card" data-accent="{{ self.accent(9) }}" aria-labelledby="wc-front">
+  <p class="wrapped-kicker">Start to finish</p>
+  <h2 class="wrapped-title" id="wc-front" tabindex="-1">Front to back</h2>
+  <p class="wrapped-text">{{ self.times(w.front_to_back.times) }} {% if mine %}you{% else %}they{% endif %} played an album from its first song to its last, nothing between: {{ self.number(w.front_to_back.albums) }} different {% if w.front_to_back.albums == 1 %}album{% else %}albums{% endif %}.</p>
+  {% if let Some(a) = front_top %}<ol class="wrapped-list"><li>
+    {% if let Some(h) = a.cover %}<img class="wrapped-cover" src="/art/{{ h }}/256" alt="" width="256" height="256">{% else %}<span class="wrapped-cover" aria-hidden="true"></span>{% endif %}
+    <span class="wrapped-main">{% if let Some(id) = a.album_id %}<a class="wrapped-name" href="/albums/{{ id }}">{{ a.name }}</a>{% else %}<span class="wrapped-name">{{ a.name }}</span>{% endif %}{% if let Some(ar) = a.sub %}<span class="wrapped-sub">{{ ar }}</span>{% endif %}</span>
+    <span class="wrapped-num">{{ a.figure }}</span></li></ol>{% endif %}
+</section>
+{% endif %}
+
+{% if !segments.is_empty() %}
+<section class="wrapped-card" data-accent="{{ self.accent(10) }}" aria-labelledby="wc-where">
+  <p class="wrapped-kicker">Where {% if mine %}you{% else %}they{% endif %} listened</p>
+  <h2 class="wrapped-title" id="wc-where" tabindex="-1">Web and phone</h2>
+  <div class="wrapped-panel">
+    <svg class="wrapped-split" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="{% for s in segments %}{{ s.name }} {{ s.share }}%{% if !loop.last %}, {% endif %}{% endfor %}">
+      {% for s in segments %}<rect class="{{s.class}}" x="{{ s.x }}" y="0" width="{{ s.width }}" height="8"><title>{{ s.name }}: {{ s.share }}%, {{ s.detail }}</title></rect>{% endfor %}
+      {% for s in segments %}{% if !loop.first %}<line class="split-gap" x1="{{ s.x }}" y1="0" x2="{{ s.x }}" y2="8" vector-effect="non-scaling-stroke"/>{% endif %}{% endfor %}
+    </svg>
+    <ul class="wrapped-legend">{% for s in segments %}<li><span class="legend-key {{s.class}}" aria-hidden="true"></span><span class="wrapped-name">{{ s.name }}</span> <strong>{{ s.share }}%</strong> <span class="wrapped-sub">{{ s.detail }}</span></li>{% endfor %}</ul>
+  </div>
+</section>
+{% endif %}
+
+{% if let Some(c) = compare %}
+<section class="wrapped-card" data-accent="{{ self.accent(11) }}" aria-labelledby="wc-compare">
+  <p class="wrapped-kicker">A year on</p>
+  <h2 class="wrapped-title" id="wc-compare" tabindex="-1">Against {{ w.year - 1 }}</h2>
+  <p class="wrapped-text">{{ c }}</p>
+</section>
+{% endif %}
+
+{% if let Some(t) = together %}
+<section class="wrapped-card" data-accent="{{ self.accent(12) }}" aria-labelledby="wc-together">
+  <p class="wrapped-kicker">Together</p>
+  <h2 class="wrapped-title" id="wc-together" tabindex="-1">{{ t.time }}</h2>
+  <p class="wrapped-text">of music between {{ t.who }} in {{ w.year }}, counting friends who share their stats with you.</p>
+  {% if let Some(s) = t.shared %}<p class="wrapped-text">{{ s }}</p>{% endif %}
+  {% if let Some((name, text)) = t.twin %}<dl class="wrapped-facts"><div><dt>Your listening twin</dt><dd><strong>{{ name }}</strong>. {{ text }}</dd></div></dl>{% endif %}
+</section>
+{% endif %}
+
+<section class="wrapped-card wrapped-summary" data-accent="{{ self.accent(0) }}" aria-labelledby="wc-summary">
+  <p class="wrapped-kicker">Wrapped {{ w.year }}</p>
+  <h2 class="wrapped-title" id="wc-summary" tabindex="-1">{% if mine %}Your{% else %}{{ w.owner }}'s{% endif %} {{ w.year }}</h2>
+  <p class="wrapped-summary-figure"><strong>{{ self.number(minutes) }}</strong> minutes · {{ self.number(w.totals.listens) }} listens</p>
+  <div class="wrapped-columns">
+    {% if !artists.is_empty() %}<div><h3>Top artists</h3><ol>{% for a in artists %}<li>{{ a.name }}</li>{% endfor %}</ol></div>{% endif %}
+    {% if !songs.is_empty() %}<div><h3>Top songs</h3><ol>{% for s in songs %}<li>{{ s.name }}</li>{% endfor %}</ol></div>{% endif %}
+  </div>
+  {% if mine %}<div class="wrapped-actions">{% if let Some(id) = saved %}<a class="primary-button" href="/playlists/{{ id }}">Open Top songs {{ w.year }}</a>{% else %}<form method="post" action="/wrapped/{{ w.year }}/playlist" class="inline-form"><button type="submit" class="primary-button">{% call icons::icon("playlist-add") %}{% endcall %}Save as playlist</button></form>{% endif %}
+    <a href="/wrapped/{{ w.year }}/summary.png" download="cdrack-wrapped-{{ w.year }}.png" hx-boost="false">Download as an image</a></div>
+  <p class="hint">The image shows only your own figures. Where it goes is up to you.</p>{% endif %}
+  <p class="hint">{% if story %}<span data-story-leave-group><a href="{{ base }}?all" data-story-leave>Show as one page</a> · </span>{% endif %}<a href="{{ stats }}">{% if mine %}Your{% else %}Their{% endif %} stats</a></p>
+</section>
+</div>
+{% endblock %}

@@ -9,6 +9,9 @@
     {% if !has_libraries %}<p class="hero-meta">Nothing to play yet.</p>{% else %}<p class="hero-meta"><a href="/liked">Liked songs and albums</a> · <a href="/playlists">Playlists</a></p>{% endif %}
   </div>
 </header>
+{% if let Some(y) = wrapped %}
+<a class="wrapped-banner" href="/wrapped/{{ y }}"><span class="hero-kicker">Wrapped</span><span class="wrapped-banner-title">Your {{ y }} in music is here</span><span class="hint">Your top artists, songs and albums, and how you listened.</span></a>
+{% endif %}
 {% if !has_libraries %}
 <p class="empty-state">No library is shared with you yet. Ask an admin to add you as a reader.</p>
 {% else %}

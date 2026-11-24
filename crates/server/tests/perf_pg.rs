@@ -278,6 +278,24 @@ async fn every_page_under_100ms_at_200k_tracks() {
         }
         report.push(format!("{:>7.1} ms  {p}", median.as_secs_f64() * 1000.0));
     }
+    // Wrapped (phase 5 step 1): last year for each person, under 500 ms.
+    let libs = cdrack_server::libraries::readable(&db.pool, user.id).await.unwrap();
+    let mut wrapped_worst = Duration::ZERO;
+    for who in &household {
+        let mut times = Vec::new();
+        for _ in 0..6 {
+            let t = Instant::now();
+            // Each their own (the others' stats are private).
+            let w = cdrack_server::wrapped::wrapped(&db.pool, *who, &libs, *who, year, "UTC").await.unwrap();
+            times.push(t.elapsed());
+            assert!(matches!(w, cdrack_server::wrapped::Outcome::Ready(_)), "{year} is ready: {w:?}");
+        }
+        // The first run warms up; the median of the other five.
+        times.remove(0);
+        times.sort();
+        println!("{:>7.1} ms  wrapped {year} for user {who}", times[2].as_secs_f64() * 1000.0);
+        wrapped_worst = wrapped_worst.max(times[2]);
+    }
     // CDRACK_PERF_KEEP=1 keeps the seeded database for EXPLAIN work.
     if std::env::var_os("CDRACK_PERF_KEEP").is_some() {
         println!("kept database {}", db.name);
@@ -285,6 +303,7 @@ async fn every_page_under_100ms_at_200k_tracks() {
         db.drop().await;
     }
     assert!(worst < Duration::from_millis(100), "slowest page {worst:?}:\n{}", report.join("\n"));
+    assert!(wrapped_worst < Duration::from_millis(500), "slowest Wrapped {wrapped_worst:?}");
     assert!(slow_text < Duration::from_millis(150), "slowest text-rule page {slow_text:?}");
 }
 

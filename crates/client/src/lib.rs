@@ -17,6 +17,7 @@ pub mod playlists;
 pub mod store;
 pub mod sync;
 pub mod tls;
+pub mod wrapped;
 
 use std::path::PathBuf;
 use std::sync::Mutex;

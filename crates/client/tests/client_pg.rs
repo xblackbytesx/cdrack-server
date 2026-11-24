@@ -399,3 +399,60 @@ fn set_partial(f: &Fx, track: i64, part: &std::path::Path, sha256: &str) {
 fn rusqlite_open(f: &Fx) -> rusqlite::Connection {
     rusqlite::Connection::open(f.base.join("sam/store.db")).unwrap()
 }
+
+/// Wrapped on the phone (phase 5 step 4): the open years, a year's cards,
+/// the notes for a thin or unopened year, the image, and "Save as
+/// playlist" arriving in the store.
+#[tokio::test]
+async fn wrapped() {
+    use cdrack_client::wrapped::WrappedAnswer;
+    let Some(f) = setup().await else { return };
+    let token = pair(&f, f.sam, "Pixel").await;
+    let c = client(&f, &token, "sam");
+    c.sync().await.unwrap();
+    // 2025: 60 listens of 4 minutes over the three songs (4 hours).
+    sqlx::query(
+        "INSERT INTO listens (user_id, track_id, album_id, client_id, started_at, played_ms, source, title, artist, album, \
+           album_artist, duration_ms) \
+         SELECT $1, t.id, t.album_id, gen_random_uuid(), timestamptz '2025-02-01 08:00+00' + i * interval '1 day', 240000, \
+           'android', t.title, t.artist, t.album, t.album_artist, 240000 \
+         FROM generate_series(0, 59) i JOIN tracks t ON t.title = (ARRAY['Wave', 'Wave', 'Tide', 'Ölmorgon'])[1 + i % 4]",
+    )
+    .bind(f.sam)
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+
+    let years = c.wrapped_years().await.unwrap();
+    assert_eq!(years.years, [2025]);
+    let w = match c.wrapped(2025).await.unwrap() {
+        WrappedAnswer::Ready(w) => w,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((w.totals.listens, w.totals.ms, w.owner.as_str()), (60, 240 * 60_000, "Sam"));
+    assert_eq!(w.top_songs[0].title, "Wave");
+    assert_eq!(w.sources[0].source, "android");
+    // A year with nothing: the note, not an error.
+    match c.wrapped(2024).await.unwrap() {
+        WrappedAnswer::Note { kind, message } => {
+            assert_eq!(kind, "not_enough");
+            assert!(message.contains("A Wrapped needs at least 50 listens"), "{message}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // A future year: not found, an error.
+    assert!(matches!(c.wrapped(2999).await, Err(ClientError::Server { status: 404, .. })));
+
+    // The image, written where the app asks.
+    let png = f.base.join("sam/cache/wrapped-2025.png");
+    c.wrapped_image(2025, &png).await.unwrap();
+    assert_eq!(&std::fs::read(&png).unwrap()[..4], b"\x89PNG");
+
+    // Save as playlist: in the store at once, the same one again.
+    let id = c.save_wrapped_playlist(2025).await.unwrap();
+    assert_eq!(c.save_wrapped_playlist(2025).await.unwrap(), id);
+    let p = c.playlist(id).unwrap().expect("in the store");
+    assert_eq!(p.name, "Top songs 2025");
+    assert_eq!(c.playlist_tracks(id).unwrap().len(), 3);
+    f.db.drop().await;
+}

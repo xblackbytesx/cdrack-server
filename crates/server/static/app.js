@@ -214,8 +214,169 @@ document.addEventListener("drop", async (ev) => {
   }
 });
 
+// Wrapped (phase 5 step 2, decision 77): the cards one at a time, full
+// screen. Without this (or at ?all) they stay a plain page. Tap the left
+// third or the right, swipe, arrow keys or space; Escape or the close
+// button leaves to the plain page in place. The shell behind is inert.
+// Figures count up unless reduced motion is asked for.
+let story = null;
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const numberText = (n) => n.toLocaleString("en-US");
+
+function countUp(card) {
+  for (const el of card.querySelectorAll("[data-count]")) {
+    const to = parseInt(el.dataset.count, 10);
+    if (!(to > 0) || reducedMotion()) continue;
+    const start = performance.now();
+    const frame = (now) => {
+      const p = Math.min(1, (now - start) / 900);
+      el.textContent = numberText(Math.round(to * (1 - Math.pow(1 - p, 3))));
+      if (p < 1 && story) requestAnimationFrame(frame);
+      else el.textContent = numberText(to);
+    };
+    el.textContent = "0";
+    requestAnimationFrame(frame);
+  }
+}
+
+function showCard(n, dir) {
+  if (!story) return;
+  const { cards, progress, prev, next } = story;
+  n = Math.max(0, Math.min(cards.length - 1, n));
+  cards.forEach((c, k) => {
+    c.hidden = k !== n;
+    c.classList.remove("is-entering", "is-entering-back");
+  });
+  const card = cards[n];
+  if (dir && !reducedMotion()) card.classList.add(dir > 0 ? "is-entering" : "is-entering-back");
+  [...progress.children].forEach((li, k) => li.toggleAttribute("data-seen", k <= n));
+  prev.disabled = n === 0;
+  next.disabled = n === cards.length - 1;
+  story.i = n;
+  countUp(card);
+  const title = card.querySelector(".wrapped-title");
+  if (title) title.focus({ preventScroll: true });
+}
+
+function startStory() {
+  const root = document.querySelector(".wrapped[data-story]");
+  if (!root || root.classList.contains("is-story")) return;
+  const cards = [...root.querySelectorAll(":scope > .wrapped-card")];
+  if (!cards.length) return;
+  const progress = root.querySelector(".wrapped-progress");
+  const prev = root.querySelector('[data-story-step="-1"]');
+  const next = root.querySelector('[data-story-step="1"]');
+  progress.replaceChildren(...cards.map(() => document.createElement("li")));
+  cards.forEach((c, k) => {
+    c.setAttribute("aria-roledescription", "card");
+    c.setAttribute("aria-label", `${k + 1} of ${cards.length}`);
+  });
+  for (const el of root.querySelectorAll("[data-story-chrome]")) el.hidden = false;
+  const behind = [...document.querySelectorAll(".app-shell > :not(main)")];
+  for (const el of behind) el.inert = true;
+  root.classList.add("is-story");
+  root.setAttribute("role", "region");
+  root.setAttribute("aria-roledescription", "story");
+  root.setAttribute("aria-label", document.title);
+  document.documentElement.dataset.storyOpen = "";
+  story = { root, cards, progress, prev, next, behind, i: 0, swipe: null, swallow: false };
+  showCard(0, 0);
+}
+
+function leaveStory() {
+  if (!story) return;
+  const { root, cards, behind } = story;
+  story = null;
+  root.classList.remove("is-story");
+  for (const attr of ["role", "aria-roledescription", "aria-label"]) root.removeAttribute(attr);
+  for (const c of cards) {
+    c.hidden = false;
+    c.classList.remove("is-entering", "is-entering-back");
+    c.removeAttribute("aria-roledescription");
+    c.removeAttribute("aria-label");
+  }
+  for (const el of root.querySelectorAll("[data-count]")) el.textContent = numberText(parseInt(el.dataset.count, 10) || 0);
+  for (const el of root.querySelectorAll("[data-story-chrome]")) el.hidden = true;
+  // The header now offers the story again instead of the plain page.
+  for (const el of root.querySelectorAll(".wrapped-head [data-story-leave], [data-story-leave-group]")) el.hidden = true;
+  for (const el of root.querySelectorAll("[data-story-replay]")) el.hidden = false;
+  for (const el of behind) el.inert = false;
+  delete document.documentElement.dataset.storyOpen;
+  root.removeAttribute("data-story");
+  history.replaceState(history.state, "", root.dataset.plainHref);
+  const head = root.querySelector(".wrapped-head h1");
+  if (head) {
+    head.tabIndex = -1;
+    head.focus();
+  }
+}
+
+/** After any swap: start a story the page asks for; let go of one that left. */
+function syncStory() {
+  if (story && !document.contains(story.root)) {
+    for (const el of story.behind) el.inert = false;
+    story = null;
+  }
+  if (!story) delete document.documentElement.dataset.storyOpen;
+  startStory();
+}
+
+document.addEventListener("click", (ev) => {
+  if (!story) return;
+  const t = ev.target instanceof Element ? ev.target : null;
+  if (!t || !story.root.contains(t)) return;
+  if (story.swallow) {
+    story.swallow = false;
+    return;
+  }
+  if (t.closest("[data-story-leave]")) {
+    ev.preventDefault();
+    return leaveStory();
+  }
+  const step = t.closest("[data-story-step]");
+  if (step) return showCard(story.i + parseInt(step.dataset.storyStep, 10), parseInt(step.dataset.storyStep, 10));
+  if (t.closest("a, button, summary, details, input, select, textarea, label, form")) return;
+  const back = ev.clientX < window.innerWidth / 3;
+  showCard(story.i + (back ? -1 : 1), back ? -1 : 1);
+});
+
+document.addEventListener("pointerdown", (ev) => {
+  if (story && story.root.contains(ev.target)) story.swipe = { x: ev.clientX, y: ev.clientY };
+});
+document.addEventListener("pointerup", (ev) => {
+  if (!story || !story.swipe) return;
+  const dx = ev.clientX - story.swipe.x;
+  const dy = ev.clientY - story.swipe.y;
+  story.swipe = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    story.swallow = true;
+    showCard(story.i + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (!story || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+  const t = ev.target instanceof Element ? ev.target : null;
+  if (t && t.closest("input, select, textarea")) return;
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    return leaveStory();
+  }
+  // Space on a focused button or link presses it instead.
+  if (ev.key === " " && t && t.closest("a, button, summary")) return;
+  const forward = ev.key === "ArrowRight" || ev.key === " " || ev.key === "PageDown";
+  const back = ev.key === "ArrowLeft" || ev.key === "PageUp";
+  if (forward || back) {
+    ev.preventDefault();
+    showCard(story.i + (forward ? 1 : -1), forward ? 1 : -1);
+  }
+});
+
 syncPage();
 syncSelecting();
+syncStory();
 document.addEventListener("htmx:afterSettle", syncPage);
 document.addEventListener("htmx:afterSettle", syncSelecting);
+document.addEventListener("htmx:afterSettle", syncStory);
+document.addEventListener("htmx:historyRestore", syncStory);
 document.addEventListener("htmx:historyRestore", syncPage);

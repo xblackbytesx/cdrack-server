@@ -22,7 +22,7 @@ struct Added {
 
 impl Client {
     /// The store catches up with a change just made on the server.
-    async fn follow(&self) {
+    pub(crate) async fn follow(&self) {
         // The change is made; a failure here only delays the store.
         let _ = self.sync().await;
     }

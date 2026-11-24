@@ -414,6 +414,203 @@ pub fn show_code(code: &str) -> String {
     if code.len() == CODE_LEN { format!("{}-{}", &code[..4], &code[4..]) } else { code.to_string() }
 }
 
+/// A person's Wrapped for one calendar year (decisions 74 to 80), as the
+/// web renders it and `GET /api/v1/wrapped/{year}` serves it. Times are
+/// milliseconds heard; dates are local (`CDRACK_TIMEZONE`) and ISO
+/// (`2026-03-14`). Lists are empty and options `None` when a card has
+/// too little to show; renderers skip those cards.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wrapped {
+    pub year: i32,
+    /// Whose year it is (their display name).
+    pub owner: String,
+    /// The year is over: the figures no longer change.
+    pub complete: bool,
+    /// The last local day counted (today while the year is open).
+    pub through: String,
+    pub totals: WrappedTotals,
+    /// By time heard, up to 5; the first carries its most played song.
+    pub top_artists: Vec<WrappedArtist>,
+    /// By plays, up to 5.
+    pub top_songs: Vec<WrappedSong>,
+    /// By time heard, up to 5.
+    pub top_albums: Vec<WrappedAlbum>,
+    /// By time heard, up to 5 (a song with several genres splits its time).
+    pub genres: Vec<WrappedGenre>,
+    pub new_artists: WrappedNew,
+    /// Time heard per local hour of the day, 0 to 23.
+    pub hours: Vec<i64>,
+    /// `early_bird` (5 to 11), `daytime` (11 to 17), `evening` (17 to 22)
+    /// or `night_owl` (22 to 5): where most listening falls.
+    pub pattern: String,
+    pub biggest_day: Option<WrappedDay>,
+    pub streak: Option<WrappedStreak>,
+    /// The song played most times in one day (at least 3).
+    pub on_repeat: Option<WrappedRepeat>,
+    pub front_to_back: WrappedFrontToBack,
+    /// Per client (`web`, `android`), most time first.
+    pub sources: Vec<WrappedSource>,
+    /// The year before, when it has listens.
+    pub last_year: Option<WrappedCompare>,
+    /// `#rrggbb` accents of the top albums (decision 17), for the cards'
+    /// colors; may be empty.
+    pub accents: Vec<String>,
+    /// The household card (decision 78): on the person's own Wrapped only,
+    /// when a friend counts.
+    #[serde(default)]
+    pub together: Option<WrappedTogether>,
+}
+
+/// Together (decision 78): the viewer and the friends whose stats scope
+/// lets the viewer see them and who listened this year; nobody else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedTogether {
+    /// The friends counted (display names), the viewer not included.
+    pub friends: Vec<String>,
+    /// Everyone's time heard this year, the viewer's included.
+    pub ms: i64,
+    /// The artist every one of them played, most time together.
+    pub shared_artist: Option<WrappedShared>,
+    /// The friend whose top artists overlap the viewer's most.
+    pub twin: Option<WrappedTwin>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedShared {
+    pub name: String,
+    pub ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedTwin {
+    pub name: String,
+    /// How many of the viewer's top artists (up to 20) the twin has in
+    /// theirs.
+    pub overlap: i64,
+    /// Up to three of them, the viewer's most played first.
+    pub artists: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedTotals {
+    pub listens: i64,
+    pub ms: i64,
+    pub days: i64,
+    pub artists: i64,
+    pub songs: i64,
+    pub albums: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedArtist {
+    pub name: String,
+    pub plays: i64,
+    pub ms: i64,
+    /// Their most played song this year (the top artist only).
+    pub top_song: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedSong {
+    pub title: String,
+    pub artist: Option<String>,
+    /// Set when the viewer may play it.
+    pub track_id: Option<i64>,
+    pub plays: i64,
+    pub ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedAlbum {
+    pub title: String,
+    pub artist: Option<String>,
+    /// Set when the viewer may read it: a link, a cover.
+    pub album_id: Option<i64>,
+    pub cover: Option<String>,
+    pub plays: i64,
+    pub ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedGenre {
+    pub name: String,
+    pub ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedNew {
+    /// Artists first heard this year.
+    pub count: i64,
+    /// Those played most, up to 5.
+    pub top: Vec<WrappedArtist>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedDay {
+    pub date: String,
+    pub plays: i64,
+    pub ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedStreak {
+    pub days: i64,
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedRepeat {
+    pub title: String,
+    pub artist: Option<String>,
+    pub track_id: Option<i64>,
+    pub date: String,
+    pub plays: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedFrontToBack {
+    /// Runs through an album, start to finish (decision 56's rule).
+    pub times: i64,
+    /// Different albums among them.
+    pub albums: i64,
+    /// The one finished most often.
+    pub top: Option<WrappedAlbum>,
+    /// How often that one was finished.
+    pub top_times: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedSource {
+    pub source: String,
+    pub plays: i64,
+    pub ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedCompare {
+    pub ms: i64,
+    pub listens: i64,
+    pub new_artists: i64,
+}
+
+/// `GET /api/v1/wrapped`: the years with a Wrapped open for this person,
+/// newest first, and the one home announces now (December and January,
+/// in the server's time zone; decision 77).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedYears {
+    pub years: Vec<i32>,
+    #[serde(default)]
+    pub announce: Option<i32>,
+}
+
+/// `POST /api/v1/wrapped/{year}/playlist`: the "Top songs {year}"
+/// playlist (decision 80), made now or before.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WrappedSaved {
+    pub playlist: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -135,6 +135,8 @@ struct StatsPage {
     /// The heat table: a row per day, the time per hour.
     heat_rows: Vec<(&'static str, Vec<String>)>,
     total_time: String,
+    /// The years with a Wrapped open (decision 77), as links.
+    wrapped: Vec<(i32, String)>,
 }
 
 impl StatsPage {
@@ -191,6 +193,16 @@ async fn show(st: &AppState, me: &WebUser, owner: i64, q: Q) -> Response {
             Err(e) => return internal(e),
         }
     };
+    let wrapped = match crate::wrapped::years(&st.pool, me.user.id, owner, &st.timezone).await {
+        Ok(y) => y
+            .into_iter()
+            .map(|y| {
+                let href = if owner == me.user.id { format!("/wrapped/{y}") } else { format!("/wrapped/{y}/{owner}") };
+                (y, href)
+            })
+            .collect(),
+        Err(e) => return internal(e),
+    };
     let mut periods: Vec<PeriodLink> = [Period::Week, Period::Month, Period::Year]
         .into_iter()
         .chain(d.years.iter().map(|y| Period::Calendar(*y)))
@@ -219,6 +231,7 @@ async fn show(st: &AppState, me: &WebUser, owner: i64, q: Q) -> Response {
         cells: heat_cells(&d),
         heat_rows,
         total_time: hours(d.totals.ms),
+        wrapped,
         d,
     })
 }

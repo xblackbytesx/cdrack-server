@@ -10,6 +10,7 @@
   </ul>
   <p class="stats-by">Tops by <a href="{{ self.by_link(false) }}"{% if !by_time %} aria-current="true"{% endif %}>plays</a> · <a href="{{ self.by_link(true) }}"{% if by_time %} aria-current="true"{% endif %}>time</a></p>
 </nav>
+{% if !wrapped.is_empty() %}<p class="stats-wrapped">Wrapped: {% for (y, href) in wrapped %}<a href="{{ href }}">{{ y }}</a>{% if !loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
 
 {% if d.totals.listens == 0 %}
 <p class="empty-state">No listens {% if period.key() == "all" %}yet{% else %}in this period{% endif %}. A song counts once it has played for half its length (or four minutes).</p>

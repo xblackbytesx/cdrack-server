@@ -29,6 +29,8 @@ pub mod throttle;
 pub mod transcode;
 pub mod walk;
 pub mod web;
+pub mod wrapped;
+pub mod wrapped_image;
 pub mod write;
 pub mod writeback;
 

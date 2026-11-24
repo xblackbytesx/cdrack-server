@@ -150,3 +150,30 @@ Up to 1000 changes a page (about 600 bytes each).
   the length and hash.
 - `GET /api/v1/art/{cover}/{256|512|1024}`: a JPEG; content-addressed,
   cache it forever.
+
+## Wrapped (0.6.0)
+
+The account's own year (decisions 74 to 83); computed on request, never
+stored, so it needs the server.
+
+- `GET /api/v1/wrapped`: `{ "years": [2025], "announce": 2026 | null }`,
+  the years with a Wrapped open (newest first) and the one home announces
+  now (December this year's, January last year's).
+- `GET /api/v1/wrapped/{year}`: the Wrapped: `year`, `owner`, `complete`,
+  `through` (ISO local date), `totals` (`listens`, `ms`, `days`,
+  `artists`, `songs`, `albums`), `top_artists` (by time; the first has
+  `top_song`), `top_songs` (by plays; `track_id` when playable),
+  `top_albums` (by time; `album_id` and `cover` when readable), `genres`,
+  `new_artists` (`count`, `top`), `hours` (24 times, local), `pattern`
+  (`early_bird`, `daytime`, `evening`, `night_owl`), `biggest_day`,
+  `streak`, `on_repeat`, `front_to_back`, `sources`, `last_year`,
+  `accents` (`#rrggbb`), `together` (`friends`, `ms`, `shared_artist`,
+  `twin`). Times in milliseconds. Absent or empty parts mean "skip that
+  card". Refused with 404 and `not_enough` or `not_yet` (the `message` is
+  the sentence to show), or `not_found`.
+- `GET /api/v1/wrapped/{year}/summary.png`: the summary image (1080 by
+  1350), the account's own figures only, for the share sheet; not cached.
+- `POST /api/v1/wrapped/{year}/playlist`: `{ "playlist": id }`, the
+  private "Top songs {year}" (made once; again, the same one). 422
+  `nothing_to_save` when none of the year's songs can be played. Sync
+  after it.

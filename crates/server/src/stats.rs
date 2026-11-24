@@ -482,6 +482,19 @@ pub fn hours(ms: i64) -> String {
     }
 }
 
+/// 12345 as "12,345".
+pub fn thousands(n: i64) -> String {
+    let s = n.abs().to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
 /// The chart's top: a round time at or above the tallest bar.
 pub fn nice_max_ms(max: i64) -> i64 {
     const MINUTES: [i64; 16] = [5, 10, 15, 30, 60, 120, 180, 240, 300, 600, 900, 1200, 1800, 3000, 6000, 12_000];

@@ -435,6 +435,142 @@ pub struct Lyrics {
     pub lines: Vec<LyricLine>,
 }
 
+// Wrapped (phase 5 step 4): `cdrack_core::api`'s Wrapped as records
+// (decisions 74 to 80). The flat ones by this macro, field for field.
+macro_rules! mirror {
+    ($name:ident { $($field:ident : $ty:ty),* $(,)? }) => {
+        #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+        pub struct $name {
+            $(pub $field: $ty),*
+        }
+        impl From<cdrack_core::api::$name> for $name {
+            fn from(x: cdrack_core::api::$name) -> Self {
+                Self { $($field: x.$field),* }
+            }
+        }
+    };
+}
+
+mirror!(WrappedTotals { listens: i64, ms: i64, days: i64, artists: i64, songs: i64, albums: i64 });
+mirror!(WrappedArtist { name: String, plays: i64, ms: i64, top_song: Option<String> });
+mirror!(WrappedSong { title: String, artist: Option<String>, track_id: Option<i64>, plays: i64, ms: i64 });
+mirror!(WrappedAlbum {
+    title: String,
+    artist: Option<String>,
+    album_id: Option<i64>,
+    cover: Option<String>,
+    plays: i64,
+    ms: i64,
+});
+mirror!(WrappedGenre { name: String, ms: i64 });
+mirror!(WrappedDay { date: String, plays: i64, ms: i64 });
+mirror!(WrappedStreak { days: i64, from: String, to: String });
+mirror!(WrappedRepeat { title: String, artist: Option<String>, track_id: Option<i64>, date: String, plays: i64 });
+mirror!(WrappedSource { source: String, plays: i64, ms: i64 });
+mirror!(WrappedCompare { ms: i64, listens: i64, new_artists: i64 });
+mirror!(WrappedShared { name: String, ms: i64 });
+mirror!(WrappedTwin { name: String, overlap: i64, artists: Vec<String> });
+mirror!(WrappedYears { years: Vec<i32>, announce: Option<i32> });
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WrappedNew {
+    pub count: i64,
+    pub top: Vec<WrappedArtist>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WrappedFrontToBack {
+    pub times: i64,
+    pub albums: i64,
+    pub top: Option<WrappedAlbum>,
+    pub top_times: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WrappedTogether {
+    pub friends: Vec<String>,
+    pub ms: i64,
+    pub shared_artist: Option<WrappedShared>,
+    pub twin: Option<WrappedTwin>,
+}
+
+/// A person's year (the contract's fields; see `docs/api-v1.md`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Wrapped {
+    pub year: i32,
+    pub owner: String,
+    pub complete: bool,
+    pub through: String,
+    pub totals: WrappedTotals,
+    pub top_artists: Vec<WrappedArtist>,
+    pub top_songs: Vec<WrappedSong>,
+    pub top_albums: Vec<WrappedAlbum>,
+    pub genres: Vec<WrappedGenre>,
+    pub new_artists: WrappedNew,
+    pub hours: Vec<i64>,
+    pub pattern: String,
+    pub biggest_day: Option<WrappedDay>,
+    pub streak: Option<WrappedStreak>,
+    pub on_repeat: Option<WrappedRepeat>,
+    pub front_to_back: WrappedFrontToBack,
+    pub sources: Vec<WrappedSource>,
+    pub last_year: Option<WrappedCompare>,
+    pub accents: Vec<String>,
+    pub together: Option<WrappedTogether>,
+}
+
+fn all<A, B: From<A>>(v: Vec<A>) -> Vec<B> {
+    v.into_iter().map(Into::into).collect()
+}
+
+impl From<cdrack_core::api::Wrapped> for Wrapped {
+    fn from(w: cdrack_core::api::Wrapped) -> Self {
+        Wrapped {
+            year: w.year,
+            owner: w.owner,
+            complete: w.complete,
+            through: w.through,
+            totals: w.totals.into(),
+            top_artists: all(w.top_artists),
+            top_songs: all(w.top_songs),
+            top_albums: all(w.top_albums),
+            genres: all(w.genres),
+            new_artists: WrappedNew { count: w.new_artists.count, top: all(w.new_artists.top) },
+            hours: w.hours,
+            pattern: w.pattern,
+            biggest_day: w.biggest_day.map(Into::into),
+            streak: w.streak.map(Into::into),
+            on_repeat: w.on_repeat.map(Into::into),
+            front_to_back: WrappedFrontToBack {
+                times: w.front_to_back.times,
+                albums: w.front_to_back.albums,
+                top: w.front_to_back.top.map(Into::into),
+                top_times: w.front_to_back.top_times,
+            },
+            sources: all(w.sources),
+            last_year: w.last_year.map(Into::into),
+            accents: w.accents,
+            together: w.together.map(|t| WrappedTogether {
+                friends: t.friends,
+                ms: t.ms,
+                shared_artist: t.shared_artist.map(Into::into),
+                twin: t.twin.map(Into::into),
+            }),
+        }
+    }
+}
+
+/// A year's Wrapped, or the note to show instead (`kind`: `not_enough`
+/// or `not_yet`).
+// A UniFFI variant carries its record by value (no Box across the
+// boundary); one answer per request, so the size does not matter.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum WrappedAnswer {
+    Ready { wrapped: Wrapped },
+    Note { kind: String, message: String },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FileInfo {
     pub quality: String,
@@ -706,6 +842,28 @@ impl CdrackClient {
             opus_samples: f.opus_samples,
             opus_padding: f.opus_padding,
         })
+    }
+
+    /// The years with a Wrapped open, and the one home announces now.
+    pub async fn wrapped_years(&self) -> Result<WrappedYears> {
+        Ok(self.inner.wrapped_years().await?.into())
+    }
+
+    pub async fn wrapped(&self, year: i32) -> Result<WrappedAnswer> {
+        Ok(match self.inner.wrapped(year).await? {
+            client::wrapped::WrappedAnswer::Ready(w) => WrappedAnswer::Ready { wrapped: (*w).into() },
+            client::wrapped::WrappedAnswer::Note { kind, message } => WrappedAnswer::Note { kind, message },
+        })
+    }
+
+    /// The summary image written to `path` (for the share sheet).
+    pub async fn wrapped_image(&self, year: i32, path: String) -> Result<()> {
+        Ok(self.inner.wrapped_image(year, std::path::Path::new(&path)).await?)
+    }
+
+    /// "Save as playlist": the playlist's id, the store synced after.
+    pub async fn save_wrapped_playlist(&self, year: i32) -> Result<i64> {
+        Ok(self.inner.save_wrapped_playlist(year).await?)
     }
 
     pub async fn search_online(&self, query: String) -> Result<Hits> {

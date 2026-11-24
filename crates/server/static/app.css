@@ -37,6 +37,10 @@
     --heat-3: oklch(0.63 0.155 38);
     --heat-4: oklch(0.72 0.17 38);
     --heat-5: oklch(0.81 0.14 38);
+    /* Two categories, Wrapped's web and phone (validated: dataviz checks,
+       both themes, on --surface; blue is the reference palette's slot 1). */
+    --chart-web: #3987e5;
+    --chart-phone: oklch(0.65 0.16 38);
     --text: oklch(0.965 0.004 280);
     --text-muted: oklch(0.74 0.012 280);
     --text-faint: oklch(0.57 0.012 280);
@@ -127,6 +131,8 @@
     --heat-3: oklch(0.595 0.16 38);
     --heat-4: oklch(0.52 0.155 38);
     --heat-5: oklch(0.445 0.135 38);
+    --chart-web: #2a78d6;
+    --chart-phone: oklch(0.6 0.18 36);
     --text: oklch(0.2 0.012 280);
     --text-muted: oklch(0.44 0.014 280);
     --text-faint: oklch(0.58 0.012 280);
@@ -159,6 +165,8 @@
       --heat-3: oklch(0.595 0.16 38);
       --heat-4: oklch(0.52 0.155 38);
       --heat-5: oklch(0.445 0.135 38);
+      --chart-web: #2a78d6;
+      --chart-phone: oklch(0.6 0.18 36);
       --text: oklch(0.2 0.012 280);
       --text-muted: oklch(0.44 0.014 280);
       --text-faint: oklch(0.58 0.012 280);
@@ -1043,4 +1051,107 @@
   .cover-strip img { display: block; width: 6rem; height: 6rem; object-fit: cover; border-radius: var(--radius-m); box-shadow: var(--shadow-raised); }
   .diff-tracks ul { margin: var(--space-3xs) 0 0; padding-inline-start: var(--space-s); }
   .diff-empty { color: var(--text-faint); font-style: italic; font-weight: var(--weight-regular); }
+
+  /* Wrapped (phase 5 step 2, decisions 75 and 77). Plain: cards stacked,
+     each washed with an album accent the way the album hero is (text
+     tokens on it). Story (.is-story, app.js): one card at a time, full
+     screen. Charts sit on --surface panels, where their colors were
+     validated. */
+  .wrapped { max-width: 52rem; }
+  .wrapped-head h1 { margin-block: var(--space-3xs) var(--space-2xs); }
+  .wrapped-card {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--accent-source) var(--accent-hero), var(--canvas)) 0%, var(--canvas) 100%);
+    border-radius: var(--radius-xl); padding: var(--space-l) var(--space-m); margin-block: var(--space-m);
+    display: flex; flex-direction: column; gap: var(--space-s);
+  }
+  .wrapped-card > * { margin: 0; }
+  .wrapped-kicker { font-size: var(--step--1); font-weight: var(--weight-bold); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+  .wrapped-title { font-size: var(--step-4); line-height: 1.05; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  /* Headings take focus only so a screen reader lands there. */
+  .wrapped-title:focus, .wrapped-head h1:focus { outline: none; }
+  .wrapped-figure { font-size: clamp(3.5rem, 14vw, 7rem); font-weight: var(--weight-bold); line-height: 1; letter-spacing: -0.03em; }
+  .wrapped-figure-label { font-size: var(--step-1); color: var(--text-muted); }
+  .wrapped-text { font-size: var(--step-1); max-width: 38rem; }
+  .wrapped-note { color: var(--text-muted); }
+  .wrapped .sr-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .wrapped-list { list-style: none; padding: 0; display: grid; gap: var(--space-2xs); }
+  .wrapped-list li { display: flex; align-items: center; gap: var(--space-xs); min-height: var(--tap); }
+  /* Play buttons a full tap target; ranks as wide, so rows align. */
+  .wrapped .top-play { flex: none; width: var(--tap); height: var(--tap); min-height: 0; }
+  .wrapped .primary-button { display: inline-flex; align-items: center; gap: var(--space-2xs); }
+  .wrapped-rank { flex: none; width: var(--tap); text-align: center; font-weight: var(--weight-bold); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .wrapped-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .wrapped-name { font-weight: var(--weight-bold); overflow-wrap: anywhere; }
+  .wrapped-sub { color: var(--text-muted); font-size: var(--step--1); }
+  .wrapped-num { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wrapped-cover { flex: none; display: block; width: 3.5rem; height: 3.5rem; border-radius: var(--radius-s); object-fit: cover; background: var(--surface-raised); }
+  .wrapped-panel { background: var(--surface); border-radius: var(--radius-l); padding: var(--space-s) var(--space-m); }
+  .wrapped-clock svg { display: block; width: min(100%, 17rem); margin-inline: auto; overflow: visible; }
+  .clock-ring { fill: none; stroke: var(--line); stroke-width: 1; }
+  .clock-wedge { fill: var(--brand); }
+  .clock-wedge:hover { fill: color-mix(in oklab, var(--brand) 80%, var(--text)); }
+  .clock-label { fill: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .wrapped-clock figcaption { margin-block-start: var(--space-2xs); text-align: center; }
+  /* A meter list: name, bar (data end rounded, track a lighter step of
+     the same hue), share. */
+  .wrapped-meters { list-style: none; display: grid; gap: var(--space-xs); }
+  .wrapped-meters li { display: grid; grid-template-columns: minmax(5rem, 10rem) 1fr 3rem; align-items: center; gap: var(--space-xs); }
+  .wrapped-meters .wrapped-num { text-align: end; }
+  .wrapped-meter { appearance: none; display: block; width: 100%; height: 12px; border: 0; border-radius: 4px; background: color-mix(in oklab, var(--brand) 22%, var(--surface)); }
+  .wrapped-meter::-webkit-meter-bar { background: color-mix(in oklab, var(--brand) 22%, var(--surface)); border: 0; border-radius: 4px; height: 12px; }
+  .wrapped-meter::-webkit-meter-optimum-value, .wrapped-meter::-webkit-meter-suboptimum-value { background: var(--brand); border-radius: 4px; }
+  .wrapped-meter::-moz-meter-bar { background: var(--brand); border-radius: 4px; }
+  /* Web against phone: a thin segmented bar, a 2px surface gap, a legend. */
+  .wrapped-split { display: block; width: 100%; height: 8px; border-radius: var(--radius-round); overflow: hidden; }
+  .seg-web { fill: var(--chart-web); }
+  .seg-phone { fill: var(--chart-phone); }
+  .split-gap { stroke: var(--surface); stroke-width: 2; }
+  .wrapped-legend { list-style: none; padding: 0; margin: var(--space-s) 0 0; display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-m); }
+  .wrapped-legend li { display: flex; align-items: baseline; gap: var(--space-3xs); flex-wrap: wrap; }
+  .legend-key { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 3px; align-self: center; }
+  .legend-key.seg-web { background: var(--chart-web); }
+  .legend-key.seg-phone { background: var(--chart-phone); }
+  .wrapped-facts { display: grid; gap: var(--space-s); }
+  .wrapped-facts dt { font-size: var(--step--1); font-weight: var(--weight-bold); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+  .wrapped-facts dd { margin: var(--space-3xs) 0 0; font-size: var(--step-1); }
+  .wrapped-facts .top-play { vertical-align: middle; margin-inline-end: var(--space-2xs); }
+  .wrapped-summary-figure { font-size: var(--step-2); }
+  .wrapped-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-m); }
+  .wrapped-columns h3 { margin: 0 0 var(--space-2xs); font-size: var(--step-0); color: var(--text-muted); }
+  .wrapped-columns ol { margin: 0; padding-inline-start: 1.4rem; display: grid; gap: var(--space-3xs); font-weight: var(--weight-medium); }
+  .wrapped-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
+  .wrapped-actions:empty { display: none; }
+  .wrapped-actions .inline-form { margin: 0; }
+  .wrapped-banner { display: grid; gap: var(--space-3xs); margin-block: var(--space-s) var(--space-m); padding: var(--space-m); border-radius: var(--radius-l); color: var(--text); text-decoration: none; background: linear-gradient(135deg, color-mix(in oklab, var(--brand) 38%, var(--surface)), var(--surface)); }
+  .wrapped-banner:hover { background: linear-gradient(135deg, color-mix(in oklab, var(--brand) 48%, var(--surface)), var(--surface)); }
+  .wrapped-banner-title { font-size: var(--step-2); font-weight: var(--weight-bold); }
+  .wrapped-banner .hint { margin: 0; }
+  .stats-wrapped { margin: 0 0 var(--space-s); }
+
+  /* The story: full screen over the shell (the music keeps playing). */
+  :root[data-story-open] body { overflow: hidden; }
+  /* The page's entrance animation stays applied (fill both), and an
+     animated translate makes .page the box a fixed element sits in: the
+     story would cover only the main column. Off while the story is open. */
+  :root[data-story-open] .page { animation: none; }
+  .wrapped.is-story { position: fixed; inset: 0; z-index: 30; max-width: none; background: var(--canvas); }
+  .wrapped.is-story .wrapped-head { display: none; }
+  .wrapped.is-story .wrapped-card {
+    position: absolute; inset: 0; margin: 0; border-radius: 0; overflow-y: auto; justify-content: safe center;
+    padding: calc(var(--space-2xl) + env(safe-area-inset-top)) clamp(var(--space-m), 8vw, var(--space-2xl)) calc(var(--space-2xl) + env(safe-area-inset-bottom));
+  }
+  .wrapped.is-story .wrapped-card > * { width: 100%; max-width: 40rem; margin-inline: auto; }
+  .wrapped.is-story .wrapped-card[hidden] { display: none; }
+  .wrapped.is-story .wrapped-card.is-entering { animation: wrapped-enter var(--duration-moderate) var(--ease-standard); }
+  .wrapped.is-story .wrapped-card.is-entering-back { animation: wrapped-enter-back var(--duration-moderate) var(--ease-standard); }
+  @keyframes wrapped-enter { from { transform: translateX(6%); opacity: 0; } }
+  @keyframes wrapped-enter-back { from { transform: translateX(-6%); opacity: 0; } }
+  .wrapped-chrome[hidden], .wrapped-steps[hidden] { display: none; }
+  .wrapped-chrome { position: absolute; inset: 0 0 auto 0; z-index: 1; display: flex; align-items: center; gap: var(--space-xs); padding: calc(var(--space-xs) + env(safe-area-inset-top)) var(--space-s) var(--space-xs); }
+  .wrapped-progress { flex: 1; display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
+  .wrapped-progress li { flex: 1; height: 4px; border-radius: var(--radius-round); background: color-mix(in oklab, var(--text) 25%, transparent); }
+  .wrapped-progress li[data-seen] { background: var(--text); }
+  .wrapped-steps { position: absolute; inset: auto 0 0 0; z-index: 1; display: flex; justify-content: space-between; padding: var(--space-xs) var(--space-s) calc(var(--space-xs) + env(safe-area-inset-bottom)); pointer-events: none; }
+  .wrapped-steps button { pointer-events: auto; }
+  .wrapped-steps button[disabled] { visibility: hidden; }
 }
