@@ -139,7 +139,13 @@ a week of household use.
 - `cdrack-ffi` (phase 4): UniFFI 0.32 bindings over the client (Kotlin
   package `nl.cdrack.ffi`, `uniffi.toml`), plus the JNI entry
   `nl.cdrack.ffi.Tls.init(context)` for the platform verifier
-  (`kotlin/nl/cdrack/ffi/Tls.kt`).
+  (`kotlin/nl/cdrack/ffi/Tls.kt`). Certificates: the app hands the
+  phone's trust store (`AndroidCAStore`) to `set_trust_roots` at start
+  and rustls verifies against it (`client::tls`); the platform verifier
+  is only the fallback when no roots are set (tests, desktop). Through
+  it, Android's revocation checker could fetch a revocation list during
+  the handshake and outlast the 15 s connect timeout (2026-11-24, the
+  first phone: http by IP paired, https by name timed out).
 
 ## Build and verify
 

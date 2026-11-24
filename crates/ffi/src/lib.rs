@@ -102,6 +102,14 @@ pub struct PollAnswer {
     pub me: Option<Me>,
 }
 
+/// Trust exactly these root certificates (DER), from the phone's trust
+/// store (`AndroidCAStore`), for every client made afterwards; call once
+/// at start, before any network call. Returns how many were kept.
+#[uniffi::export]
+pub fn set_trust_roots(certs: Vec<Vec<u8>>) -> u32 {
+    client::tls::set_roots(certs) as u32
+}
+
 /// Ask `server` for a pairing code to show.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn start_pairing(server: String, device_name: String) -> Result<PairingStarted> {

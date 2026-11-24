@@ -16,6 +16,7 @@ pub mod pairing;
 pub mod playlists;
 pub mod store;
 pub mod sync;
+pub mod tls;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -64,8 +65,25 @@ impl From<serde_json::Error> for ClientError {
 
 impl From<reqwest::Error> for ClientError {
     fn from(e: reqwest::Error) -> Self {
-        ClientError::Offline(e.to_string())
+        ClientError::Offline(chain(&e))
     }
+}
+
+/// The error and its causes: reqwest's own text ("error sending request
+/// for url ...") hides why (DNS, refused, certificate), which is in the
+/// source chain.
+pub(crate) fn chain(e: &dyn std::error::Error) -> String {
+    let mut text = e.to_string();
+    let mut source = e.source();
+    while let Some(cause) = source {
+        let next = cause.to_string();
+        if !text.ends_with(&next) {
+            text.push_str(": ");
+            text.push_str(&next);
+        }
+        source = cause.source();
+    }
+    text
 }
 
 /// Where a client keeps things.
@@ -99,7 +117,7 @@ impl Client {
             std::fs::create_dir_all(dir)?;
         }
         let db = store::open(&cfg.database)?;
-        let http = reqwest::Client::builder()
+        let http = tls::apply(reqwest::Client::builder())
             .user_agent(format!("CDRack-Android/{}", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(15))
             // Reads, not whole downloads: a stalled connection fails, a

@@ -9,7 +9,7 @@ use crate::{ClientError, Result, json};
 
 fn http() -> Result<reqwest::Client> {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    reqwest::Client::builder()
+    crate::tls::apply(reqwest::Client::builder())
         .user_agent(format!("CDRack-Android/{}", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(30))
