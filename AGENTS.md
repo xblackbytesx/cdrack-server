@@ -1,15 +1,16 @@
 # CDRack server: agent guide and decision register
 
 CDRack is a self-hosted music system for a household and its friends: a
-polished, opinionated player in the browser and (later) on Android, on top of a
+polished, opinionated player in the browser and on Android, on top of a
 server with strong organization, smart filtering, playlists, sharing, play
 stats and a deliberate metadata editor. Server and clients are built
 together so they fit seamlessly.
 
 This repo holds the shared core, the server (scanner, catalog, streaming,
-the web app, the API) and later the FFI crate the Android app runs the core
-through. The Android app will live in `/workspace/cdrack` (its own
-`AGENTS.md`). This file is the contract for both repos.
+the web app, the API), and the client and FFI crates the Android app runs
+the core through. The Android app lives in its own repo,
+[cdrack](https://github.com/xblackbytesx/cdrack), with its own `AGENTS.md`
+(app decisions A1 and up). This file is the contract for both repos.
 
 Record decisions here when they are made, with the date and the reason, and
 keep it true to the code: mark what is planned as planned. Never use em
@@ -17,93 +18,30 @@ dashes. The phase 1 plan is `docs/plan-phase-1.md`.
 
 ## Status
 
-2026-11-20: contract and phase 1 plan written. Spikes S1 (tags and
-identity) and S2 (player island) run the same day, the S2 check repeated
-by the owner in Zen; outcomes are decisions 22 to 25. Spike code deleted.
-Phase 1 step 1 (workspace) built: `core` and `server` crates, the server
-answers `/healthz`, runs migrations, checks that the cache dir takes a
-write; Makefile, docker, deploy example, CI and release workflows. Step 2
-(core) built: tag bag, effective track, album grouping with discs and
-issues, audio identity and the scanner's ladder (decisions 26 to 28).
-Step 3 (scanner and catalog) built: catalog schema, polled scans with
-the ladder, album regrouping, artists, covers with accents, the
-`library`, `scan` and `report` commands (decision 29). Waiting on the
-owner: run `report` on the real library. Step 4 (accounts, libraries,
-admin pages) built (decision 30). Step 5 (design system and shell) built
-(decision 31). Step 6 (browse and search) built (decision 32). Step 7
-(streaming) built (decision 33). Step 8 (the web player) built (decision
-34); the owner confirmed smooth playback in Zen after the 0:45 fix. Mixed formats in one queue (44.1/16, 48/24, 44.1/16 as one tone) verified gapless in Chromium: the per-track init segment switches the SourceBuffer without a gap or click. Step 9
-(deploy and hand-off) prepared: the operator guide, the repo README with
-screenshots of a made-up library, `.dockerignore`, the local image stack
-ready for `make up`. Releases build on GitHub since the public release
-(decision 88): `.github/workflows/ci.yml` on every push, and a `vX.Y.Z`
-tag runs `release.yml` (lint, tests with Postgres and ffmpeg, then an
-amd64 and arm64 image pushed to `ghcr.io/xblackbytesx/cdrack-server` and
-a GitHub release); `deploy/` pulls that image. v0.1.0 tagged and
-deployed on the owner's NAS 2026-11-21 (privacybox `apps/cdrack`, behind
-Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`; step 0
-(spikes S3 and S4) done 2026-11-21, decisions 35 and 36; step 1
-(overlay and effective tags) built, decision 37; step 2 (changesets,
-apply, history, revert) built, decision 38; step 3 (the editor, covers
-included) built, decision 39; step 4 (issues, relink, purge) built,
-decision 40; step 5 (write to files and the leftover cleanup) built,
-decision 41. Step 6 (the ReplayGain job) built, decision 42; step 7
-(lyrics) built, decision 43. Step 8: v0.2.1 prepared 2026-11-21 (v0.2.0's CI run failed on a test
-that assumed a non-root user; no image was published; version,
-deploy guide, README, privacybox `apps/cdrack` staged with the new
-switches). Phase 2 closes on the owner's exit criteria in the plan. Phase 3
-planned 2026-11-22 in `docs/plan-phase-3.md` (listens, likes, playlists,
-friends, smart playlists, Last.fm, stats); step 0 settled the same day
-(decisions 44 to 49); step 1 (the listen log) built, decision 50; step 2 (likes) built,
-decision 51; step 3 (manual playlists) built, decision 52. v0.3.0 prepared
-2026-11-22 with steps 1 to 3 (the listen log fills only once deployed);
-the phase ends with v0.4.0. Step 4 (friends and sharing) built, decision
-53; step 5 (smart playlists) built, decision 54; step 6 (Last.fm) built,
-decision 55, tested against a stand-in (the real one is the owner's);
-step 7 (the stats dashboard) built, decision 56. Step 8: v0.4.0
-prepared 2026-11-22 (version, README, deploy guide, privacybox
-`apps/cdrack` staged with `TIMEZONE` and the Last.fm settings); phase 3
-closes on the owner's exit criteria in the plan. Phase 4 (the Android
-app) planned 2026-11-22 in `docs/plan-phase-4.md`; step 0 settled
-(decisions 57 to 70) with spike S5, in the sandbox and in three rounds
-on the owner's phone; Opus's last fix is confirmed in step 5. Step 1
-(devices and pairing on the server) built, decision 71. Step 2 (sync,
-streams and downloads on the server) built, decision 72. Step 3
-(`cdrack-client` and `cdrack-ffi`) built, decision 73. Step 4 (the app's
-skeleton in `/workspace/cdrack`, its own `AGENTS.md` with app decisions
-A1 to A8) built 2026-11-23: `make android-core` here builds its input into
-`dist/`. Step 5 (playback, app decisions A9 to A14) built 2026-11-24; the
-Opus padding is trimmed by the app's own sink at the end of each track
-(A11), amending decision 57's plan; gapless on the phone is the owner's to
-hear. Step 6 (browsing, app decisions A15 to A18) built 2026-11-24:
-`/api/v1` gained playlist rename and delete (owner only, as on the web)
-and `GET /api/v1/recent` (jump back in). Step 7 (downloads and offline,
-app decisions A19 to A22) built 2026-11-24: the client gained per-target
-progress, failures, remove-all and a downloaded-only filter for offline
-browsing. Step 8 prepared 2026-11-24: version 0.5.0, the deploy guide's
-Phones section, the app pinned to `v0.5.0`; the tags (server first) and
-phase 4's exit criteria are the owner's. The first phone (Android 17)
-paired after two app fixes: the local network permission (app A23) and
-certificates checked against the phone's trust store (`client::tls`, app
-A24). Phase 5 (Wrapped) planned 2026-11-24 in `docs/plan-phase-5.md`;
-step 0 settled the same day (decisions 74 to 80); step 1 (the numbers)
-step 2 (the web story) and step 3 (Together, the summary image) built the
-same day (decisions 81 to 83); step 4 (the phone) the same day
-(decision 84, app A25); step 5 prepared 2026-11-25: version 0.6.0, the
-app 0.2.0 pinned to `v0.6.0`. The tags (server first) and phase 5's exit
-criteria are the owner's. 2026-11-25: 0.7.0 prepared: cover files from
-"Write to files" (decision 85), the lyrics lookups page (decision 86) and
-the client's `credits()` for now playing's links (app A28); the app is
-pinned to `v0.7.0`. 0.7.1 prepared the same day: `.lrc` files from the
-write page (decision 87); the app needs nothing from it. v0.1.1 fixed the
-first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
-library report reviewed, multi-disc albums grouped or listed for phase 2,
-a week of household use.
+Version 0.7.1. Built in five phases, each planned in `docs/`:
 
-## Architecture (planned)
+1. Browse and play: scanner, catalog, accounts, the design system, search,
+   streaming and the gapless web player (decisions 1 to 34).
+2. The metadata editor: the overlay, changesets, issues, writing to files
+   with undo, ReplayGain measuring and lyrics (decisions 35 to 43).
+3. Listening: the listen log, likes, playlists, friends and sharing, smart
+   playlists, Last.fm and the stats dashboard (decisions 44 to 56).
+4. The Android app: devices and pairing, sync, streams and downloads for
+   phones, and the `cdrack-client` and `cdrack-ffi` crates (decisions 57
+   to 73, app decisions A1 to A24).
+5. The yearly review on the web and the phone (decisions 74 to 84).
+
+Since then: cover files and `.lrc` files from "Write to files", the
+lyrics lookups page (decisions 85 to 87), and the public release under
+the AGPL with CI on GitHub and the demo library (decision 88). Releases:
+`.github/workflows/ci.yml` runs on every push, and a `vX.Y.Z` tag runs
+`release.yml` (lint, tests with Postgres and ffmpeg, an amd64 and arm64
+image on `ghcr.io/xblackbytesx/cdrack-server`, and a GitHub release).
+
+## Architecture
 
 ```
-            browser (HTMX shell + player island)        Android (later)
+            browser (HTMX shell + player island)        Android app
                          |  in-process                        |  HTTP API + device token
                          v                                    v
    +---------------------------- cdrack-server ------------------------------+
@@ -369,12 +307,12 @@ Settled 2026-11-20 by the spikes:
     which the server sends with the track. The server delivers FLAC as
     fragmented MP4 by stream copy (no re-encode, originals untouched).
     Measured with a continuous tone split over two files, in Chromium 159
-    (sandbox) and Zen on Firefox 160 (owner's desktop): MSE with FLAC in
+    (sandbox) and Firefox 160: MSE with FLAC in
     fMP4 is sample-exact (no gap, no click) and streams in both; two
     `<audio>` elements leave a 7 to 14 ms gap; decoding whole tracks with
     Web Audio is sample-exact for FLAC but holds about 200 MB of samples
     per 10 minutes of music, so it is not the engine. Browsers without
-    FLAC-in-MP4 MSE fall back to two elements (not gapless). Zen reports no
+    FLAC-in-MP4 MSE fall back to two elements (not gapless). Firefox reports no
     MSE support for `audio/mpeg`, which does not matter: MP3 is never fed
     to MSE as MP3 (below).
     Open, not settled by the spike:
@@ -385,7 +323,7 @@ Settled 2026-11-20 by the spikes:
       test file, not the engine; verify in step 7 with the image's ffmpeg
       and real LAME files before calling MP3 gapless. Settled in step 7:
       exact (decision 33).
-    - Opus on the web is not gapless: Chromium clicks at the boundary, Zen
+    - Opus on the web is not gapless: Chromium clicks at the boundary, Firefox
       clicks repeatedly there (WebM and fMP4 alike). The web player
       defaults to Original; Opus and MP3 320 stay selectable as data
       savers, labeled as not gapless in the web player. Android plays Opus
@@ -522,7 +460,7 @@ Settled 2026-11-20 in step 3 (scanner and catalog):
         name without the extension and a leading track number (`01 - `,
         `1-03. `). Stored as the track's title; the report still counts the
         tag as missing.
-      - The owner's first scan on the NAS failed: "unsupported Unicode
+      - The first scan of a real library failed: "unsupported Unicode
         escape sequence". ID3v2.4 separates values with NUL and some
         taggers pad with it; Postgres refuses NUL in jsonb. The probe now
         stores each NUL-separated part as its own entry under the same key
@@ -725,7 +663,7 @@ Settled 2026-11-21 in step 8 (the web player):
       Seeking outside the buffer restarts the track at that point.
       Appends go in 512 KB slices with the budget checked before each, and
       the 45 s are also capped at 8 MB (hi-res FLAC keeps about 21 s). Found
-      by the owner in Zen, 2026-11-21: every track stopped at 0:45. The
+      in Firefox, 2026-11-21: every track stopped at 0:45. The
       budget was only checked between downloaded chunks, and a browser may
       hand over the rest of a track in one chunk after a pause; one append
       larger than the SourceBuffer quota can never fit. Chromium accepted
@@ -811,7 +749,7 @@ Settled 2026-11-21 by the phase 2 spikes (S3 and S4):
     On an inter-sample peak (a sine at a quarter of the rate, true peak
     -3.10 dBFS by construction) ebur128 reads -2.99 and FFmpeg -2.50:
     ebur128 is the port of libebur128, which rsgain uses, so values match
-    rsgain. Speed on one core of a Ryzen 5 3500U, 5-minute tracks: FLAC
+    rsgain. Speed on one core of a 2019 laptop CPU, 5-minute tracks: FLAC
     16/44.1 at 414x realtime with true peak (731x without), 24/96 at 197x
     (323x). The library (about 800 hours) is about 2 hours of one core, so
     the job measures true peak. Gain = -18 LUFS minus the integrated
@@ -1368,7 +1306,7 @@ S5 in the sandbox; the phone's half of S5 is pending):
     and its padding; Ogg Opus gives its pre-skip. Media3 fades in the
     first ~23 ms after playback starts (not at track boundaries). With
     float output off, 24-bit audio reaches the device as 16-bit; with it
-    on, exact: the app turns float output on. On the owner's Pixel 10
+    on, exact: the app turns float output on. On a Pixel 10
     Pro (Android 17, a spike APK measuring what is written to the audio
     track), round 1: FLAC 16 and 24 bit sample-exact, one audio track
     across the boundary, ReplayGain switching at the exact sample. MP3
@@ -1553,7 +1491,7 @@ Settled 2026-11-23 in phase 4 step 2 (sync, streams and downloads):
       the slowest 39 ms, 130 MB, 6 s in all; after one album's edit one
       page of 11 changes (6 KB, 10 ms). Recomputing costs about 0.1 ms a
       row in the background (25 s at 200,000 tracks, 1 to 2 s for the
-      household's 12,000): a scan or an edit regroups the whole library and
+      typical household's 10,000): a scan or an edit regroups the whole library and
       rewrites every artist link, so every payload is rebuilt to find the
       few that changed. Pages first built payloads per request (159 ms);
       storing them fixed it.

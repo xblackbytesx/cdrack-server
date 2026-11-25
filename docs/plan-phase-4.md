@@ -10,7 +10,7 @@ network, and the app shows what it stores and lets you cap it.
 
 The contract is `AGENTS.md` (decisions 1, 2, 3, 10, 12, 13, 16 and 17
 cover this phase; the crates `cdrack-client` and `cdrack-ffi` are planned
-there); this plan does not override it. The app lives in `/workspace/cdrack`
+there); this plan does not override it. The app lives in its own repo, `cdrack`,
 with its own `AGENTS.md`; this repo's `AGENTS.md` stays the contract for
 both.
 
@@ -60,7 +60,7 @@ iOS. A Subsonic door (decision 3).
    and the phone asks for everything after the last number it has.
    Browsing is local (instant, and the same online and offline); search
    asks the server when online (typo tolerance, decision 32) and the
-   local store when offline. The household library (about 12,000 tracks)
+   local store when offline. A household library (around ten thousand tracks)
    is a few MB; the perf test checks a first sync at 200,000 tracks.
    Losing a grant removes that library from the phone at the next sync,
    downloads included. The alternative, browsing the server live and
@@ -150,7 +150,7 @@ the decoded originals, as S2 did for the browser:
   next track, peak limit holds.
 - The server's Opus and MP3 transcodes, as downloaded and as streamed.
 
-Then a spike APK for the owner's phone plays the S2 sweep split across two
+Then a spike APK for a real phone plays the S2 sweep split across two
 tracks; the owner listens for a click. Decisions 1 and 2 are settled on
 the result; if Media3 cannot be made sample-exact for a format, that
 format plays with a labeled gap on Android, as Opus does on the web.
@@ -158,7 +158,7 @@ format plays with a labeled gap on Android, as Opus does on the web.
 ## Step 0: settle the decisions above
 
 **Settled 2026-11-22** (decisions 57 to 70) with S5 in the sandbox and
-three rounds on the owner's Pixel 10 Pro: FLAC, MP3 and ReplayGain exact;
+three rounds on a Pixel 10 Pro: FLAC, MP3 and ReplayGain exact;
 Opus off by one decoder buffer, fixed and confirmed in step 5 (decision
 57). S5 also found that the
 server's piped transcodes lose the MP3 gapless header and the WebM
@@ -212,7 +212,7 @@ answers to the questions at the end and S5's results.
   tests), including interrupted downloads, revoked tokens, a grant removed
   mid-download, and a queue of offline listens arriving out of order.
 
-## Step 4: the app's skeleton (`/workspace/cdrack`)
+## Step 4: the app's skeleton (the `cdrack` repo)
 
 - Repo, `AGENTS.md`, Gradle with the Rust library built by `cargo-ndk`,
   Compose, the CDRack theme tokens, CI building a debug APK on every push
@@ -236,7 +236,7 @@ answers to the questions at the end and S5's results.
   configure, Opus end padding from the server (the last packet's samples
   past the final granule, sent with the track) handed to Media3's
   trimmer, and a repeated equal configure for the same track not
-  forwarded. Confirmed on the owner's phone with Opus from the server
+  forwarded. Confirmed on a real phone with Opus from the server
   before Opus is called gapless; the spike's harness
   (`spikes/s5`, git-ignored) can measure it. Built 2026-11-24 with the
   trim in the app's own sink instead (app decision A11).
@@ -273,13 +273,11 @@ answers to the questions at the end and S5's results.
 **Prepared 2026-11-24**: version 0.5.0; the README's feature list; the
 deploy guide's Phones section (Obtainium, pairing, addresses, removing a
 phone) and the 0.5.0 upgrade note; the app's `cdrackCoreRef` pinned to
-`v0.5.0` and its README; privacybox's `docs/cdrack.md` gains the phone,
-staged. The tags (server first: the app's CI builds the core from
+`v0.5.0` and its README. The tags (server first: the app's CI builds the core from
 `v0.5.0`), the CI runs and the exit criteria are the owner's.
 
 - Server `v0.5.0` with `/api/v1`; app `v0.1.0` APK on the release;
-  install and pairing in the deploy guide and in privacybox's
-  `docs/cdrack.md`.
+  install and pairing in the deploy guide.
 - Exit criteria: each household phone paired; a week of use with at
   least one day offline (a trip, airplane mode); gapless heard right on
   a live album; listens from the phones in the log and on Last.fm;

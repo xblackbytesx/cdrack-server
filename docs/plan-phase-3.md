@@ -179,13 +179,12 @@ by triggers; the time zone is the server's (`CDRACK_TIMEZONE`).
 
 **Prepared 2026-11-22**: version 0.4.0, the README's feature list, the
 deploy guide (Last.fm, `CDRACK_PUBLIC_URL`, `CDRACK_TIMEZONE`, the first
-start building the stats); privacybox's `apps/cdrack` passes `TIMEZONE`,
-the Last.fm key and secret and its own address, staged. The tag, the CI
+start building the stats). The tag, the CI
 run and the exit criteria are the owner's.
 
 - `v0.4.0` (v0.3.0 went out after step 3, 2026-11-22, so the listen log
   starts filling early); the deploy guide gains the Last.fm settings and
-  `CDRACK_PUBLIC_URL`; privacybox's `apps/cdrack` passes them.
+  `CDRACK_PUBLIC_URL`.
 - Exit criteria: the household listens for a week and the log matches
   what was played; each person who wants it sees scrobbles on Last.fm;
   playlists are made, shared and edited together; the dashboard reads

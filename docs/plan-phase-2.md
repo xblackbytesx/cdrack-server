@@ -208,7 +208,7 @@ is missing). FLAC and MP3 only, as S3 settled.
 **Done 2026-11-21** (decision 42).
 
 - A jobs table and one background runner: at most `CDRACK_JOB_WORKERS`
-  (default 1, the NAS also serves music) decodes at a time, at low
+  (default 1, the server also streams music) decodes at a time, at low
   priority, resumable after a restart, progress on the library page.
 - Per album (all discs, decision 21) and per track: ReplayGain 2.0 gain
   against -18 LUFS and the peak (true or sample peak, as S4 shows is
@@ -239,14 +239,13 @@ lyrics page (linked from the player), not in the batch editor.
 ## Step 8: release and hand-off
 
 **Prepared 2026-11-21**: the version is 0.2.0; the deploy guide covers
-writing to files, ReplayGain measuring and LRCLIB; privacybox's
-`apps/cdrack` passes the new switches (`CDRACK_MUSIC_READ_ONLY`,
-`CDRACK_ALLOW_FILE_WRITES`, `CDRACK_JOB_WORKERS`, `CDRACK_LRCLIB`), staged
-for the owner. Waiting on the tag and the exit criteria below.
+writing to files, ReplayGain measuring and LRCLIB, with the new switches
+(`CDRACK_MUSIC_READ_ONLY`, `CDRACK_ALLOW_FILE_WRITES`, `CDRACK_JOB_WORKERS`,
+`CDRACK_LRCLIB`). Waiting on the tag and the exit criteria below.
 
 - `v0.2.0`, the operator guide's new section (writes: the read-write
   mount, the switch, the journal; the job worker setting; the LRCLIB
-  switch), and the privacybox `apps/cdrack` env example.
+  switch), and the env example.
 - Exit criteria: the owner fixes the report's issues through the editor,
   writes a test album back and reverts it, ReplayGain covers the whole
   library, lyrics show for the albums that have them.

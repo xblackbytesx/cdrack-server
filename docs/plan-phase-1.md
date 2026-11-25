@@ -1,6 +1,6 @@
 # Phase 1 plan: a library you can browse and play
 
-Goal: CDRack scans the household library (about 875 albums, mostly FLAC,
+Goal: CDRack scans a household library (hundreds of albums, mostly FLAC,
 some MP3 320, many multi-disc), and every user can log in, browse, search
 and play it in the browser with a polished, opinionated player. Nothing
 in the library is ever written in this phase.
@@ -54,7 +54,7 @@ boosted navigation and a persistent player outside the swap target.
 Pass criteria:
 - Playback continues across 20 navigations, back and forward included.
 - Gapless between two FLAC tracks of a live album in Chromium and Firefox
-  (Zen); if `<audio>` preloading is not gapless enough, Web Audio decides.
+  (Firefox); if `<audio>` preloading is not gapless enough, Web Audio decides.
 - Media Session controls work from the OS and a phone lock screen.
 - Works under the strict CSP.
 
@@ -65,7 +65,7 @@ through the format types without implicit conversions, every write
 verified). S2: decisions 24 and 25 (MSE with FLAC in fMP4 is sample-exact
 in Chromium; the boosted shell keeps playing).
 
-The owner repeated the S2 check in Zen (Firefox 160) the same day: MSE
+The S2 check was repeated in Firefox 160 the same day: MSE
 with FLAC in fMP4 sample-exact there too, Opus on the web not gapless (see
 decision 24). The `spikes/` directory is deleted.
 
@@ -210,7 +210,7 @@ exact length.
 for FLAC and real-LAME MP3 (sample-exact boundary, no gaps); a 23 MB track
 within the buffer budget; navigation, queue, panel, shortcuts, restore and
 the Opus engine checked; 116 tests. The owner's checks for step 9: play a
-live album (gapless) in Zen and on the phone, the lock screen controls,
+live album (gapless) in Firefox and on the phone, the lock screen controls,
 and an album with mixed sample rates.
 
 ## Step 9: deploy and hand-off

@@ -8,7 +8,7 @@ may see it), and it ends with their top songs ready to play.
 
 The contract is `AGENTS.md` (decisions 13, 14, 17, 44, 45, 47, 49 and 56
 cover this phase); this plan does not override it. The app's side lives
-in `/workspace/cdrack` with its own `AGENTS.md`.
+in its own repo, `cdrack`, with its own `AGENTS.md`.
 
 ## In scope
 
@@ -136,10 +136,10 @@ answers to the questions at the end.
 ## Step 5: release and hand-off
 
 - Server 0.6.0, app 0.2.0 (`cdrackCoreRef` to `v0.6.0`); docs, the
-  deploy note, privacybox's `docs/cdrack.md` if anything changes there.
+  deploy note.
 - Prepared 2026-11-25: version 0.6.0, the deploy guide's upgrade note and
   `CDRACK_TIMEZONE` row, the README, the app at 0.2.0 pinned to
-  `v0.6.0`, privacybox's `TIMEZONE` sentence (staged). The tags (server
+  `v0.6.0`. The tags (server
   first) and the exit criteria are the owner's.
 - Exit criteria (the owner's): everyone in the household opens their
   2026 Wrapped on the web and the phone, the figures match the
