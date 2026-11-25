@@ -127,7 +127,34 @@ fn like_escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
 }
 
+/// What now playing links to (app decision A28): the song's album and its
+/// own artists in order (features and compilation tracks included).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Credits {
+    pub album_id: Option<i64>,
+    /// Artist id and name.
+    pub artists: Vec<(i64, String)>,
+}
+
 impl Client {
+    /// A song's album and artists from the store, offline mode or not;
+    /// `None` when the store does not have the song.
+    pub fn credits(&self, track: i64) -> Result<Option<Credits>> {
+        let db = self.db();
+        let Some(album_id) = db
+            .query_row("SELECT album_id FROM tracks WHERE id = ?1", [track], |r| r.get::<_, Option<i64>>(0))
+            .optional()?
+        else {
+            return Ok(None);
+        };
+        let mut st = db.prepare(
+            "SELECT a.id, a.name FROM track_artists ta JOIN artists a ON a.id = ta.artist \
+             WHERE ta.track = ?1 ORDER BY ta.position",
+        )?;
+        let artists = st.query_map([track], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(Some(Credits { album_id, artists }))
+    }
+
     /// Offline mode: every list shows only what is on the phone (albums
     /// and artists with a downloaded song, the downloaded songs of an
     /// album or playlist). Counts stay the library's.

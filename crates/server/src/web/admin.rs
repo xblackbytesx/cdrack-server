@@ -365,3 +365,43 @@ pub async fn set_disabled(
         Err(e) => users_view(&st, &me, None, Some(e.to_string()), String::new(), String::new()).await,
     }
 }
+
+/// "3 min ago", "just now": how long since `t`.
+fn ago(t: std::time::SystemTime) -> String {
+    let s = t.elapsed().map(|d| d.as_secs()).unwrap_or(0);
+    match s {
+        0..=59 => "just now".into(),
+        60..=3599 => format!("{} min ago", s / 60),
+        3600..=86_399 => format!("{} h ago", s / 3600),
+        _ => format!("{} days ago", s / 86_400),
+    }
+}
+
+#[derive(Template)]
+#[template(path = "admin_lyrics.html")]
+struct LyricsPage {
+    nav: Option<Nav>,
+    job: crate::lyrics::JobStatus,
+    url: String,
+    o: crate::lyrics::Overview,
+    last_answer: String,
+    last_error: Option<(String, String)>,
+}
+
+/// The lyrics lookups at LRCLIB (decision 86): what is waiting, what came
+/// back lately, the job's last error. Admins only: it lists every library.
+pub async fn lyrics_page(State(st): State<AppState>, AdminUser(me): AdminUser) -> Response {
+    let job = crate::lyrics::job_status();
+    let o = match crate::lyrics::overview(&st.pool, &st.timezone).await {
+        Ok(o) => o,
+        Err(e) => return internal(e),
+    };
+    render(&LyricsPage {
+        nav: Nav::of(&me.user),
+        url: if job.url.is_empty() { "lrclib.net".into() } else { job.url.clone() },
+        last_answer: job.last_answer.map(ago).unwrap_or_else(|| "none since the server started".into()),
+        last_error: job.last_error.clone().map(|(t, e)| (ago(t), e)),
+        job,
+        o,
+    })
+}

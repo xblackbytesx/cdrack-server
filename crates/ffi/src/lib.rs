@@ -435,6 +435,13 @@ pub struct Lyrics {
     pub lines: Vec<LyricLine>,
 }
 
+/// What now playing links to (app decision A28).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TrackCredits {
+    pub album_id: Option<i64>,
+    pub artists: Vec<ArtistRef>,
+}
+
 // Wrapped (phase 5 step 4): `cdrack_core::api`'s Wrapped as records
 // (decisions 74 to 80). The flat ones by this macro, field for field.
 macro_rules! mirror {
@@ -842,6 +849,14 @@ impl CdrackClient {
             opus_samples: f.opus_samples,
             opus_padding: f.opus_padding,
         })
+    }
+
+    /// The playing song's album and artists, from the store.
+    pub fn credits(&self, track: i64) -> Result<Option<TrackCredits>> {
+        Ok(self.inner.credits(track)?.map(|c| TrackCredits {
+            album_id: c.album_id,
+            artists: c.artists.into_iter().map(|(id, name)| ArtistRef { id, name }).collect(),
+        }))
     }
 
     /// The years with a Wrapped open, and the one home announces now.

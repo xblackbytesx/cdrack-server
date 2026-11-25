@@ -129,6 +129,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/admin/libraries/{id}/folders", post(admin::add_folder))
         .route("/admin/libraries/{id}/scan", post(admin::scan_now))
         .route("/admin/users", get(admin::users_page).post(admin::create_user))
+        .route("/admin/lyrics", get(admin::lyrics_page))
         .route("/admin/users/{id}/reset", post(admin::reset_user))
         .route("/admin/users/{id}/admin", post(admin::set_admin))
         .route("/admin/users/{id}/disabled", post(admin::set_disabled))

@@ -105,16 +105,97 @@ type Wanted = (i64, String, String, Option<String>, i64);
 /// artist and length, no lyrics of its own (tags, sidecar, owner), and not
 /// asked yet (or not found more than 30 days ago).
 async fn next_wanted(pool: &PgPool) -> sqlx::Result<Option<Wanted>> {
-    sqlx::query_as(
-        "SELECT t.id, t.artist, t.title, t.album, (t.duration_ms + 500) / 1000 FROM tracks t \
-         WHERE t.missing_since IS NULL AND t.lyrics IS NULL AND t.title IS NOT NULL AND t.artist IS NOT NULL \
-           AND t.duration_ms IS NOT NULL \
-           AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l.track_id = t.id AND (l.source IN ('sidecar', 'owner') \
-             OR (l.source = 'lrclib' AND (l.text IS NOT NULL OR l.retry_after > now())))) \
-         ORDER BY t.id LIMIT 1",
-    )
+    sqlx::query_as(&format!(
+        "SELECT t.id, t.artist, t.title, t.album, (t.duration_ms + 500) / 1000 FROM tracks t WHERE {WANTED} \
+         ORDER BY t.id LIMIT 1"
+    ))
     .fetch_optional(pool)
     .await
+}
+
+/// The tracks LRCLIB is still to be asked about (the job's queue).
+const WANTED: &str = "t.missing_since IS NULL AND t.lyrics IS NULL AND t.title IS NOT NULL AND t.artist IS NOT NULL \
+    AND t.duration_ms IS NOT NULL \
+    AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l.track_id = t.id AND (l.source IN ('sidecar', 'owner') \
+      OR (l.source = 'lrclib' AND (l.text IS NOT NULL OR l.retry_after > now()))))";
+
+/// The lookup job as it runs (the admin's Lyrics page, decision 86): on,
+/// the address, the last answer, the last error. Kept in memory; a
+/// restart clears it.
+#[derive(Debug, Clone, Default)]
+pub struct JobStatus {
+    pub on: bool,
+    pub url: String,
+    pub last_answer: Option<std::time::SystemTime>,
+    pub last_error: Option<(std::time::SystemTime, String)>,
+}
+
+static JOB: std::sync::LazyLock<std::sync::Mutex<JobStatus>> = std::sync::LazyLock::new(Default::default);
+
+pub fn job_status() -> JobStatus {
+    JOB.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+fn note(f: impl FnOnce(&mut JobStatus)) {
+    f(&mut JOB.lock().unwrap_or_else(|p| p.into_inner()));
+}
+
+/// One recent answer.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct Answered {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    /// `synced`, `plain` or `not found`.
+    pub result: String,
+    pub at: String,
+    /// When "not found" is asked again.
+    pub retry: Option<String>,
+}
+
+/// What the admin's Lyrics page shows (decision 86).
+#[derive(Debug, Clone, Default)]
+pub struct Overview {
+    /// Still to be asked (never, or "not found" more than 30 days ago).
+    pub waiting: i64,
+    /// "Not found", asked again later.
+    pub not_found: i64,
+    pub synced: i64,
+    pub plain: i64,
+    /// The next in the queue: title and artist.
+    pub next: Vec<(Option<String>, Option<String>)>,
+    pub recent: Vec<Answered>,
+}
+
+/// Synced lyrics carry a time tag (`[01:23`).
+const SYNCED: &str = "'\\[\\d+:\\d+'";
+
+/// The queue and the latest answers; times in `tz`.
+pub async fn overview(pool: &PgPool, tz: &str) -> sqlx::Result<Overview> {
+    let waiting: i64 =
+        sqlx::query_scalar(&format!("SELECT count(*) FROM tracks t WHERE {WANTED}")).fetch_one(pool).await?;
+    let (not_found, synced, plain): (i64, i64, i64) = sqlx::query_as(&format!(
+        "SELECT count(*) FILTER (WHERE text IS NULL AND retry_after > now()), \
+           count(*) FILTER (WHERE text ~ {SYNCED}), \
+           count(*) FILTER (WHERE text IS NOT NULL AND text !~ {SYNCED}) \
+         FROM lyrics WHERE source = 'lrclib'"
+    ))
+    .fetch_one(pool)
+    .await?;
+    let next = sqlx::query_as(&format!("SELECT t.title, t.artist FROM tracks t WHERE {WANTED} ORDER BY t.id LIMIT 10"))
+        .fetch_all(pool)
+        .await?;
+    let recent = sqlx::query_as(&format!(
+        "SELECT t.title, t.artist, \
+           CASE WHEN l.text IS NULL THEN 'not found' WHEN l.text ~ {SYNCED} THEN 'synced' ELSE 'plain' END AS result, \
+           to_char(l.updated_at AT TIME ZONE $1, 'YYYY-MM-DD HH24:MI') AS at, \
+           to_char(l.retry_after AT TIME ZONE $1, 'YYYY-MM-DD') AS retry \
+         FROM lyrics l JOIN tracks t ON t.id = l.track_id WHERE l.source = 'lrclib' \
+         ORDER BY l.updated_at DESC LIMIT 50"
+    ))
+    .bind(tz)
+    .fetch_all(pool)
+    .await?;
+    Ok(Overview { waiting, not_found, synced, plain, next, recent })
 }
 
 /// Ask LRCLIB about the next track. `Ok(false)`: nothing left to ask.
@@ -137,6 +218,13 @@ pub async fn lookup_next(pool: &PgPool, client: &reqwest::Client, base: &str) ->
         s => anyhow::bail!("LRCLIB answered {s}"),
     };
     let text: Option<String> = text.map(|t| t.chars().take(MAX_TEXT / 4).collect());
+    // One line per answer, the track's id only (no titles in the log).
+    let result = match &text {
+        None => "not found",
+        Some(t) if lyrics::parse(t).synced => "synced",
+        Some(_) => "plain",
+    };
+    tracing::info!(track = id, result, "LRCLIB answered");
     sqlx::query(
         "INSERT INTO lyrics (track_id, source, text, retry_after) \
          VALUES ($1, 'lrclib', $2, CASE WHEN $2::text IS NULL THEN now() + interval '30 days' END) \
@@ -154,13 +242,22 @@ pub async fn lookup_next(pool: &PgPool, client: &reqwest::Client, base: &str) ->
 /// ten minutes after; a minute's pause after an error.
 pub fn spawn_lrclib(pool: PgPool, base: String) -> Result<()> {
     let client = client()?;
+    note(|s| {
+        s.on = true;
+        s.url = base.clone();
+    });
     tokio::spawn(async move {
         loop {
             let wait = match lookup_next(&pool, &client, &base).await {
-                Ok(true) => Duration::from_secs(1),
+                Ok(true) => {
+                    note(|s| s.last_answer = Some(std::time::SystemTime::now()));
+                    Duration::from_secs(1)
+                }
                 Ok(false) => Duration::from_secs(600),
                 Err(e) => {
-                    tracing::warn!(error = %format!("{e:#}"), "LRCLIB lookup");
+                    let msg = format!("{e:#}");
+                    tracing::warn!(error = %msg, "LRCLIB lookup");
+                    note(|s| s.last_error = Some((std::time::SystemTime::now(), msg)));
                     Duration::from_secs(60)
                 }
             };

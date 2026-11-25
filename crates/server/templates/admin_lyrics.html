@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Lyrics lookups · CDRack{% endblock %}
+{% block content %}
+<h1>Lyrics lookups</h1>
+{% if !job.on %}
+<p class="notice">Lookups at LRCLIB are off. The operator turns them on with <code>CDRACK_LRCLIB=on</code>; each song without lyrics of its own then has its artist, title, album and length sent to {{ url }}.</p>
+{% else %}
+<p class="hint">One song a second while there is work, a look every ten minutes after; "not found" is asked again after 30 days. From {{ url }}.</p>
+<p>Last answer: {{ last_answer }}.{% if let Some((when, error)) = last_error %} <strong>Last error, {{ when }}:</strong> {{ error }}{% endif %}</p>
+{% endif %}
+<dl class="stat-tiles">
+  <div class="stat-tile"><dt>Waiting</dt><dd>{{ o.waiting }}</dd></div>
+  <div class="stat-tile"><dt>Synced</dt><dd>{{ o.synced }}</dd></div>
+  <div class="stat-tile"><dt>Plain</dt><dd>{{ o.plain }}</dd></div>
+  <div class="stat-tile"><dt>Not found yet</dt><dd>{{ o.not_found }}</dd></div>
+</dl>
+
+<section class="panel" aria-labelledby="next-title">
+  <h2 id="next-title">Next up</h2>
+  {% if o.next.is_empty() %}<p class="hint">Nothing waiting: every song has lyrics, or was asked about lately.</p>
+  {% else %}<ol>{% for (title, artist) in o.next %}<li>{{ title.as_deref().unwrap_or("?") }}{% if let Some(a) = artist %} · {{ a }}{% endif %}</li>{% endfor %}</ol>{% endif %}
+</section>
+
+<section class="panel" aria-labelledby="recent-title">
+  <h2 id="recent-title">Latest answers</h2>
+  {% if o.recent.is_empty() %}<p class="hint">None yet.</p>{% else %}
+  <table class="data-table">
+    <thead><tr><th scope="col">Song</th><th scope="col">Artist</th><th scope="col">Result</th><th scope="col">When</th></tr></thead>
+    <tbody>{% for r in o.recent %}<tr>
+      <td>{{ r.title.as_deref().unwrap_or("?") }}</td>
+      <td>{{ r.artist.as_deref().unwrap_or("") }}</td>
+      <td>{{ r.result }}{% if let Some(d) = r.retry %} (again from {{ d }}){% endif %}</td>
+      <td class="num">{{ r.at }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>{% endif %}
+</section>
+{% endblock %}

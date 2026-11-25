@@ -247,6 +247,9 @@ pub struct Outcome {
     pub skipped: Vec<(String, String)>,
     /// The file and the failure that stopped the batch.
     pub stopped: Option<(String, String)>,
+    /// Folders whose cover file was written (or, undoing, put back):
+    /// decision 85.
+    pub covers: usize,
 }
 
 /// The file on disk, refusing a path that leaves its library folder.
@@ -363,6 +366,8 @@ impl Edit for WriteBatch {
         .await?;
         let mut out = Outcome { batch, ..Outcome::default() };
         let mut refresh = Vec::new();
+        // The folders of songs given an uploaded cover get it as a file too.
+        let mut folders = crate::cover_files::Folders::default();
         for p in jobs {
             let who = format!("{} ({})", p.title, p.path);
             if let Some(r) = &p.refusal {
@@ -383,10 +388,10 @@ impl Edit for WriteBatch {
                 }),
                 Action::Cleanup { .. } => None,
             };
-            let cover: Option<Vec<u8>> = match cover_hash {
+            let cover: Option<Vec<u8>> = match &cover_hash {
                 Some(h) => {
                     sqlx::query_scalar("SELECT bytes FROM uploaded_covers WHERE hash = $1")
-                        .bind(&h)
+                        .bind(h)
                         .fetch_optional(&self.pool)
                         .await?
                 }
@@ -486,8 +491,17 @@ impl Edit for WriteBatch {
             // from the overlay (a cleanup leaves the overlay alone).
             let bytes = prepared.new;
             let probe = tokio::task::spawn_blocking(move || crate::probe::probe_bytes(&bytes)).await??;
-            scan::rewrite_track_file(tx, p.track_id, p.root_id, abs, p.path.clone(), size_after, mtime_after, &probe)
-                .await?;
+            scan::rewrite_track_file(
+                tx,
+                p.track_id,
+                p.root_id,
+                abs.clone(),
+                p.path.clone(),
+                size_after,
+                mtime_after,
+                &probe,
+            )
+            .await?;
             if kind == "tags" {
                 let cleared: Vec<serde_json::Value> = sqlx::query_scalar(
                     "DELETE FROM overlays WHERE track_id = $1 AND field = ANY($2) \
@@ -505,6 +519,14 @@ impl Edit for WriteBatch {
             }
             out.written += 1;
             refresh.push(p.track_id);
+            if let Some(h) = &cover_hash {
+                folders.add(p.root_id, &p.root, &abs, h);
+            }
+        }
+        if out.stopped.is_none() && !folders.is_empty() {
+            let (n, skipped) = crate::cover_files::write_all(&self.pool, batch, folders).await?;
+            out.covers = n;
+            out.skipped.extend(skipped);
         }
         Ok((Ok(out), Some(refresh)))
     }
@@ -878,6 +900,11 @@ impl Edit for UndoBatch {
             }
             out.written += 1;
         }
+        if out.stopped.is_none() {
+            let (n, skipped) = crate::cover_files::undo(&self.pool, self.batch).await?;
+            out.covers = n;
+            out.skipped.extend(skipped);
+        }
         if out.stopped.is_none() && out.skipped.is_empty() {
             sqlx::query("UPDATE write_batches SET undone_at = now() WHERE id = $1")
                 .bind(self.batch)
@@ -952,5 +979,5 @@ pub async fn recover(pool: &PgPool) -> Result<usize> {
             .execute(pool)
             .await?;
     }
-    Ok(n)
+    Ok(n + crate::cover_files::recover(pool).await?)
 }

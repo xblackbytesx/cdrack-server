@@ -186,6 +186,10 @@ async fn lrclib_is_asked_only_about_tracks_without_lyrics() {
     let f = setup(&db).await;
     let (base, asked) = stand_in().await;
     let client = lyrics::client().unwrap();
+    // The admin's Lyrics page (decision 86) before: two waiting, Known first.
+    let o = lyrics::overview(&db.pool, "UTC").await.unwrap();
+    assert_eq!((o.waiting, o.synced, o.plain, o.not_found), (2, 0, 0, 0));
+    assert_eq!(o.next.first().and_then(|(t, _)| t.as_deref()), Some("Known"));
     let mut n = 0;
     while lyrics::lookup_next(&db.pool, &client, &base).await.unwrap() {
         n += 1;
@@ -210,5 +214,28 @@ async fn lrclib_is_asked_only_about_tracks_without_lyrics() {
     .await
     .unwrap();
     assert!(retry);
+
+    // After: one synced, one not found yet, nothing waiting; both answers listed.
+    let o = lyrics::overview(&db.pool, "UTC").await.unwrap();
+    assert_eq!((o.waiting, o.synced, o.plain, o.not_found), (0, 1, 0, 1));
+    let results: Vec<(&str, &str)> =
+        o.recent.iter().map(|r| (r.title.as_deref().unwrap_or(""), r.result.as_str())).collect();
+    assert_eq!(results.len(), 2);
+    assert!(results.contains(&("Known", "synced")) && results.contains(&("Unknown", "not found")), "{results:?}");
+    assert!(o.recent.iter().find(|r| r.result == "not found").unwrap().retry.is_some());
+    // Admins only; here the job was never started, so the page says it is off.
+    let (_, ada_pass) = accounts::create(&db.pool, "ada", "Ada", true).await.unwrap();
+    let mut ada = Browser::new(db.app());
+    ada.sign_in("ada", &ada_pass).await;
+    let page = ada.get("/admin/lyrics").await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("Lookups at LRCLIB are off"), "{}", page.body);
+    assert!(
+        page.body.contains("<dt>Synced</dt><dd>1</dd>") && page.body.contains("<dt>Not found yet</dt><dd>1</dd>"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("Unknown") && page.body.contains("not found"), "{}", page.body);
+    assert_ne!(kim.get("/admin/lyrics").await.status, StatusCode::OK, "not for a library owner");
     db.drop().await;
 }

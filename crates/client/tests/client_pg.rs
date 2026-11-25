@@ -109,6 +109,12 @@ async fn sync_browse_search_listens() {
     let titles: Vec<_> = albums.iter().map(|a| a.title.clone().unwrap()).collect();
     assert_eq!(titles, ["Café Bleu", "Ocean"]);
     let ocean = albums.iter().find(|a| a.title.as_deref() == Some("Ocean")).unwrap().id;
+    // Now playing's links (app A28): the song's album and its artists, from the store.
+    let wave = track(&f, "Wave").await;
+    let credits = c.credits(wave).unwrap().expect("in the store");
+    assert_eq!(credits.album_id, Some(ocean));
+    assert_eq!(credits.artists.iter().map(|a| a.1.as_str()).collect::<Vec<_>>(), ["Mira"]);
+    assert_eq!(c.credits(999_999).unwrap(), None);
     let tracks = c.album_tracks(ocean).unwrap();
     assert_eq!(tracks.iter().map(|t| t.title.clone().unwrap()).collect::<Vec<_>>(), ["Wave", "Tide"]);
     assert_eq!(c.artists(0, 10).unwrap()[0].name, "Mira");

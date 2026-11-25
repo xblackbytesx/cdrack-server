@@ -8,6 +8,7 @@
 {% if let Some(o) = outcome %}
 <section class="panel" aria-labelledby="outcome-title">
   <h2 id="outcome-title">{% if undo %}Undone{% else %}Written{% endif %}: {{ o.written }} {% if o.written == 1 %}file{% else %}files{% endif %}</h2>
+  {% if o.covers > 0 %}<p>{% if undo %}Cover file put back{% else %}Cover file saved{% endif %} in {{ o.covers }} {% if o.covers == 1 %}folder{% else %}folders{% endif %}.</p>{% endif %}
   {% if let Some((file, why)) = o.stopped %}<p class="notice notice-error" role="alert">Stopped at {{ file }}: {{ why }}</p>{% endif %}
   {% if !o.skipped.is_empty() %}
   <p>Skipped:</p>
@@ -23,7 +24,7 @@
   <ul class="stale-list">{% for u in ready.unwritable %}<li><code>{{ u }}</code></li>{% endfor %}</ul></div>
 {% endif %}
 
-<p class="hint">Each file is edited in memory and checked first: only its own tag changes (Vorbis comments in FLAC, ID3v2 in MP3, in the version it has), the audio and every other tag stay byte for byte. Its original tags are kept so any write can be undone. After a write the file carries the edit, so CDRack no longer needs to.</p>
+<p class="hint">Each file is edited in memory and checked first: only its own tag changes (Vorbis comments in FLAC, ID3v2 in MP3, in the version it has), the audio and every other tag stay byte for byte. Its original tags are kept so any write can be undone. After a write the file carries the edit, so CDRack no longer needs to. A cover you uploaded is also saved beside the songs as <code>cover.jpg</code> or <code>cover.png</code> (a cover file of the same type keeps its name, one of the other type goes), and undone with them.</p>
 
 {% if files.is_empty() %}<p class="empty-state">Nothing to write: every edit is in the files already.</p>{% else %}
 <form method="post" action="/libraries/{{ library }}/write" class="inline-form">

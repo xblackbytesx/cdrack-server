@@ -1803,6 +1803,31 @@ Settled 2026-11-24 in phase 5 step 4 (the phone):
     - Tested end to end in `client_pg.rs` (open years, a year, the notes,
       a future year, the image, saving twice and the store following).
 
+Settled 2026-11-25 (the owner's asks, with the owner's answers):
+
+85. **The uploaded cover as the folder's cover file.** "Write to files"
+    also saves a cover written to songs as `cover.jpg` or `cover.png` (by
+    the image's bytes; anything else is not written) in each folder
+    holding those songs (`cover_files.rs`): every disc folder of an album
+    gets one. A cover file of the same type keeps its name (`Cover.JPG`
+    stays); cover files of the other type are removed, so one remains.
+    Only plain files: a link or a folder named like a cover stops that
+    folder. A folder whose songs were given different covers gets none.
+    Each change is journaled first (`write_files`, migration 0027: the
+    bytes before, none when there was no file, and a hash of what was
+    written), made through a hidden file renamed into place (the song's
+    permission bits), read back. Undo, with the songs, restores or
+    removes it, refusing a cover file changed since; a crash is settled at
+    the next start. Only when the batch was not stopped. The scanner
+    already prefers `cover.*` as an album's art.
+86. **The lyrics lookups page** (`/admin/lyrics`, admins only: it lists
+    every library): on or off and the address, the last answer and the
+    last error (kept in memory, cleared by a restart), how many songs are
+    waiting, found synced, found plain and not found yet (asked again
+    after 30 days), the next ten in the queue, and the 50 latest answers
+    with their time and result (migration 0028 indexes them). Each answer
+    is also one log line with the track's id only.
+
 ## Roadmap
 
 1. Phase 1 (planned, `docs/plan-phase-1.md`): workspace, core tag model and
@@ -1821,7 +1846,9 @@ Settled 2026-11-24 in phase 5 step 4 (the phone):
 ## Invariants
 
 - No library file is written outside the write-back action (decisions 4, 8).
-- No derived file is created inside a library root.
+- No derived file is created inside a library root. One exception
+  (decision 85): "Write to files" saves an uploaded cover as the folder's
+  `cover.jpg` or `cover.png`, journaled and undoable like the tag writes.
 - No metadata change applies without the owner pressing Apply.
 - A rescan never loses edits, playlists or listens of a track that moved.
 - Nothing is reachable without an account on this server.

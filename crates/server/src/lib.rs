@@ -7,6 +7,7 @@ pub mod browse;
 pub mod changesets;
 pub mod cli;
 pub mod config;
+pub mod cover_files;
 pub mod devices;
 pub mod editor;
 pub mod friends;

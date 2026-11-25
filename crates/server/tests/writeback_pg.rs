@@ -354,3 +354,56 @@ async fn leftover_tags_are_cleaned_up_and_put_back() {
     assert_eq!(sam.post(&format!("/libraries/{}/cleanup", f.library), &[]).await.status, StatusCode::NOT_FOUND);
     db.drop().await;
 }
+
+/// Decision 85: an uploaded cover written to the songs is also saved as
+/// the folder's cover file (one remains: the other type goes), and undo
+/// puts the folder back; a cover file changed since is left alone.
+#[tokio::test]
+async fn an_uploaded_cover_is_also_saved_beside_the_songs() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let Some(db) = common::Db::new().await else { return };
+    let f = setup(&db).await;
+    let folder = f.music.join("A/Rec");
+    std::fs::write(folder.join("cover.png"), b"an older png").unwrap();
+    std::fs::set_permissions(folder.join("01.flac"), std::fs::Permissions::from_mode(0o640)).unwrap();
+    let jpeg = audio::jpeg([200, 40, 40]);
+    let hash = cdrack_server::editor::upload_cover(&db.pool, &db.state().scan.cache_dir, f.owner_id, jpeg.clone())
+        .await
+        .unwrap();
+    let mut changes = Vec::new();
+    for p in ["A/Rec/01.flac", "A/Rec/02.mp3", "A/Rec/03.mp3"] {
+        changes.push((id_at(&db, p).await, Field::Cover, FieldEdit::Set(Value::Text(hash.clone()))));
+    }
+    let cs = apply(&db, &f, &changes).await;
+    let mut b = browser(&db, true, "kim", &f.owner_pass).await;
+    let r = b.post(&format!("/libraries/{}/write", f.library), &[("scope", &format!("changeset:{cs}"))]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body.contains("Written: 3 files") && r.body.contains("Cover file saved in 1 folder"), "{}", r.body);
+    assert_eq!(std::fs::read(folder.join("cover.jpg")).unwrap(), jpeg, "the uploaded bytes, as they are");
+    assert!(!folder.join("cover.png").exists(), "one cover file remains");
+    // The cover file takes a song's permission bits (01.flac was first).
+    let mode = std::fs::metadata(folder.join("cover.jpg")).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o640);
+    // No temporary file left; the scan has nothing new to do.
+    let hidden = std::fs::read_dir(&folder)
+        .unwrap()
+        .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with('.'));
+    assert_eq!(hidden.count(), 0);
+
+    // Undo: the folder as it was.
+    let batch: i64 = sqlx::query_scalar("SELECT max(id) FROM write_batches").fetch_one(&db.pool).await.unwrap();
+    let r = b.post(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
+    assert!(r.body.contains("Undone: 3 files") && r.body.contains("Cover file put back in 1 folder"), "{}", r.body);
+    assert!(!folder.join("cover.jpg").exists());
+    assert_eq!(std::fs::read(folder.join("cover.png")).unwrap(), b"an older png");
+
+    // Written again, then changed by hand: undo leaves it and says why.
+    let r = b.post(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
+    assert!(r.body.contains("Cover file saved in 1 folder"), "{}", r.body);
+    std::fs::write(folder.join("cover.jpg"), b"edited by hand").unwrap();
+    let batch: i64 = sqlx::query_scalar("SELECT max(id) FROM write_batches").fetch_one(&db.pool).await.unwrap();
+    let r = b.post(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
+    assert!(r.body.contains("the cover file changed since this write"), "{}", r.body);
+    assert_eq!(std::fs::read(folder.join("cover.jpg")).unwrap(), b"edited by hand");
+    db.drop().await;
+}
