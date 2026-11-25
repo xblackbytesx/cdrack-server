@@ -54,3 +54,8 @@ Thumbs.db
 # household data).
 report-*.txt
 report-*.json
+/report.txt
+
+# --- Demo library (make screenshots): generated, covers are not ours ---
+/demo/out/
+/demo/.cache/

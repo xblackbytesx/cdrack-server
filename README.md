@@ -1,10 +1,10 @@
 # CDRack
 
-Your music collection, self-hosted, with a player that feels like Spotify.
-CDRack scans the music you ripped and tagged yourself, groups it into
-albums the way you meant (multi-disc included), and plays it in the
-browser gaplessly, in its original quality. For a household and its
-friends; nothing is ever public. An Android app joins later.
+Your CD collection, self-hosted, with a player that has a strong, opinionated
+design of its own. CDRack scans the music you ripped and tagged yourself,
+groups it into albums the way you meant (multi-disc included), and plays it
+gaplessly in its original quality, in the browser and on Android. For a
+household and its friends; nothing is ever public.
 
 [![CI](https://github.com/xblackbytesx/cdrack-server/actions/workflows/ci.yml/badge.svg)](https://github.com/xblackbytesx/cdrack-server/actions/workflows/ci.yml)
 [![Release](https://github.com/xblackbytesx/cdrack-server/actions/workflows/release.yml/badge.svg)](https://github.com/xblackbytesx/cdrack-server/actions/workflows/release.yml)
@@ -12,34 +12,13 @@ friends; nothing is ever public. An Android app joins later.
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Docker image](https://img.shields.io/badge/ghcr.io-cdrack--server-2496ED?logo=docker&logoColor=white)](https://github.com/xblackbytesx/cdrack-server/pkgs/container/cdrack-server)
 
-![An album page: the cover's color washes the page and the player, discs grouped with their subtitles](docs/screenshots/album-dark.png)
+![CDRack's home on a laptop and on a phone with the Android app: recently added albums, jump back in, and the song that is playing](docs/screenshots/hero.png)
 
-<table>
-  <tr>
-    <td><img src="docs/screenshots/home-dark.png" alt="Home: recently added and something different, each album card in its own color"></td>
-    <td><img src="docs/screenshots/now-playing-dark.png" alt="Now playing: large art and what comes next"></td>
-  </tr>
-  <tr>
-    <td align="center">Home</td>
-    <td align="center">Now playing</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/search-dark.png" alt="Search as you type, forgiving typos"></td>
-    <td><img src="docs/screenshots/album-light.png" alt="An album in the light theme"></td>
-  </tr>
-  <tr>
-    <td align="center">Search as you type</td>
-    <td align="center">Light theme</td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/phone-album.png" alt="An album on a phone with the player and the tab bar"></td>
-    <td><img src="docs/screenshots/phone-now-playing.png" alt="Now playing on a phone"></td>
-  </tr>
-  <tr>
-    <td align="center">On a phone</td>
-    <td align="center">Now playing on a phone</td>
-  </tr>
-</table>
+The phone runs the Android app, [cdrack](https://github.com/xblackbytesx/cdrack).
+
+> **Bring your own rips.** CDRack plays music you own: rip your CDs (and
+> keep buying them). It has no store, no downloads from elsewhere, and no
+> way to share files outside your server.
 
 ## What it does
 
@@ -71,9 +50,9 @@ friends; nothing is ever public. An Android app joins later.
   true peak) for tracks that have none; your files' values win.
 - **Lyrics** from your files and `.lrc` files, optionally from LRCLIB;
   synced lyrics follow the music in the player and jump on a tap.
-- **A Spotify-like player** that keeps playing while you browse: queue,
-  play next, shuffle, repeat, media keys and lock screen, keyboard
-  shortcuts, and each album's color in the page and the player.
+- **A player that keeps playing while you browse**: queue, play next,
+  shuffle, repeat, media keys and lock screen, keyboard shortcuts, and
+  each album's color washing the page and the player.
 - **Search as you type** that ignores accents and forgives typos.
 - **Libraries, owners and readers.** An admin creates libraries; one owner
   per library, read access per person (the kids see what you share).
@@ -97,18 +76,47 @@ friends; nothing is ever public. An Android app joins later.
 - **Safe by default:** local accounts with Argon2id, a strict content
   security policy, nothing loaded from elsewhere, and no page reachable
   without signing in.
-
-- **An Android app** (its own repo, `cdrack`; installs with Obtainium):
-  pair with a code, browse and search your libraries, gapless playback
-  with ReplayGain, lock screen and headset buttons, synced lyrics, likes
-  and playlist editing. Albums, playlists and liked songs download for
-  offline use; listens made offline reach the log (and Last.fm) later.
+- **An Android app** ([cdrack](https://github.com/xblackbytesx/cdrack),
+  installs with Obtainium): pair with a code, browse and search your
+  libraries, gapless playback with ReplayGain, lock screen and headset
+  buttons, synced lyrics, likes and playlist editing. Albums, playlists
+  and liked songs download for offline use; listens made offline reach
+  the log (and Last.fm) later.
 - **Wrapped, once a year:** from December 1, each person's year as a
   story of cards on the web and the phone (top artists, songs, albums
   and genres, when and how they listened, the household together),
   saved as a playlist or shared as an image of their own figures.
 
 Maybe later: a Subsonic door for other players, ListenBrainz.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/album-dark.png" alt="An album page: the cover's color washes the page and the player"></td>
+    <td><img src="docs/screenshots/now-playing-dark.png" alt="Now playing: large art and what comes next"></td>
+  </tr>
+  <tr>
+    <td align="center">An album</td>
+    <td align="center">Now playing</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/stats-dark.png" alt="Your stats: listening time per day, totals and top lists"></td>
+    <td><img src="docs/screenshots/search-dark.png" alt="Search as you type"></td>
+  </tr>
+  <tr>
+    <td align="center">Your stats</td>
+    <td align="center">Search as you type</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/home-light.png" alt="Home in the light theme"></td>
+    <td><img src="docs/screenshots/album-light.png" alt="An album in the light theme"></td>
+  </tr>
+  <tr>
+    <td align="center">Light theme</td>
+    <td align="center">An album, light</td>
+  </tr>
+</table>
 
 ## Deploy
 
@@ -126,6 +134,7 @@ make dev                                  # hot-reload server + Postgres on :808
 make test                                 # all tests (Postgres integration included)
 make lint                                 # rustfmt + clippy -D warnings, as CI
 make report CDRACK_MUSIC_DIR=/path/music  # structure-only report of a music folder
+make screenshots                          # the pictures in this README, from the demo library
 ```
 
 Rust (axum, sqlx, askama) with htmx and a small, dependency-free player
@@ -133,6 +142,18 @@ script; Postgres 17; ffmpeg for transcodes. How it is built and why is in
 [AGENTS.md](AGENTS.md), the contract every change follows; the plan is in
 [docs/](docs/).
 
+## About the demo library
+
+The screenshots show a demo library built by [`demo/`](demo/): every song
+is a silent FLAC carrying the real album's tags and track lengths, so no
+music is included or shared. Album facts come from
+[MusicBrainz](https://musicbrainz.org) (CC0); cover art is fetched from the
+[Cover Art Archive](https://coverartarchive.org) when the pictures are made,
+is not part of this repository's code, and belongs to its respective
+artists and labels. The bands are simply ones we like; none of them is
+affiliated with or endorses CDRack.
+
 ## License
 
-[AGPL-3.0-or-later](LICENSE).
+[AGPL-3.0-or-later](LICENSE). If you run a modified CDRack for other
+people, offer them its source (Settings, About links to it).

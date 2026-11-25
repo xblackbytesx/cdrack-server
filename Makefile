@@ -4,9 +4,8 @@
 #   docker/docker-compose-dev.yml    development + tests (bacon, Postgres)
 #   docker/docker-compose-build.yml  build the production image LOCALLY and smoke-test it
 #   deploy/docker-compose.yml        production example: released registry image behind Traefik
-# A vX.Y.Z tag tests and publishes the image to ghcr.io
-# (.gitea/workflows/release.yml; Gitea ignores .github/ once .gitea/ exists).
-# On GitHub, .github/workflows/ runs CI on every push and publishes to ghcr.io.
+# On GitHub, .github/workflows/ci.yml runs on every push; a vX.Y.Z tag runs
+# release.yml, which publishes the image to ghcr.io.
 #
 # Development
 #   make dev           dev stack (bacon hot-reload + Postgres) in the foreground
@@ -21,12 +20,17 @@
 #   make image         build cdrack-server:local from docker/Dockerfile
 #   make up / down     start / stop it with Postgres on ${PORT:-8080}
 #   make logs
+#
+# README pictures
+#   make screenshots   demo library (demo/), web shots, the app's phone (with
+#                      ../cdrack beside this repo) and the hero -> docs/screenshots/
 
 DEV_COMPOSE   = docker compose -f docker/docker-compose-dev.yml
 LOCAL_COMPOSE = docker compose --env-file .env -f docker/docker-compose-build.yml
 DEV_RUN       = $(DEV_COMPOSE) run --rm --build cdrack-server
+SHOTS_COMPOSE = HOST_UID=$$(id -u) HOST_GID=$$(id -g) docker compose -f docker/docker-compose-screenshots.yml
 
-.PHONY: dev reset test lint fmt report android-core image up down logs
+.PHONY: dev reset test lint fmt report android-core image up down logs screenshots
 
 dev:
 	$(DEV_COMPOSE) up --build
@@ -67,3 +71,13 @@ down:
 
 logs:
 	$(LOCAL_COMPOSE) logs -f cdrack-server
+
+# Covers are fetched once into demo/.cache. The phone needs the app repo
+# beside this one (../cdrack); without it the committed phone-home.png is used.
+screenshots:
+	$(SHOTS_COMPOSE) run --rm --build --no-deps shooter python demo/build_library.py
+	$(SHOTS_COMPOSE) up -d --build --wait cdrack
+	$(SHOTS_COMPOSE) run --rm shooter python demo/screenshots.py all || { $(SHOTS_COMPOSE) down -v; exit 1; }
+	$(SHOTS_COMPOSE) down -v
+	if [ -d ../cdrack ]; then $(MAKE) -C ../cdrack showcase && cp demo/out/phone/phone-home.png docs/screenshots/phone-home.png; fi
+	$(SHOTS_COMPOSE) run --rm --no-deps shooter python demo/screenshots.py hero

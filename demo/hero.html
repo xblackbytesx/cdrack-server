@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CDRack hero</title>
+<!--
+  The README's hero: the web home on a laptop and the app's home on a phone
+  in front of it. Drawn here (no product photos, no logos): a black
+  ThinkPad-style laptop with a red pointing stick, and a Pixel 10 Pro-style
+  phone. demo/screenshots.py `hero` opens this with ?laptop=<png>&phone=<png>
+  and screenshots #stage with a transparent background.
+-->
+<style>
+  :root {
+    --lid: #1b1c1e;
+    --lid-edge: #2a2b2e;
+    --deck: #222326;
+    --key: #121214;
+    --red: #e2231a;
+    --frame: #3a3b3f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; font-family: Roboto, "Noto Sans", sans-serif; }
+  /* A dark card, lit from the top right by the home's own accent. */
+  #stage {
+    position: relative; isolation: isolate; width: 1640px; height: 1100px; overflow: hidden; border-radius: 36px;
+    background:
+      radial-gradient(ellipse 70% 60% at 72% 18%, color-mix(in srgb, var(--accent, #7a2440) 42%, transparent), transparent 70%),
+      radial-gradient(ellipse 60% 50% at 10% 100%, color-mix(in srgb, var(--accent, #7a2440) 18%, transparent), transparent 70%),
+      linear-gradient(160deg, #17161b, #0b0b0d 60%, #070708);
+  }
+
+  /* Laptop */
+  .laptop { position: absolute; left: 90px; top: 70px; width: 1160px; }
+  .lid {
+    position: relative; margin: 0 auto; width: 1160px; padding: 30px 22px 26px;
+    background: linear-gradient(180deg, var(--lid-edge), var(--lid) 6%);
+    border-radius: 18px 18px 6px 6px;
+    box-shadow: inset 0 0 0 1.5px #303135, 0 2px 0 #0b0b0c;
+  }
+  .lid::before { /* webcam */
+    content: ""; position: absolute; left: 50%; top: 11px; width: 9px; height: 9px; margin-left: -4.5px;
+    border-radius: 50%; background: radial-gradient(circle at 35% 35%, #4a5160, #0c0d10 60%);
+  }
+  .lid::after { /* privacy shutter slot */
+    content: ""; position: absolute; left: 50%; top: 13px; width: 22px; height: 5px; margin-left: 9px;
+    border-radius: 3px; background: #101113;
+  }
+  .screen { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 3px; background: #000; }
+  .hinge { margin: 0 auto; width: 1080px; height: 10px; background: linear-gradient(#0e0e10, #26272a); border-radius: 0 0 4px 4px; }
+  /* The deck: as wide as the lid at the hinge, tilted toward the viewer.
+     A long perspective keeps its front edge only a little wider. */
+  .base-wrap { perspective: 6000px; perspective-origin: 50% 0; height: 0; }
+  .base {
+    position: relative; margin: 0 auto; width: 1160px; height: 330px;
+    transform-origin: 50% 0; transform: rotateX(74deg);
+    background: linear-gradient(180deg, #1c1d20, var(--deck) 30%, #1d1e21);
+    border-radius: 4px 4px 22px 22px;
+    box-shadow: inset 0 0 0 1.5px #2f3034;
+    padding: 22px 120px 0;
+  }
+  .keys { display: grid; grid-template-columns: repeat(15, 1fr); gap: 7px; }
+  .keys span { height: 26px; border-radius: 5px; background: var(--key); box-shadow: inset 0 -2px 0 #050506; }
+  .keys .w2 { grid-column: span 2; }
+  .keys .space { grid-column: 5 / span 6; }
+  .stick { /* the red pointing stick between G, H and B */
+    position: absolute; left: 50%; top: 144px; width: 15px; height: 15px; margin-left: -7.5px;
+    border-radius: 50%; background: radial-gradient(circle at 40% 35%, #ff5a4f, var(--red) 55%, #8f120c);
+    box-shadow: 0 0 0 2px #0c0c0d;
+  }
+  /* Below the space bar: three buttons with the red stripe, then the pad. */
+  .buttons { position: absolute; left: 50%; top: 226px; width: 330px; margin-left: -165px; display: grid; grid-template-columns: 1fr 0.7fr 1fr; gap: 6px; }
+  .buttons span { height: 22px; border-radius: 4px; background: var(--key); border-top: 3px solid var(--red); }
+  .pad { position: absolute; left: 50%; top: 256px; width: 330px; height: 58px; margin-left: -165px; border-radius: 8px; background: #1a1b1e; box-shadow: inset 0 0 0 1px #2c2d31; }
+  /* The front edge and the floor shadow: placed by the script under the
+     deck's drawn front edge, as wide as it is. */
+  .lip { position: absolute; height: 14px; border-radius: 0 0 14px 14px; background: linear-gradient(#2a2b2e, #111214); }
+  .lip::after { content: ""; position: absolute; left: 50%; top: 0; width: 160px; height: 6px; margin-left: -80px; border-radius: 0 0 8px 8px; background: #0d0d0f; }
+  .shadow-l { position: absolute; height: 50px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.6), transparent); filter: blur(8px); z-index: -1; }
+
+  /* Phone */
+  .phone {
+    position: absolute; right: 80px; top: 300px; width: 330px; height: 738px; padding: 11px;
+    border-radius: 54px; background: #050506;
+    box-shadow: 0 0 0 3px var(--frame), 0 0 0 4px #55565b, 0 30px 60px rgba(0,0,0,.45), 0 8px 18px rgba(0,0,0,.35);
+  }
+  .phone::before, .phone::after { /* power and volume keys */
+    content: ""; position: absolute; right: -7px; width: 4px; border-radius: 0 3px 3px 0; background: var(--frame);
+  }
+  .phone::before { top: 160px; height: 46px; }
+  .phone::after { top: 230px; height: 92px; }
+  .display { position: relative; width: 100%; height: 100%; border-radius: 44px; overflow: hidden; background: var(--top, #000); }
+  /* Robolectric draws no status bar: the app's screen starts under ours. */
+  .display img { position: absolute; left: 0; top: 30px; width: 100%; height: calc(100% - 30px); object-fit: cover; object-position: top; }
+  .status { position: absolute; left: 0; right: 0; top: 0; height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 6px 26px 0 30px; color: #fff; font-size: 13px; font-weight: 500; letter-spacing: .02em; }
+  .status svg { width: 15px; height: 15px; fill: #fff; margin-left: 5px; }
+  .punch { position: absolute; left: 50%; top: 12px; width: 15px; height: 15px; margin-left: -7.5px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #1d2230, #000 65%); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="laptop">
+    <div class="lid"><img class="screen" id="laptop" alt=""></div>
+    <div class="hinge"></div>
+    <div class="base-wrap">
+      <div class="base">
+        <div class="keys" id="keys"></div>
+        <div class="stick"></div>
+        <div class="buttons"><span></span><span></span><span></span></div>
+        <div class="pad"></div>
+      </div>
+    </div>
+    <div class="lip"></div>
+  </div>
+  <div class="shadow-l"></div>
+  <div class="phone">
+    <div class="display" id="display">
+      <img id="phone" alt="">
+      <div class="status">
+        <span>10:24</span>
+        <span>
+          <svg viewBox="0 0 24 24"><path d="M12 21 1 8.5a16 16 0 0 1 22 0z"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M2 22h20V2z"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M8 3h2V1h4v2h2a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg>
+        </span>
+      </div>
+      <div class="punch"></div>
+    </div>
+  </div>
+</div>
+<script>
+  // Six rows of keys; a few wide ones so it reads as a keyboard.
+  const rows = [
+    Array(15).fill(""),
+    ["", "", "", "", "", "", "", "", "", "", "", "", "", "w2"],
+    ["w2", "", "", "", "", "", "", "", "", "", "", "", "", ""],
+    ["w2", "", "", "", "", "", "", "", "", "", "", "", "w2"],
+    ["w2", "", "", "", "", "", "", "", "", "", "", "", "w2"],
+    ["", "", "", "", "space", "", "", "", "", ""],
+  ];
+  const keys = document.getElementById("keys");
+  for (const row of rows) for (const k of row) {
+    const s = document.createElement("span");
+    if (k) s.className = k;
+    keys.append(s);
+  }
+  const q = new URLSearchParams(location.search);
+  const laptop = document.getElementById("laptop");
+  const phone = document.getElementById("phone");
+  if (q.get("accent")) document.getElementById("stage").style.setProperty("--accent", q.get("accent"));
+  let left = 2;
+  const done = () => { if (--left === 0) document.body.dataset.ready = "yes"; };
+  laptop.onload = () => {
+    // The deck's drawn front edge, wherever the perspective put it.
+    const box = document.querySelector(".laptop").getBoundingClientRect();
+    const stage = document.getElementById("stage").getBoundingClientRect();
+    const deck = document.querySelector(".base").getBoundingClientRect();
+    const lip = document.querySelector(".lip");
+    Object.assign(lip.style, {
+      left: `${deck.left - box.left - 6}px`, width: `${deck.width + 12}px`, top: `${deck.bottom - box.top - 2}px`,
+    });
+    Object.assign(document.querySelector(".shadow-l").style, {
+      left: `${deck.left - stage.left}px`, width: `${deck.width}px`, top: `${deck.bottom - stage.top - 6}px`,
+    });
+    done();
+  };
+  phone.onload = () => {
+    // Under the status bar: the color at the top of the app's own screen.
+    try {
+      const c = document.createElement("canvas");
+      c.width = 1; c.height = 1;
+      const g = c.getContext("2d");
+      g.drawImage(phone, phone.naturalWidth / 2, 2, 1, 1, 0, 0, 1, 1);
+      const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+      document.getElementById("display").style.setProperty("--top", `rgb(${r},${gr},${b})`);
+    } catch (e) { /* a tainted canvas: black stays */ }
+    done();
+  };
+  laptop.src = q.get("laptop");
+  phone.src = q.get("phone");
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 Goal: CDRack scans the household library (about 875 albums, mostly FLAC,
 some MP3 320, many multi-disc), and every user can log in, browse, search
-and play it in the browser with a player that feels like Spotify. Nothing
+and play it in the browser with a polished, opinionated player. Nothing
 in the library is ever written in this phase.
 
 The contract is `AGENTS.md`; this plan does not override it.

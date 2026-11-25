@@ -1,0 +1,17 @@
+# Demo library
+
+The README's pictures are made from this folder by `make screenshots`.
+
+| File | What it is |
+| --- | --- |
+| `wishlist.json` | The albums: `[artist, album, genre]`, plus a MusicBrainz release-group id when the search picks the wrong one. |
+| `fetch_metadata.py` | Run by hand after editing the wishlist: looks each album up on MusicBrainz and writes `library.json` (titles, years, track lengths, ids). Resumes where it stopped. |
+| `library.json` | The facts, committed, so a build needs no lookups. |
+| `build_library.py` | Writes `out/music`: one silent FLAC per track with the real tags and length, plus `cover.jpg` from the Cover Art Archive (cached in `.cache/`). Plain Python. |
+| `plan.json` | The demo account: what was added lately, played, liked, the playlists, the song on pause. |
+| `screenshots.py` | Seeds a fresh server through its own API, takes the web shots, exports the phone's home to `out/phone` and draws the hero. |
+| `hero.html` | The laptop and phone the hero is drawn with. |
+
+`out/` and `.cache/` are git-ignored. No audio is included, and cover art
+is never committed except inside the screenshots; it belongs to its
+artists and labels.

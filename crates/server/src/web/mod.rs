@@ -186,6 +186,14 @@ async fn asset(headers: HeaderMap, a: &Asset, content_type: &'static str) -> Res
     (common, [(CONTENT_TYPE, HeaderValue::from_static(content_type))], a.body).into_response()
 }
 
+/// Shown under Settings, About.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Where the source of this build lives (AGPL section 13: everyone who uses
+/// the server over the network is offered its source). A fork that changes
+/// the code points this at its own repository.
+pub const SOURCE_URL: &str = "https://github.com/xblackbytesx/cdrack-server";
+
 /// Nothing external: every byte the pages use comes from this server.
 pub const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
      media-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";

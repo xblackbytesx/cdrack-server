@@ -1,0 +1,67 @@
+# make screenshots: a throwaway server on the demo library (demo/), seeded
+# and photographed. Nothing persists but the pictures and demo/out.
+name: cdrack-screenshots
+
+x-server: &server
+  image: cdrack-server:screenshots
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  environment:
+    DATABASE_URL: postgres://cdrack:cdrack@postgres:5432/cdrack
+    CDRACK_COOKIE_SECURE: "false"
+    CDRACK_TIMEZONE: Europe/Amsterdam
+    CDRACK_SCAN_INTERVAL: 24h
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: cdrack
+      POSTGRES_PASSWORD: cdrack
+      POSTGRES_DB: cdrack
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cdrack"]
+      interval: 2s
+      retries: 30
+
+  account:
+    <<: *server
+    user: "0:0"
+    entrypoint: ["sh", "-c", "cdrack-server user add alex --admin > /shared/account.txt"]
+    volumes:
+      - shared:/shared
+
+  cdrack:
+    <<: *server
+    depends_on:
+      account:
+        condition: service_completed_successfully
+    tmpfs:
+      - /cache:uid=1000,gid=1000
+    volumes:
+      - ../demo/out/music:/music:ro
+
+  shooter:
+    image: cdrack-screenshots-tools
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.screenshots
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /tmp
+      CDRACK_URL: http://cdrack:8080
+      DATABASE_URL: postgres://cdrack:cdrack@postgres:5432/cdrack
+      CDRACK_ACCOUNT: /shared/account.txt
+      CDRACK_MUSIC: /music
+    volumes:
+      - ..:/src
+      - shared:/shared:ro
+
+volumes:
+  shared:

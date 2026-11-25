@@ -1,0 +1,3719 @@
+{
+ "note": "Facts from MusicBrainz (CC0). Covers are fetched from the Cover Art Archive when the demo is built and are never committed; they belong to their owners.",
+ "albums": [
+  {
+   "wish": [
+    "Knocked Loose",
+    "Laugh Tracks"
+   ],
+   "artist": "Knocked Loose",
+   "title": "Laugh Tracks",
+   "year": 2016,
+   "genre": "Hardcore",
+   "release_group": "1f63c50a-110b-40e4-b555-28c7e53a357a",
+   "release": "1d16e7f7-04da-4194-aa42-2f6b2be60445",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Oblivions Peak",
+       218000
+      ],
+      [
+       "Deadringer",
+       180000
+      ],
+      [
+       "The Rain",
+       177000
+      ],
+      [
+       "Blood Will Have Blood",
+       145000
+      ],
+      [
+       "Counting Worms",
+       72000
+      ],
+      [
+       "My Heroes",
+       158000
+      ],
+      [
+       "Billy No Mates",
+       134000
+      ],
+      [
+       "Last Words",
+       157000
+      ],
+      [
+       "No Thanks",
+       136000
+      ],
+      [
+       "A Fetish",
+       140000
+      ],
+      [
+       "Laugh Tracks",
+       233000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Knocked Loose",
+    "A Different Shade of Blue"
+   ],
+   "artist": "Knocked Loose",
+   "title": "A Different Shade of Blue",
+   "year": 2019,
+   "genre": "Hardcore",
+   "release_group": "cc75404d-4302-427e-9a84-958e2a34ba6a",
+   "release": "44089d2e-4cf9-4774-9aba-7c4c75eaaedc",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Belleville",
+       197000
+      ],
+      [
+       "Trapped in the Grasp of a Memory",
+       233000
+      ],
+      [
+       "A Serpent’s Touch",
+       183000
+      ],
+      [
+       "By the Grave",
+       186000
+      ],
+      [
+       "In the Walls",
+       182000
+      ],
+      [
+       "Guided by the Moon",
+       228000
+      ],
+      [
+       "Mistakes Like Fractures",
+       220000
+      ],
+      [
+       "Forget Your Name",
+       162000
+      ],
+      [
+       "Road 23",
+       141000
+      ],
+      [
+       "…and Still I Wander South",
+       222000
+      ],
+      [
+       "Denied by Fate",
+       144000
+      ],
+      [
+       "Misguided Son",
+       196000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Knocked Loose",
+    "You Won't Go Before You're Supposed To"
+   ],
+   "artist": "Knocked Loose",
+   "title": "You Won’t Go Before You’re Supposed To",
+   "year": 2024,
+   "genre": "Hardcore",
+   "release_group": "a78e5c5c-5475-4b5d-9db0-0eac670d491a",
+   "release": "4de3dce2-bd28-4b90-a0e8-1101630368fb",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Thirst",
+       106866
+      ],
+      [
+       "Piece by Piece",
+       171186
+      ],
+      [
+       "Suffocate",
+       164693
+      ],
+      [
+       "Don’t Reach for Me",
+       225240
+      ],
+      [
+       "Moss Covers All",
+       46346
+      ],
+      [
+       "Take Me Home",
+       135680
+      ],
+      [
+       "Slaughterhouse 2",
+       183720
+      ],
+      [
+       "The Calm That Keeps You Awake",
+       161520
+      ],
+      [
+       "Blinding Faith",
+       171093
+      ],
+      [
+       "Sit & Mourn",
+       287506
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Suicide Silence",
+    "The Cleansing"
+   ],
+   "artist": "Suicide Silence",
+   "title": "The Cleansing",
+   "year": 2007,
+   "genre": "Deathcore",
+   "release_group": "ed3e9829-5b91-3b46-9eaf-8747e3577e41",
+   "release": "066b2b63-827e-4f3a-9532-f57fa64020ba",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Revelations (intro)",
+       33000
+      ],
+      [
+       "Unanswered",
+       135000
+      ],
+      [
+       "Hands of a Killer",
+       254000
+      ],
+      [
+       "The Price of Beauty",
+       165000
+      ],
+      [
+       "The Fallen",
+       247000
+      ],
+      [
+       "No Pity for a Coward",
+       191000
+      ],
+      [
+       "The Disease",
+       262000
+      ],
+      [
+       "Bludgeoned to Death",
+       154000
+      ],
+      [
+       "Girl of Glass",
+       172000
+      ],
+      [
+       "In a Photograph",
+       272000
+      ],
+      [
+       "Eyes Sewn Shut",
+       178000
+      ],
+      [
+       "Green Monster",
+       349000
+      ],
+      [
+       "Destruction of a Statue",
+       224000
+      ]
+     ]
+    },
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Circle of Demons",
+       198000
+      ],
+      [
+       "Business Suits and Combat Boots",
+       330000
+      ],
+      [
+       "Shoeshine for Neptune",
+       175000
+      ],
+      [
+       "Bleed the Fifth",
+       188000
+      ],
+      [
+       "Bludgeoned to Death",
+       156000
+      ],
+      [
+       "Big Timber",
+       243000
+      ],
+      [
+       "Angels of Debauchery (demo)",
+       277000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Suicide Silence",
+    "No Time to Bleed"
+   ],
+   "artist": "Suicide Silence",
+   "title": "No Time to Bleed",
+   "year": 2009,
+   "genre": "Deathcore",
+   "release_group": "7268701c-c596-4700-9dbd-4900e4f458e1",
+   "release": "5584616e-89ce-491f-bd15-bc844d269aa6",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Wake Up",
+       228000
+      ],
+      [
+       "Lifted",
+       248000
+      ],
+      [
+       "Smoke",
+       188000
+      ],
+      [
+       "Something Invisible",
+       177000
+      ],
+      [
+       "No Time to Bleed",
+       142000
+      ],
+      [
+       "Suffer",
+       235000
+      ],
+      [
+       "…And Then She Bled",
+       234000
+      ],
+      [
+       "Wasted",
+       193000
+      ],
+      [
+       "Your Creations",
+       239000
+      ],
+      [
+       "Genocide",
+       137000
+      ],
+      [
+       "Disengage",
+       244000
+      ],
+      [
+       "Them Bones",
+       147000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Suicide Silence",
+    "The Black Crown"
+   ],
+   "artist": "Suicide Silence",
+   "title": "The Black Crown",
+   "year": 2011,
+   "genre": "Deathcore",
+   "release_group": "7eedd437-2416-4b19-867f-5f8eed65c293",
+   "release": "9b79f5ad-eccd-4e2f-ad52-2ddd7c28f4c9",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Slaves to Substance",
+       207000
+      ],
+      [
+       "O.C.D.",
+       199000
+      ],
+      [
+       "Human Violence",
+       227000
+      ],
+      [
+       "You Only Live Once",
+       192000
+      ],
+      [
+       "Fuck Everything",
+       273000
+      ],
+      [
+       "March to the Black Crown",
+       90000
+      ],
+      [
+       "Witness the Addiction",
+       332000
+      ],
+      [
+       "Cross‐Eyed Catastrophe",
+       205000
+      ],
+      [
+       "Smashed",
+       186000
+      ],
+      [
+       "The Only Thing That Sets Us Apart",
+       250000
+      ],
+      [
+       "Cancerous Skies",
+       194000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "XweaponX",
+    "Weapon of Pleasure"
+   ],
+   "artist": "XweaponX / World of Pleasure",
+   "title": "Weapon of Pleasure",
+   "year": 2023,
+   "genre": "Hardcore",
+   "release_group": "cccdb9d8-b59c-4491-9a4d-3959615a814d",
+   "release": "d4a910c3-b1aa-4bd8-8a3c-3c331ba5df1a",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Paid in Blood",
+       180000
+      ],
+      [
+       "Domination III",
+       114000
+      ],
+      [
+       "World War X",
+       129000
+      ],
+      [
+       "Uzis Akimbo",
+       153000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "XweaponX",
+    "Weapon X Demo 2"
+   ],
+   "artist": "XweaponX",
+   "title": "Weapon X Demo 2",
+   "year": 2025,
+   "genre": "Hardcore",
+   "release_group": "5f9d8f62-3bc7-4793-a632-0d7792a3dd78",
+   "release": "a5cb7e90-a3a0-4d03-8087-4541ab7ef1b2",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Hates You",
+       163000
+      ],
+      [
+       "On My Own",
+       56000
+      ],
+      [
+       "Everybody Breaks",
+       150000
+      ],
+      [
+       "B.N.E.",
+       162000
+      ],
+      [
+       "Weapon X Outro",
+       59000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Holding Absence",
+    "Holding Absence"
+   ],
+   "artist": "Holding Absence",
+   "title": "Holding Absence",
+   "year": 2019,
+   "genre": "Post-Hardcore",
+   "release_group": "9355977a-f2b9-4f4d-97a3-ec9d3ed1d576",
+   "release": "fc5ad1e5-4045-48f5-9cdb-9349d7ac6a01",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Perish",
+       328000
+      ],
+      [
+       "Your Love (Has Ruined My Life)",
+       268000
+      ],
+      [
+       "Like a Shadow",
+       235000
+      ],
+      [
+       "You Are Everything",
+       282000
+      ],
+      [
+       "Marigold",
+       244000
+      ],
+      [
+       "To Fall Asleep",
+       237000
+      ],
+      [
+       "Monochrome",
+       218000
+      ],
+      [
+       "A Godsend",
+       268000
+      ],
+      [
+       "Last of the Evening Light",
+       258000
+      ],
+      [
+       "Purge",
+       138000
+      ],
+      [
+       "Wilt",
+       398000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Holding Absence",
+    "The Greatest Mistake of My Life"
+   ],
+   "artist": "Holding Absence",
+   "title": "The Greatest Mistake of My Life",
+   "year": 2021,
+   "genre": "Post-Hardcore",
+   "release_group": "db98c29b-aad1-4547-99f9-12fcc8e2508d",
+   "release": "f3b0ad9f-d2c5-4833-8430-3851667a865c",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "awake",
+       75293
+      ],
+      [
+       "Celebration Song",
+       266120
+      ],
+      [
+       "Curse Me With Your Kiss",
+       330040
+      ],
+      [
+       "Afterlife",
+       226546
+      ],
+      [
+       "Drugs and Love",
+       295213
+      ],
+      [
+       "In Circles",
+       286200
+      ],
+      [
+       "nomoreroses",
+       234466
+      ],
+      [
+       "Beyond Belief",
+       256200
+      ],
+      [
+       "Die Alone (In Your Lover’s Arms)",
+       330266
+      ],
+      [
+       "phantoms",
+       97613
+      ],
+      [
+       "Mourning Song",
+       420320
+      ],
+      [
+       "The Greatest Mistake of My Life",
+       86706
+      ],
+      [
+       "An Apology Note",
+       290720
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Holding Absence",
+    "The Noble Art of Self Destruction"
+   ],
+   "artist": "Holding Absence",
+   "title": "The Noble Art of Self Destruction",
+   "year": 2023,
+   "genre": "Post-Hardcore",
+   "release_group": "b7e1a5fc-ea23-445a-a17d-5a68e879d780",
+   "release": "e48a6c35-d757-4d95-abb9-549413275361",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Head Prison Blues",
+       274000
+      ],
+      [
+       "A Crooked Melody",
+       233000
+      ],
+      [
+       "False Dawn",
+       228000
+      ],
+      [
+       "Scissors",
+       279000
+      ],
+      [
+       "Honey Moon",
+       189000
+      ],
+      [
+       "Death Nonetheless",
+       264000
+      ],
+      [
+       "Her Wings",
+       178000
+      ],
+      [
+       "These New Dreams",
+       259000
+      ],
+      [
+       "Liminal",
+       258000
+      ],
+      [
+       "The Angel in the Marble",
+       358000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Turnstile",
+    "Time & Space"
+   ],
+   "artist": "Turnstile",
+   "title": "Time & Space",
+   "year": 2018,
+   "genre": "Hardcore",
+   "release_group": "6ecd6824-433e-481a-8974-df5619fedf33",
+   "release": "65469bcc-746f-4ce1-86e3-920b765b8248",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Real Thing",
+       116453
+      ],
+      [
+       "Big Smile",
+       89840
+      ],
+      [
+       "Generator",
+       194520
+      ],
+      [
+       "Bomb",
+       24960
+      ],
+      [
+       "I Don’t Wanna Be Blind",
+       124880
+      ],
+      [
+       "High Pressure",
+       116840
+      ],
+      [
+       "(Lost Another) Piece of My World",
+       111586
+      ],
+      [
+       "Can’t Get Away",
+       182026
+      ],
+      [
+       "Moon",
+       113120
+      ],
+      [
+       "Come Back for More / H.O.Y.",
+       175066
+      ],
+      [
+       "Right to Be",
+       125013
+      ],
+      [
+       "Disco",
+       46800
+      ],
+      [
+       "Time + Space",
+       100840
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Turnstile",
+    "Glow On"
+   ],
+   "artist": "Turnstile",
+   "title": "Glow On",
+   "year": 2021,
+   "genre": "Hardcore",
+   "release_group": "0f06bec9-22c7-4f7d-8784-5e902096246b",
+   "release": "91affcd9-074c-478f-abc1-280067d38ef6",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Mystery",
+       155000
+      ],
+      [
+       "Blackout",
+       173000
+      ],
+      [
+       "Don't Play",
+       133000
+      ],
+      [
+       "Underwater Boi",
+       184000
+      ],
+      [
+       "Holiday",
+       172000
+      ],
+      [
+       "Humanoid / Shake It Up",
+       69000
+      ],
+      [
+       "Endless",
+       118000
+      ],
+      [
+       "Fly Again",
+       151000
+      ],
+      [
+       "Alien Love Call",
+       176000
+      ],
+      [
+       "Wild Wrld",
+       174000
+      ],
+      [
+       "Dance-Off",
+       129000
+      ],
+      [
+       "New Heart Design",
+       147000
+      ],
+      [
+       "T.L.C. (Turnstile Love Connection)",
+       102000
+      ],
+      [
+       "No Surprise",
+       45000
+      ],
+      [
+       "Lonely Dezires",
+       163000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Turnstile",
+    "Never Enough"
+   ],
+   "artist": "Turnstile",
+   "title": "NEVER ENOUGH",
+   "year": 2025,
+   "genre": "Hardcore",
+   "release_group": "58310aac-65aa-492e-83fb-ec50c58e5a1d",
+   "release": "26deba72-200e-46d8-9410-755e2bd5d516",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Never Enough",
+       287000
+      ],
+      [
+       "Sole",
+       205000
+      ],
+      [
+       "I Care",
+       233000
+      ],
+      [
+       "Dreaming",
+       156000
+      ],
+      [
+       "Light Design",
+       130000
+      ],
+      [
+       "Dull",
+       139000
+      ],
+      [
+       "Sunshower",
+       220000
+      ],
+      [
+       "Look Out for Me",
+       404000
+      ],
+      [
+       "Ceiling",
+       73000
+      ],
+      [
+       "Seein' Stars",
+       187000
+      ],
+      [
+       "Birds",
+       142000
+      ],
+      [
+       "Slowdive",
+       213000
+      ],
+      [
+       "Time Is Happening",
+       127000
+      ],
+      [
+       "Magic Man",
+       194000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Architects",
+    "Lost Forever // Lost Together"
+   ],
+   "artist": "Architects",
+   "title": "Lost Forever // Lost Together",
+   "year": 2014,
+   "genre": "Metalcore",
+   "release_group": "b07d09d3-d8f9-44a2-9c14-5fc1897cf9dd",
+   "release": "c4f2390c-1cbd-4ce6-82eb-7e5f20f860bd",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Gravedigger",
+       245240
+      ],
+      [
+       "Naysayer",
+       206320
+      ],
+      [
+       "Broken Cross",
+       233933
+      ],
+      [
+       "The Devil Is Near",
+       215293
+      ],
+      [
+       "Dead Man Talking",
+       244173
+      ],
+      [
+       "Red Hypergiant",
+       128066
+      ],
+      [
+       "C.A.N.C.E.R",
+       260200
+      ],
+      [
+       "Colony Collapse",
+       272426
+      ],
+      [
+       "Castles in the Air",
+       223600
+      ],
+      [
+       "Youth Is Wasted on the Young",
+       249613
+      ],
+      [
+       "The Distant Blue",
+       312426
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Architects",
+    "Holy Hell"
+   ],
+   "artist": "Architects",
+   "title": "Holy Hell",
+   "year": 2018,
+   "genre": "Metalcore",
+   "release_group": "0810452a-10ba-4069-b6c0-f0fb30814aae",
+   "release": "aceee367-cc6a-4359-ad9e-8bd9ce3875dd",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Death Is Not Defeat",
+       225040
+      ],
+      [
+       "Hereafter",
+       255586
+      ],
+      [
+       "Mortal After All",
+       219773
+      ],
+      [
+       "Holy Hell",
+       253973
+      ],
+      [
+       "Damnation",
+       248666
+      ],
+      [
+       "Royal Beggars",
+       241586
+      ],
+      [
+       "Modern Misery",
+       253440
+      ],
+      [
+       "Dying to Heal",
+       230840
+      ],
+      [
+       "The Seventh Circle",
+       108666
+      ],
+      [
+       "Doomsday",
+       248880
+      ],
+      [
+       "A Wasted Hymn",
+       274933
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Architects",
+    "For Those That Wish to Exist"
+   ],
+   "artist": "Architects",
+   "title": "For Those That Wish to Exist",
+   "year": 2021,
+   "genre": "Metalcore",
+   "release_group": "4a0f80ce-b194-4cb1-b601-5c09041b7643",
+   "release": "7455e788-004d-4afc-9a8c-a5699c6827fa",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Do You Dream of Armageddon?",
+       98866
+      ],
+      [
+       "Black Lungs",
+       231160
+      ],
+      [
+       "Giving Blood",
+       212066
+      ],
+      [
+       "Discourse Is Dead",
+       226600
+      ],
+      [
+       "Dead Butterflies",
+       242413
+      ],
+      [
+       "An Ordinary Extinction",
+       247666
+      ],
+      [
+       "Impermanence",
+       242346
+      ],
+      [
+       "Flight Without Feathers",
+       228813
+      ],
+      [
+       "Little Wonder",
+       227813
+      ],
+      [
+       "Animals",
+       244373
+      ],
+      [
+       "Libertine",
+       241866
+      ],
+      [
+       "Goliath",
+       257986
+      ],
+      [
+       "Demi God",
+       266560
+      ],
+      [
+       "Meteor",
+       241026
+      ],
+      [
+       "Dying Is Absolutely Safe",
+       299053
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Pig Destroyer",
+    "Prowler in the Yard"
+   ],
+   "artist": "Pig Destroyer",
+   "title": "Prowler in the Yard",
+   "year": 2001,
+   "genre": "Grindcore",
+   "release_group": "cacffa68-ae1d-39e3-9656-4f6b69de042f",
+   "release": "05e30210-5a4c-42ce-9069-27486f2d52f1",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Jennifer",
+       81506
+      ],
+      [
+       "Cheerleader Corpses",
+       35866
+      ],
+      [
+       "Scatology Homework",
+       49333
+      ],
+      [
+       "Trojan Whore",
+       95093
+      ],
+      [
+       "Ghost of a Bullet",
+       20173
+      ],
+      [
+       "Heart and Crossbones",
+       48920
+      ],
+      [
+       "Strangled With a Halo",
+       85373
+      ],
+      [
+       "Intimate Slavery",
+       65840
+      ],
+      [
+       "Mapplethorpe Grey",
+       81933
+      ],
+      [
+       "Evacuating Heaven",
+       16800
+      ],
+      [
+       "Tickets to the Car Crash",
+       39746
+      ],
+      [
+       "Naked Trees",
+       106693
+      ],
+      [
+       "Sheet Metal Girl",
+       69080
+      ],
+      [
+       "Preacher Crawling",
+       89360
+      ],
+      [
+       "Pornographic Memory",
+       57000
+      ],
+      [
+       "Murder Blossom",
+       18546
+      ],
+      [
+       "Body Scout",
+       61973
+      ],
+      [
+       "Snuff Film at Eleven",
+       70480
+      ],
+      [
+       "Hyperviolet",
+       208973
+      ],
+      [
+       "Starbelly",
+       303213
+      ],
+      [
+       "Junkyard God",
+       119413
+      ],
+      [
+       "Piss Angel",
+       477800
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Pig Destroyer",
+    "Book Burner"
+   ],
+   "artist": "Pig Destroyer",
+   "title": "Book Burner",
+   "year": 2012,
+   "genre": "Grindcore",
+   "release_group": "2ff27be2-de49-43e4-a5a3-6ca6452efc3d",
+   "release": "30d118e0-7318-4e00-aded-a5382ce256e3",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Sis",
+       75000
+      ],
+      [
+       "The American's Head",
+       49000
+      ],
+      [
+       "The Underground Man",
+       32000
+      ],
+      [
+       "Eve",
+       75000
+      ],
+      [
+       "The Diplomat",
+       177000
+      ],
+      [
+       "All Seeing Eye",
+       42000
+      ],
+      [
+       "Valley of the Geysers",
+       140000
+      ],
+      [
+       "Book Burner",
+       40000
+      ],
+      [
+       "Machiavellian",
+       72000
+      ],
+      [
+       "Baltimore Strangler",
+       199000
+      ],
+      [
+       "White Lady",
+       85000
+      ],
+      [
+       "The Bug",
+       186000
+      ],
+      [
+       "Iron Drunk",
+       104000
+      ],
+      [
+       "Burning Palm",
+       113000
+      ],
+      [
+       "Dirty Knife",
+       74000
+      ],
+      [
+       "Totaled",
+       42000
+      ],
+      [
+       "Kamikaze Heart",
+       95000
+      ],
+      [
+       "King of Clubs",
+       66000
+      ],
+      [
+       "Permanent Funeral",
+       248000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Magrudergrind",
+    "Magrudergrind"
+   ],
+   "artist": "Magrudergrind",
+   "title": "Magrudergrind",
+   "year": 2009,
+   "genre": "Grindcore",
+   "release_group": "e4294372-1342-416f-8435-b49fbc0ceb82",
+   "release": "adc94385-6889-4ed6-858f-9ae5c4bf5155",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "The Protocols of Anti-Sound",
+       108000
+      ],
+      [
+       "Pulverizing Hate Mongers",
+       63000
+      ],
+      [
+       "Rejecting the Militant Promise",
+       43000
+      ],
+      [
+       "Assimilated Pollutants",
+       43000
+      ],
+      [
+       "Abuse of Philanthropic Self Gain",
+       40000
+      ],
+      [
+       "Fools of Contradiction",
+       79000
+      ],
+      [
+       "Heretics",
+       80000
+      ],
+      [
+       "Bridge Burner",
+       218000
+      ],
+      [
+       "Cranial Media Parasite",
+       108000
+      ],
+      [
+       "Excommunicated",
+       84000
+      ],
+      [
+       "The Price of Living by Delinquent Ideals",
+       110000
+      ],
+      [
+       "Built to Blast",
+       82000
+      ],
+      [
+       "Lyrical Ammunition for Scene Warfare",
+       59000
+      ],
+      [
+       "Rise and Fall of Empires Past",
+       40000
+      ],
+      [
+       "Heavier Bombing",
+       95000
+      ],
+      [
+       "Martyrs of the Shoah",
+       166000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Magrudergrind",
+    "II"
+   ],
+   "artist": "Magrudergrind",
+   "title": "II",
+   "year": 2016,
+   "genre": "Grindcore",
+   "release_group": "ce062e16-48c1-48b4-80d2-8ec13c2809db",
+   "release": "f0e2b401-12f3-4ae7-86c1-ecb056bed297",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Imperium in Imperio",
+       46000
+      ],
+      [
+       "Divine Dictation",
+       89000
+      ],
+      [
+       "The Opportunist",
+       68000
+      ],
+      [
+       "Relentless Hatred",
+       103000
+      ],
+      [
+       "Sacrificial Hire",
+       93000
+      ],
+      [
+       "War for Resources",
+       59000
+      ],
+      [
+       "Black Banner",
+       206000
+      ],
+      [
+       "Hara‐Kiri",
+       101000
+      ],
+      [
+       "Stale Affairs",
+       63000
+      ],
+      [
+       "Regressive Agenda",
+       80000
+      ],
+      [
+       "Incarceration State",
+       91000
+      ],
+      [
+       "Unit 731",
+       139000
+      ],
+      [
+       "Icaro",
+       105000
+      ],
+      [
+       "Husayni / Handschar",
+       74000
+      ],
+      [
+       "Pharmacide",
+       101000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Bring Me the Horizon",
+    "Count Your Blessings"
+   ],
+   "artist": "Bring Me the Horizon",
+   "title": "Count Your Blessings",
+   "year": 2006,
+   "genre": "Metalcore",
+   "release_group": "ea8e2fec-ed89-3918-a9e4-bf4e8e5f7e28",
+   "release": "40d85fa0-e98e-42b3-90c4-55175fb81952",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Pray for Plagues",
+       262000
+      ],
+      [
+       "Tell Slater Not to Wash His D**k",
+       210000
+      ],
+      [
+       "For Stevie Wonders Eyes Only",
+       270000
+      ],
+      [
+       "Alot Like Vegas",
+       130000
+      ],
+      [
+       "Black & Blue",
+       274000
+      ],
+      [
+       "Slow Dance",
+       76000
+      ],
+      [
+       "Liquor & Love Lost",
+       159000
+      ],
+      [
+       "(I Used to Make Out With) Medusa",
+       339000
+      ],
+      [
+       "Fifteen Fathoms, Counting",
+       117000
+      ],
+      [
+       "Off the Heezay",
+       339000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Bring Me the Horizon",
+    "Sempiternal"
+   ],
+   "artist": "Bring Me the Horizon",
+   "title": "Sempiternal",
+   "year": 2013,
+   "genre": "Metalcore",
+   "release_group": "f0c8edf8-26a7-4425-9ce9-82b00e90669a",
+   "release": "feeaed1c-6e63-4a34-8630-37c192f199b8",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Can You Feel My Heart",
+       230133
+      ],
+      [
+       "The House of Wolves",
+       207160
+      ],
+      [
+       "Empire (Let Them Sing)",
+       227693
+      ],
+      [
+       "Sleepwalking",
+       232093
+      ],
+      [
+       "Go to Hell, for Heaven’s Sake",
+       245000
+      ],
+      [
+       "Shadow Moses",
+       245320
+      ],
+      [
+       "And the Snakes Start to Sing",
+       303946
+      ],
+      [
+       "Seen It All Before",
+       249413
+      ],
+      [
+       "Antivist",
+       195653
+      ],
+      [
+       "Crooked Young",
+       216946
+      ],
+      [
+       "Hospital for Souls",
+       408400
+      ],
+      [
+       "Join the Club",
+       188146
+      ],
+      [
+       "Chasing Rainbows",
+       240866
+      ],
+      [
+       "Deathbeds",
+       299586
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Bring Me the Horizon",
+    "That's the Spirit"
+   ],
+   "artist": "Bring Me the Horizon",
+   "title": "That’s the Spirit",
+   "year": 2015,
+   "genre": "Metalcore",
+   "release_group": "78113c03-d7dc-4200-91f0-5b20088e403d",
+   "release": "eca2b227-0593-476e-a03a-3750fac15c5d",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Doomed",
+       274133
+      ],
+      [
+       "Happy Song",
+       239386
+      ],
+      [
+       "Throne",
+       191520
+      ],
+      [
+       "True Friends",
+       232320
+      ],
+      [
+       "Follow You",
+       231106
+      ],
+      [
+       "What You Need",
+       252400
+      ],
+      [
+       "Avalanche",
+       262013
+      ],
+      [
+       "Run",
+       222760
+      ],
+      [
+       "Drown",
+       222093
+      ],
+      [
+       "Blasphemy",
+       275013
+      ],
+      [
+       "Oh No",
+       301013
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Bring Me the Horizon",
+    "Post Human: Survival Horror"
+   ],
+   "artist": "Bring Me the Horizon",
+   "title": "POST HUMAN: SURVIVAL HORROR",
+   "year": 2020,
+   "genre": "Metalcore",
+   "release_group": "2d1d9561-4c16-41d4-8234-dfe30c6334eb",
+   "release": "4c2cf16f-07a0-47e7-ad9c-d1adbba0b7f3",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Dear Diary,",
+       164786
+      ],
+      [
+       "Parasite Eve",
+       292173
+      ],
+      [
+       "Teardrops",
+       215000
+      ],
+      [
+       "Obey",
+       220533
+      ],
+      [
+       "Itch for the Cure (When Will We Be Free?)",
+       86253
+      ],
+      [
+       "Kingslayer",
+       220040
+      ],
+      [
+       "1x1",
+       209520
+      ],
+      [
+       "Ludens",
+       278506
+      ],
+      [
+       "One Day the Only Butterflies Left Will Be in Your Chest as You March Towards Your Death",
+       243186
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Every Time I Die",
+    "Hot Damn!"
+   ],
+   "artist": "Every Time I Die",
+   "title": "Hot Damn!",
+   "year": 2003,
+   "genre": "Metalcore",
+   "release_group": "6c34aa5e-e339-3bad-9357-ee496d193d68",
+   "release": "290d2027-935a-4650-b41e-03716559c364",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Romeo a Go-Go",
+       160240
+      ],
+      [
+       "Off Broadway",
+       148146
+      ],
+      [
+       "I Been Gone a Long Time",
+       182760
+      ],
+      [
+       "Godspeed Us to Sea",
+       152586
+      ],
+      [
+       "She's My Rushmore",
+       108933
+      ],
+      [
+       "Floater",
+       175026
+      ],
+      [
+       "In the Event That Everything Should Go Terribly Wrong",
+       158520
+      ],
+      [
+       "Ebolarama",
+       178613
+      ],
+      [
+       "Hit of the Search Party",
+       191706
+      ],
+      [
+       "Pornogratherapy",
+       170960
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Every Time I Die",
+    "The Big Dirty"
+   ],
+   "artist": "Every Time I Die",
+   "title": "The Big Dirty",
+   "year": 2007,
+   "genre": "Metalcore",
+   "release_group": "72abd358-c918-3760-a961-7cd68a16be96",
+   "release": "4ad7a74e-95cc-44c3-96da-856810245982",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "No Son of Mine",
+       203426
+      ],
+      [
+       "Pigs Is Pigs",
+       159600
+      ],
+      [
+       "Leatherneck",
+       128333
+      ],
+      [
+       "We’rewolf",
+       204720
+      ],
+      [
+       "Rebel Without Applause",
+       202933
+      ],
+      [
+       "Cities and Years",
+       176746
+      ],
+      [
+       "Rendez‐Voodoo",
+       194800
+      ],
+      [
+       "A Gentleman’s Sport",
+       154626
+      ],
+      [
+       "INRIhab",
+       244800
+      ],
+      [
+       "Depressionista",
+       148933
+      ],
+      [
+       "Buffalo Gals",
+       207306
+      ],
+      [
+       "Imitation Is the Sincerest Form of Battery",
+       149520
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Every Time I Die",
+    "Low Teens"
+   ],
+   "artist": "Every Time I Die",
+   "title": "Low Teens",
+   "year": 2016,
+   "genre": "Metalcore",
+   "release_group": "9114af91-c114-4af8-ae87-81c6fea367df",
+   "release": "3fb9aac5-082f-4a62-b0c4-d3bd4c855ce2",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Fear and Trembling",
+       175320
+      ],
+      [
+       "Glitches",
+       165866
+      ],
+      [
+       "C++ (Love Will Get You Killed)",
+       166626
+      ],
+      [
+       "Two Summers",
+       202306
+      ],
+      [
+       "Awful Lot",
+       211813
+      ],
+      [
+       "I Didn’t Want to Join Your Stupid Cult Anyway",
+       143466
+      ],
+      [
+       "It Remembers",
+       223266
+      ],
+      [
+       "Petal",
+       179426
+      ],
+      [
+       "The Coin Has a Say",
+       167293
+      ],
+      [
+       "Religion of Speed",
+       309666
+      ],
+      [
+       "Just as Real but Not as Brightly Lit",
+       188093
+      ],
+      [
+       "1977",
+       157346
+      ],
+      [
+       "Map Change",
+       296933
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Every Time I Die",
+    "Radical"
+   ],
+   "artist": "Every Time I Die",
+   "title": "Radical",
+   "year": 2021,
+   "genre": "Metalcore",
+   "release_group": "62e8bfd9-8b7e-4f03-9c44-cd1b8a2ff9d5",
+   "release": "3945fb6c-9172-43ec-9d42-5da4151e6be5",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Dark Distance",
+       174213
+      ],
+      [
+       "Sly",
+       151880
+      ],
+      [
+       "Planet Shit",
+       236533
+      ],
+      [
+       "Post-Boredom",
+       196373
+      ],
+      [
+       "A Colossal Wreck",
+       148226
+      ],
+      [
+       "Desperate Pleasures",
+       191653
+      ],
+      [
+       "All This and War",
+       190840
+      ],
+      [
+       "Thing With Feathers",
+       218053
+      ],
+      [
+       "Hostile Architecture",
+       156533
+      ],
+      [
+       "Awol",
+       130560
+      ],
+      [
+       "The Whip",
+       150320
+      ],
+      [
+       "White Void",
+       214640
+      ],
+      [
+       "Distress Rehearsal",
+       193800
+      ],
+      [
+       "sexsexsex",
+       207586
+      ],
+      [
+       "People Verses",
+       213213
+      ],
+      [
+       "We Go Together",
+       302800
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "HEALTH",
+    "Death Magic"
+   ],
+   "artist": "HEALTH",
+   "title": "DEATH MAGIC",
+   "year": 2015,
+   "genre": "Industrial",
+   "release_group": "b8d26caf-8764-4180-af4e-534da895a34c",
+   "release": "595f8f15-0179-4df4-aea2-812504e61641",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "VICTIM",
+       120360
+      ],
+      [
+       "STONEFIST",
+       204533
+      ],
+      [
+       "MEN TODAY",
+       123920
+      ],
+      [
+       "FLESH WORLD (UK)",
+       234493
+      ],
+      [
+       "COURTSHIP II",
+       215306
+      ],
+      [
+       "DARK ENOUGH",
+       222440
+      ],
+      [
+       "LIFE",
+       233440
+      ],
+      [
+       "SALVIA",
+       108880
+      ],
+      [
+       "NEW COKE",
+       219853
+      ],
+      [
+       "L.A. LOOKS",
+       204200
+      ],
+      [
+       "HURT YOURSELF",
+       250560
+      ],
+      [
+       "DRUGS EXIST",
+       232400
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "HEALTH",
+    "Vol. 4 :: Slaves of Fear"
+   ],
+   "artist": "HEALTH",
+   "title": "VOL4 ꞉꞉ SLAVES OF FEAR",
+   "year": 2019,
+   "genre": "Industrial",
+   "release_group": "f3f9294f-bc21-4b25-b421-d2486d131f42",
+   "release": "5d615274-600d-4e68-9293-7743f6b4498f",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "PSYCHONAUT",
+       144147
+      ],
+      [
+       "FEEL NOTHING",
+       179373
+      ],
+      [
+       "GOD BOTHERER",
+       143267
+      ],
+      [
+       "BLACK STATIC",
+       185720
+      ],
+      [
+       "LOSS DELUXE",
+       198600
+      ],
+      [
+       "NC‐17",
+       188467
+      ],
+      [
+       "THE MESSAGE",
+       152200
+      ],
+      [
+       "RAT WARS",
+       152107
+      ],
+      [
+       "STRANGE DAYS (1999)",
+       205000
+      ],
+      [
+       "WRONG BAG",
+       166653
+      ],
+      [
+       "SLAVES OF FEAR",
+       293333
+      ],
+      [
+       "DECIMATION",
+       293133
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "HEALTH",
+    "Rat Wars"
+   ],
+   "artist": "HEALTH",
+   "title": "RAT WARS",
+   "year": 2023,
+   "genre": "Industrial",
+   "release_group": "471c994f-c499-4aa9-bc13-ea8f3fd2a7c5",
+   "release": "bac013dd-f471-405e-b44d-1dd2b7059aaf",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "DEMIGODS",
+       341146
+      ],
+      [
+       "FUTURE OF HELL",
+       152200
+      ],
+      [
+       "HATEFUL",
+       248266
+      ],
+      [
+       "(OF ALL ELSE)",
+       150826
+      ],
+      [
+       "CRACK METAL",
+       190373
+      ],
+      [
+       "UNLOVED",
+       196053
+      ],
+      [
+       "CHILDREN OF SORROW",
+       200626
+      ],
+      [
+       "SICKO",
+       141293
+      ],
+      [
+       "ASHAMED",
+       181120
+      ],
+      [
+       "(OF BEING BORN)",
+       116626
+      ],
+      [
+       "DSM‐V",
+       263706
+      ],
+      [
+       "DON’T TRY",
+       314320
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Converge",
+    "Jane Doe"
+   ],
+   "artist": "Converge",
+   "title": "Jane Doe",
+   "year": 2001,
+   "genre": "Hardcore",
+   "release_group": "f56e3b38-c620-32f4-9845-2e2115f5e96f",
+   "release": "812ed3b5-44b8-4c9f-a0fa-64db6fae0a61",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Concubine",
+       79333
+      ],
+      [
+       "Fault and Fracture",
+       185453
+      ],
+      [
+       "Distance and Meaning",
+       257933
+      ],
+      [
+       "Hell to Pay",
+       271773
+      ],
+      [
+       "Homewrecker",
+       231080
+      ],
+      [
+       "The Broken Vow",
+       133253
+      ],
+      [
+       "Bitter and Then Some",
+       87720
+      ],
+      [
+       "Heaven in Her Arms",
+       240613
+      ],
+      [
+       "Phoenix in Flight",
+       228893
+      ],
+      [
+       "Phoenix in Flames",
+       42080
+      ],
+      [
+       "Thaw",
+       269973
+      ],
+      [
+       "Jane Doe",
+       693973
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Converge",
+    "All We Love We Leave Behind"
+   ],
+   "artist": "Converge",
+   "title": "All We Love We Leave Behind",
+   "year": 2012,
+   "genre": "Hardcore",
+   "release_group": "86037f34-72c6-4ad9-8072-f20bb839f78d",
+   "release": "6bed1426-4afa-4969-be07-51e5ba6b9c6f",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Aimless Arrow",
+       143266
+      ],
+      [
+       "Trespasses",
+       163640
+      ],
+      [
+       "Tender Abuse",
+       85133
+      ],
+      [
+       "Sadness Comes Home",
+       192440
+      ],
+      [
+       "Empty on the Inside",
+       149600
+      ],
+      [
+       "Sparrow's Fall",
+       87373
+      ],
+      [
+       "Glacial Pace",
+       266946
+      ],
+      [
+       "Vicious Muse",
+       112160
+      ],
+      [
+       "Veins and Veils",
+       152520
+      ],
+      [
+       "Coral Blue",
+       288253
+      ],
+      [
+       "Shame in the Way",
+       119413
+      ],
+      [
+       "Precipice",
+       107400
+      ],
+      [
+       "All We Love We Leave Behind",
+       246360
+      ],
+      [
+       "Predatory Glow",
+       205493
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Code Orange",
+    "Forever"
+   ],
+   "artist": "Code Orange",
+   "title": "Forever",
+   "year": 2017,
+   "genre": "Hardcore",
+   "release_group": "c950a1c1-0ff8-4ffb-8298-778ee63238da",
+   "release": "623c100e-43f9-4f0a-a30f-430983b899ff",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Forever",
+       188000
+      ],
+      [
+       "Kill the Creator",
+       146000
+      ],
+      [
+       "Real",
+       187000
+      ],
+      [
+       "Bleeding in the Blur",
+       245000
+      ],
+      [
+       "The Mud",
+       250000
+      ],
+      [
+       "The New Reality",
+       123000
+      ],
+      [
+       "Spy",
+       202000
+      ],
+      [
+       "Ugly",
+       189000
+      ],
+      [
+       "No One Is Untouchable",
+       144000
+      ],
+      [
+       "Hurt Goes On",
+       240000
+      ],
+      [
+       "dream2",
+       183000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Code Orange",
+    "Underneath"
+   ],
+   "artist": "Code Orange",
+   "title": "Underneath",
+   "year": 2020,
+   "genre": "Hardcore",
+   "release_group": "b047b25c-d99b-47d2-ad08-6f15ce21be5e",
+   "release": "226bfa4c-d99a-4b45-88bf-2d0878fcc0aa",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "(deeperthanbefore)",
+       73000
+      ],
+      [
+       "Swallowing the Rabbit Whole",
+       227000
+      ],
+      [
+       "In Fear",
+       201000
+      ],
+      [
+       "You and You Alone",
+       186000
+      ],
+      [
+       "Who I Am",
+       226000
+      ],
+      [
+       "Cold.Metal.Place",
+       184000
+      ],
+      [
+       "Sulfur Surrounding",
+       227000
+      ],
+      [
+       "The Easy Way",
+       265000
+      ],
+      [
+       "Erasure Scan",
+       152000
+      ],
+      [
+       "Last Ones Left",
+       188000
+      ],
+      [
+       "Autumn and Carbine",
+       207000
+      ],
+      [
+       "Back Inside the Glass",
+       154000
+      ],
+      [
+       "A Sliver",
+       277000
+      ],
+      [
+       "Underneath",
+       279000
+      ],
+      [
+       "The Cutter",
+       203000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Lorna Shore",
+    "Pain Remains"
+   ],
+   "artist": "Lorna Shore",
+   "title": "Pain Remains",
+   "year": 2022,
+   "genre": "Deathcore",
+   "release_group": "4fbaf076-bffe-4013-8068-09bf35602747",
+   "release": "116afb23-1ea5-4043-9aa9-b2d2ce954b6e",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Welcome Back, O’ Sleeping Dreamer",
+       441226
+      ],
+      [
+       "Into the Earth",
+       312000
+      ],
+      [
+       "Sun//Eater",
+       370493
+      ],
+      [
+       "Cursed to Die",
+       280000
+      ],
+      [
+       "Soulless Existence",
+       432506
+      ],
+      [
+       "Apotheosis",
+       294746
+      ],
+      [
+       "Wrath",
+       297253
+      ],
+      [
+       "Pain Remains I: Dancing Like Flames",
+       352560
+      ],
+      [
+       "Pain Remains II: After All I’ve Done, I’ll Disappear",
+       336813
+      ],
+      [
+       "Pain Remains III: In a Sea of Fire",
+       552613
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Whitechapel",
+    "The Valley"
+   ],
+   "artist": "Whitechapel",
+   "title": "The Valley",
+   "year": 2019,
+   "genre": "Deathcore",
+   "release_group": "3f7d7cd6-a113-451f-9a8b-6e289d4584eb",
+   "release": "660919f3-9ef8-4228-a18c-471c197308b0",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "When a Demon Defiles a Witch",
+       304053
+      ],
+      [
+       "Forgiveness Is Weakness",
+       175120
+      ],
+      [
+       "Brimstone",
+       205240
+      ],
+      [
+       "Hickory Creek",
+       296453
+      ],
+      [
+       "Black Bear",
+       188533
+      ],
+      [
+       "We Are One",
+       238026
+      ],
+      [
+       "The Other Side",
+       197226
+      ],
+      [
+       "Third Depth",
+       247640
+      ],
+      [
+       "Lovelace",
+       228773
+      ],
+      [
+       "Doom Woods",
+       351653
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Thy Art Is Murder",
+    "Hate"
+   ],
+   "artist": "Thy Art Is Murder",
+   "title": "Hate",
+   "year": 2012,
+   "genre": "Deathcore",
+   "release_group": "1cd86a13-00f4-46b1-970f-50db308441db",
+   "release": "c74cbc2f-a1da-4ace-a223-e94ec9fd086c",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Reign of Darkness",
+       215069
+      ],
+      [
+       "The Purest Strain of Hate",
+       205157
+      ],
+      [
+       "Vile Creations",
+       212069
+      ],
+      [
+       "Shadow of Eternal Sin",
+       232109
+      ],
+      [
+       "Immolation",
+       201053
+      ],
+      [
+       "Infinite Forms",
+       271061
+      ],
+      [
+       "Dead Sun",
+       220061
+      ],
+      [
+       "Gates of Misery",
+       174197
+      ],
+      [
+       "Defective Breed",
+       219605
+      ],
+      [
+       "Doomed From Birth",
+       264101
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Despised Icon",
+    "The Ills of Modern Man"
+   ],
+   "artist": "Despised Icon",
+   "title": "The Ills of Modern Man",
+   "year": 2007,
+   "genre": "Deathcore",
+   "release_group": "e2c942d1-69f9-3080-8557-740f1e344f77",
+   "release": "1cdbd8d3-fc49-44f0-b023-d7b6d5566c7a",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "In the Arms of Perdition",
+       264880
+      ],
+      [
+       "Furtive Monologue",
+       202226
+      ],
+      [
+       "Quarantine",
+       247253
+      ],
+      [
+       "The Ills of Modern Man",
+       230253
+      ],
+      [
+       "A Fractured Hand",
+       275426
+      ],
+      [
+       "Sheltered Reminiscence",
+       192960
+      ],
+      [
+       "Nameless",
+       181960
+      ],
+      [
+       "Tears of the Blameless",
+       246813
+      ],
+      [
+       "Oval Shaped Incisions",
+       242066
+      ],
+      [
+       "Fainted Blue Ornaments",
+       301493
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Chelsea Grin",
+    "Desolation of Eden"
+   ],
+   "artist": "Chelsea Grin",
+   "title": "Desolation of Eden",
+   "year": 2010,
+   "genre": "Deathcore",
+   "release_group": "c9a65225-9160-411a-8474-415b5ac5f21f",
+   "release": "010946a5-9f2b-4b1e-b91f-e0f4f83a3b59",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Judgement",
+       71000
+      ],
+      [
+       "Desolation of Eden",
+       232000
+      ],
+      [
+       "False Sense of Sanity",
+       165000
+      ],
+      [
+       "Sonnet of the Wretched",
+       255000
+      ],
+      [
+       "Cheyne Stokes",
+       170000
+      ],
+      [
+       "The Human Condition",
+       242000
+      ],
+      [
+       "Elysium",
+       148000
+      ],
+      [
+       "Recreant",
+       266000
+      ],
+      [
+       "Cast From Perfection",
+       163000
+      ],
+      [
+       "Revenant",
+       252000
+      ],
+      [
+       "Wasteland",
+       148000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Underoath",
+    "Define the Great Line"
+   ],
+   "artist": "Underoath",
+   "title": "Define the Great Line",
+   "year": 2006,
+   "genre": "Post-Hardcore",
+   "release_group": "9f9d9f20-2653-32e9-b048-26abbaf227da",
+   "release": "4a99ea2b-b785-4985-b19c-10a93179036c",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "In Regards to Myself",
+       204213
+      ],
+      [
+       "A Moment Suspended in Time",
+       239866
+      ],
+      [
+       "There Could Be Nothing After This",
+       206013
+      ],
+      [
+       "You’re Ever So Inviting",
+       253826
+      ],
+      [
+       "Sālmarnir",
+       177226
+      ],
+      [
+       "Returning Empty Handed",
+       267146
+      ],
+      [
+       "Casting Such a Thin Shadow",
+       373760
+      ],
+      [
+       "Moving for the Sake of Motion",
+       195480
+      ],
+      [
+       "Writing on the Walls",
+       242413
+      ],
+      [
+       "Everyone Looks So Good From Here",
+       176053
+      ],
+      [
+       "To Whom It May Concern",
+       422773
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "La Dispute",
+    "Somewhere at the Bottom of the River Between Vega and Altair"
+   ],
+   "artist": "La Dispute",
+   "title": "Somewhere at the Bottom of the River Between Vega and Altair",
+   "year": 2008,
+   "genre": "Post-Hardcore",
+   "release_group": "ab152f07-4fb8-3068-951d-47720622ac6d",
+   "release": "843314e2-e0b5-41f5-9093-cb010c9826ba",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Such Small Hands",
+       95586
+      ],
+      [
+       "Said the King to the River",
+       241306
+      ],
+      [
+       "New Storms for Older Lovers",
+       299533
+      ],
+      [
+       "Damaged Goods",
+       175986
+      ],
+      [
+       "Fall Down, Never Get Back Up Again",
+       165586
+      ],
+      [
+       "Bury Your Flame",
+       275760
+      ],
+      [
+       "Last Blues for Bloody Knuckles",
+       300773
+      ],
+      [
+       "The Castle Builders",
+       166933
+      ],
+      [
+       "Andria",
+       260946
+      ],
+      [
+       "Then Again, Maybe You Were Right",
+       96493
+      ],
+      [
+       "Sad Prayers for Guilty Bodies",
+       226573
+      ],
+      [
+       "The Last Lost Continent",
+       722773
+      ],
+      [
+       "Nobody, Not Even the Rain",
+       70360
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Touché Amoré",
+    "Stage Four"
+   ],
+   "artist": "Touché Amoré",
+   "title": "Stage Four",
+   "year": 2016,
+   "genre": "Post-Hardcore",
+   "release_group": "50274402-74d8-4049-a668-0a4552c74820",
+   "release": "abdd928a-c660-4ac6-8104-54f1b8d6e097",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Flowers and You",
+       214000
+      ],
+      [
+       "New Halloween",
+       208000
+      ],
+      [
+       "Rapture",
+       192000
+      ],
+      [
+       "Displacement",
+       131000
+      ],
+      [
+       "Benediction",
+       220000
+      ],
+      [
+       "Eight Seconds",
+       92000
+      ],
+      [
+       "Palm Dreams",
+       147000
+      ],
+      [
+       "Softer Spoken",
+       116000
+      ],
+      [
+       "Posing Holy",
+       168000
+      ],
+      [
+       "Water Damage",
+       233000
+      ],
+      [
+       "Skyscraper",
+       233000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "letlive.",
+    "The Blackest Beautiful"
+   ],
+   "artist": "letlive.",
+   "title": "The Blackest Beautiful",
+   "year": 2013,
+   "genre": "Post-Hardcore",
+   "release_group": "8e250d2e-db8f-426b-80ce-299be2d65e3a",
+   "release": "a075ed01-a864-47de-8966-03a566f859a2",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Banshee (Ghost Fame)",
+       242000
+      ],
+      [
+       "Empty Elvis",
+       184000
+      ],
+      [
+       "White America’s Beautiful Black Market",
+       220000
+      ],
+      [
+       "Dreamer’s Disease",
+       222000
+      ],
+      [
+       "That Fear Fever",
+       208000
+      ],
+      [
+       "Virgin Dirt",
+       285000
+      ],
+      [
+       "Younger",
+       193000
+      ],
+      [
+       "The Dope Beat",
+       266000
+      ],
+      [
+       "The Priest and Used Cars",
+       226000
+      ],
+      [
+       "Pheromone Cvlt",
+       245000
+      ],
+      [
+       "27 Club",
+       448000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "The Dillinger Escape Plan",
+    "Calculating Infinity"
+   ],
+   "artist": "The Dillinger Escape Plan",
+   "title": "Calculating Infinity",
+   "year": 1999,
+   "genre": "Mathcore",
+   "release_group": "3db16ade-a4ad-3db8-a7b3-943a9c97b6b5",
+   "release": "246e573d-84b5-4fba-9128-ae993daed6bf",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Sugar Coated Sour",
+       143000
+      ],
+      [
+       "43% Burnt",
+       271000
+      ],
+      [
+       "Jim Fear",
+       142000
+      ],
+      [
+       "*#..",
+       160000
+      ],
+      [
+       "Destro’s Secret",
+       116000
+      ],
+      [
+       "The Running Board",
+       201000
+      ],
+      [
+       "Clip the Apex… Accept Instruction",
+       209000
+      ],
+      [
+       "Calculating Infinity",
+       121000
+      ],
+      [
+       "4th Grade Dropout",
+       216000
+      ],
+      [
+       "Weekend Sex Change",
+       191000
+      ],
+      [
+       "Variations on a Cocktail Dress",
+       472000
+      ],
+      [
+       "The Mullet Burden",
+       110000
+      ],
+      [
+       "Sandbox Magician",
+       151000
+      ],
+      [
+       "Abe the Cop",
+       191000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Full of Hell",
+    "Trumpeting Ecstasy"
+   ],
+   "artist": "Full of Hell",
+   "title": "Trumpeting Ecstasy",
+   "year": 2017,
+   "genre": "Grindcore",
+   "release_group": "fa88130b-f49c-4393-8a29-615de427f112",
+   "release": "982e0117-6d82-443d-b184-e56cb259e99c",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Deluminate",
+       72000
+      ],
+      [
+       "Branches of Yew",
+       50000
+      ],
+      [
+       "Bound Sphinx",
+       84000
+      ],
+      [
+       "The Cosmic Vein",
+       132000
+      ],
+      [
+       "Digital Prison",
+       41000
+      ],
+      [
+       "Crawling Back to God",
+       127000
+      ],
+      [
+       "Fractured Quartz",
+       40000
+      ],
+      [
+       "Gnawed Flesh",
+       171000
+      ],
+      [
+       "Ashen Mesh",
+       104000
+      ],
+      [
+       "Trumpeting Ecstasy",
+       195000
+      ],
+      [
+       "At the Cauldron's Bottom",
+       383000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Comeback Kid",
+    "Wake the Dead"
+   ],
+   "artist": "Comeback Kid",
+   "title": "Wake the Dead",
+   "year": 2005,
+   "genre": "Hardcore",
+   "release_group": "567a2d10-4764-3d2c-9b24-a6867aaa598b",
+   "release": "0dc65026-cbb4-4319-b83d-ba812a445e8c",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "False Idols Fall",
+       158480
+      ],
+      [
+       "My Other Side",
+       138093
+      ],
+      [
+       "Wake the Dead",
+       197226
+      ],
+      [
+       "The Trouble I Love",
+       112360
+      ],
+      [
+       "Talk Is Cheap",
+       114320
+      ],
+      [
+       "Partners in Crime",
+       142093
+      ],
+      [
+       "Our Distance",
+       112413
+      ],
+      [
+       "Bright Lights Keep Shining",
+       141066
+      ],
+      [
+       "Falling Apart",
+       142546
+      ],
+      [
+       "Losing Patience",
+       136213
+      ],
+      [
+       "Final Goodbye",
+       154466
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Vein",
+    "errorzone"
+   ],
+   "artist": "Vein",
+   "title": "Errorzone",
+   "year": 2018,
+   "genre": "Hardcore",
+   "release_group": "8d1fcd26-562e-4dac-935b-bb5fad33287e",
+   "release": "7d5259ac-f1e5-4d2f-a65f-2d48ec70e28f",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Virus://Vibrance",
+       144696
+      ],
+      [
+       "Old Data in a Dead Machine",
+       129775
+      ],
+      [
+       "Rebirth Protocol",
+       66701
+      ],
+      [
+       "Broken Glass Complexion",
+       146916
+      ],
+      [
+       "Anesthesia",
+       67211
+      ],
+      [
+       "Demise Automation",
+       108450
+      ],
+      [
+       "Doomtech",
+       286791
+      ],
+      [
+       "Untitled",
+       59631
+      ],
+      [
+       "End Eternal",
+       193688
+      ],
+      [
+       "Errorzone",
+       255665
+      ],
+      [
+       "Quitting Infinity",
+       199627
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Jesus Piece",
+    "...So Unknown"
+   ],
+   "artist": "Jesus Piece",
+   "title": "…So Unknown",
+   "year": 2023,
+   "genre": "Hardcore",
+   "release_group": "cd84f2c2-1f12-4e26-b069-8a0f3005aa12",
+   "release": "cfbc70df-11f0-46dd-a2dd-0acaeac07a56",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "In Constraints",
+       139013
+      ],
+      [
+       "Fear of Failure",
+       185813
+      ],
+      [
+       "Tunnel Vision",
+       202906
+      ],
+      [
+       "FTBS",
+       132413
+      ],
+      [
+       "Silver Lining",
+       235266
+      ],
+      [
+       "Gates of Horn",
+       137786
+      ],
+      [
+       "Profane",
+       130759
+      ],
+      [
+       "An Offering to the Night",
+       133360
+      ],
+      [
+       "Stolen Life",
+       199813
+      ],
+      [
+       "The Bond",
+       168413
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Loathe",
+    "I Let It in and It Took Everything"
+   ],
+   "artist": "Loathe",
+   "title": "I Let It In and It Took Everything",
+   "year": 2020,
+   "genre": "Metalcore",
+   "release_group": "fd2f5291-c761-4485-a4e5-c1b26072c64c",
+   "release": "0e038f39-8eae-4088-8340-e42e2fd831f1",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Theme",
+       83000
+      ],
+      [
+       "Aggressive Evolution",
+       207000
+      ],
+      [
+       "Broken Vision Rhythm",
+       156000
+      ],
+      [
+       "Two‐Way Mirror",
+       300000
+      ],
+      [
+       "451 Days",
+       99000
+      ],
+      [
+       "New Faces in the Dark",
+       192000
+      ],
+      [
+       "Red Room",
+       123000
+      ],
+      [
+       "Screaming",
+       355000
+      ],
+      [
+       "Is It Really You?",
+       288000
+      ],
+      [
+       "Gored",
+       188000
+      ],
+      [
+       "Heavy Is the Head That Falls With the Weight of a Thousand Thoughts",
+       258000
+      ],
+      [
+       "A Sad Cartoon",
+       316000
+      ],
+      [
+       "A Sad Cartoon (reprise)",
+       75000
+      ],
+      [
+       "I Let It In and It Took Everything…",
+       320000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Counterparts",
+    "You're Not You Anymore"
+   ],
+   "artist": "Counterparts",
+   "title": "You’re Not You Anymore",
+   "year": 2017,
+   "genre": "Hardcore",
+   "release_group": "dd3f7fd8-9968-4cb3-85f3-9b30b82e3698",
+   "release": "6a13f9bb-ffde-4593-aa1e-97f7154019a7",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Walk Away Slowly",
+       38186
+      ],
+      [
+       "Bouquet",
+       150600
+      ],
+      [
+       "Arms Like Teeth",
+       158400
+      ],
+      [
+       "No Servant of Mine",
+       160493
+      ],
+      [
+       "Haunt Me",
+       197000
+      ],
+      [
+       "Swim Beneath My Skin",
+       174680
+      ],
+      [
+       "Thieves",
+       76106
+      ],
+      [
+       "Rope",
+       140146
+      ],
+      [
+       "A Memory Misread",
+       146800
+      ],
+      [
+       "Fragile Limbs",
+       185880
+      ],
+      [
+       "You’re Not You Anymore",
+       237960
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Norma Jean",
+    "Bless the Martyr and Kiss the Child"
+   ],
+   "artist": "Norma Jean",
+   "title": "Bless the Martyr and Kiss the Child",
+   "year": 2002,
+   "genre": "Metalcore",
+   "release_group": "0f5959aa-dc8d-363b-97e8-bd0c336e216f",
+   "release": "c4a6998a-39d6-49cf-b4a2-beeebe450ada",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "The Entire World Is Counting on Me, and They Don't Even Know It",
+       190413
+      ],
+      [
+       "Face:Face",
+       210906
+      ],
+      [
+       "Memphis Will Be Laid to Waste",
+       295813
+      ],
+      [
+       "Creating Something Out of Nothing, Only to Destroy It",
+       381986
+      ],
+      [
+       "Pretty Soon, I Don't Know What, but Something Is Going to Happen",
+       949560
+      ],
+      [
+       "The Shotgun Message",
+       97413
+      ],
+      [
+       "Sometimes It's Our Mistakes That Make for the Greatest Ideas",
+       195413
+      ],
+      [
+       "I Used to Hate Cell Phones but Now I Hate Car Accidents",
+       302013
+      ],
+      [
+       "It Was as If the Dead Man Stood Upon the Air",
+       90080
+      ],
+      [
+       "The Human Face, Divine",
+       340986
+      ],
+      [
+       "Organized Beyond Recognition",
+       448440
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Kublai Khan TX",
+    "Exhibition of Prowess"
+   ],
+   "artist": "Kublai Khan Tx",
+   "title": "Exhibition of Prowess",
+   "year": 2024,
+   "genre": "Hardcore",
+   "release_group": "87374020-ed2b-44d2-8d15-d9fca96438c7",
+   "release": "ce9719ee-b3a7-47e2-a0f5-a274d0dc86b7",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Supreme Ruler",
+       54240
+      ],
+      [
+       "Darwinism",
+       158173
+      ],
+      [
+       "Cannibal",
+       157120
+      ],
+      [
+       "X",
+       45240
+      ],
+      [
+       "Theory of Mind",
+       238053
+      ],
+      [
+       "Mud",
+       187093
+      ],
+      [
+       "972",
+       179133
+      ],
+      [
+       "Low Tech",
+       140080
+      ],
+      [
+       "A Hopeless Fate",
+       200120
+      ],
+      [
+       "Antpile 2",
+       56920
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "wish": [
+    "Bodysnatcher",
+    "Bleed-Abide"
+   ],
+   "artist": "Bodysnatcher",
+   "title": "Bleed‐Abide",
+   "year": 2022,
+   "genre": "Deathcore",
+   "release_group": "12d299f9-e8d3-4612-8a1a-b9605cc42a8c",
+   "release": "b386bac0-09e6-4601-8c66-017cdd875942",
+   "discs": [
+    {
+     "title": null,
+     "tracks": [
+      [
+       "Bleed",
+       76000
+      ],
+      [
+       "Abide",
+       199000
+      ],
+      [
+       "Absolved of the Strings and Stone",
+       221961
+      ],
+      [
+       "Smashed Perception",
+       146000
+      ],
+      [
+       "Flatline",
+       197000
+      ],
+      [
+       "Glass Prison",
+       190000
+      ],
+      [
+       "Value Through Suffering",
+       221000
+      ],
+      [
+       "Chaos",
+       174000
+      ],
+      [
+       "E.D.A.",
+       189116
+      ],
+      [
+       "Wired for Destruction",
+       188000
+      ],
+      [
+       "Hollow Shell",
+       226000
+      ],
+      [
+       "Behind the Crowd",
+       194000
+      ],
+      [
+       "The Question",
+       313000
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

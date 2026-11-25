@@ -1,7 +1,7 @@
 # CDRack server: agent guide and decision register
 
 CDRack is a self-hosted music system for a household and its friends: a
-Spotify-grade player in the browser and (later) on Android, on top of a
+polished, opinionated player in the browser and (later) on Android, on top of a
 server with strong organization, smart filtering, playlists, sharing, play
 stats and a deliberate metadata editor. Server and clients are built
 together so they fit seamlessly.
@@ -35,12 +35,11 @@ admin pages) built (decision 30). Step 5 (design system and shell) built
 34); the owner confirmed smooth playback in Zen after the 0:45 fix. Mixed formats in one queue (44.1/16, 48/24, 44.1/16 as one tone) verified gapless in Chromium: the per-track init segment switches the SourceBuffer without a gap or click. Step 9
 (deploy and hand-off) prepared: the operator guide, the repo README with
 screenshots of a made-up library, `.dockerignore`, the local image stack
-ready for `make up`. Releases build on Gitea: a `vX.Y.Z` tag runs
-`.gitea/workflows/release.yml` (lint, tests with Postgres and ffmpeg, then
-an amd64 and arm64 image pushed to `ghcr.io/xblackbytesx/cdrack-server`
-with the `REGISTRY_TOKEN` secret); `deploy/` and privacybox's
-`apps/cdrack-server` pull that image. `.github/` stays for a public GitHub
-mirror (Gitea ignores it once `.gitea/` exists). v0.1.0 tagged and
+ready for `make up`. Releases build on GitHub since the public release
+(decision 88): `.github/workflows/ci.yml` on every push, and a `vX.Y.Z`
+tag runs `release.yml` (lint, tests with Postgres and ffmpeg, then an
+amd64 and arm64 image pushed to `ghcr.io/xblackbytesx/cdrack-server` and
+a GitHub release); `deploy/` pulls that image. v0.1.0 tagged and
 deployed on the owner's NAS 2026-11-21 (privacybox `apps/cdrack`, behind
 Nginx Proxy Manager). Phase 2 planned in `docs/plan-phase-2.md`; step 0
 (spikes S3 and S4) done 2026-11-21, decisions 35 and 36; step 1
@@ -1844,6 +1843,30 @@ Settled 2026-11-25 (the owner's asks, with the owner's answers):
     permission bits; the catalog follows at once (the sidecar row a scan
     would make, so the next scan has nothing to reread). The write
     history counts these files with the songs.
+88. **Public on GitHub, AGPL** (the owner, 2026-11-25).
+    - License: AGPL-3.0-or-later for the server, the core, the client
+      and the app (one license for everything the APK carries). Every
+      dependency checked compatible (MIT, Apache-2.0, MPL-2.0, LGPL-3.0,
+      BSD, ISC, Unicode, CDLA-Permissive-2.0). Settings, About shows the
+      version, the license and a link to `web::SOURCE_URL` (section 13:
+      a fork that changes the code points it at its own source).
+    - Wording: no other product is named in the repo's own text; CDRack
+      is described on its own terms.
+    - CI and releases on GitHub (`.github/workflows`; Gitea's workflow is
+      gone), images on `ghcr.io/xblackbytesx/cdrack-server`.
+    - README pictures come from a demo library (`demo/`): facts from
+      MusicBrainz (`fetch_metadata.py` turns `wishlist.json` into the
+      committed `library.json`), silent FLACs with real tags and lengths
+      (`build_library.py`, plain Python, a unique sample count per file
+      because identity is the audio), covers from the Cover Art Archive
+      cached in `demo/.cache` and never committed. `screenshots.py` seeds
+      an account through the server's own API from `plan.json` (only the
+      albums' added dates are set in the database, so the order holds),
+      takes the web shots, exports the home the phone shows, and
+      `hero.html` draws the laptop and phone (no product photos or logos)
+      around the web home and the app's own home (`ShowcaseTest`).
+      `make screenshots` runs it all in Docker
+      (`docker/docker-compose-screenshots.yml`).
 
 ## Roadmap
 

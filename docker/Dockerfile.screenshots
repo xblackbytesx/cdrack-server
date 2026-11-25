@@ -1,0 +1,10 @@
+# The README's pictures (make screenshots): Python, headless Chromium,
+# pg8000, and Roboto so the pages render with a real UI font.
+FROM python:3.12-slim-bookworm
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1
+RUN pip install playwright==1.65.2 pg8000==1.31.6 \
+    && playwright install --with-deps chromium-headless-shell \
+    && apt-get update && apt-get install -y --no-install-recommends fonts-roboto-unhinted \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod -R a+rX /ms-playwright
+WORKDIR /src

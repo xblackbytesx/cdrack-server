@@ -1,7 +1,7 @@
 # Deploying CDRack
 
-`docker-compose.yml` runs the released image from the Gitea registry
-(`ghcr.io/xblackbytesx/cdrack-server`) behind Traefik,
+`docker-compose.yml` runs the released image from the GitHub registry
+(`ghcr.io/xblackbytesx/cdrack-server`, amd64 and arm64) behind Traefik,
 with Postgres next to it. You need Docker with Compose, a Traefik on an
 external network called `proxy`, and your music in a folder the host can
 read (a local disk or an NFS mount on the host).
@@ -34,7 +34,7 @@ and run every hour by default.
 ## Phones
 
 The Android app (minSdk 35, no Google services) lives in its own repo,
-`github.com/xblackbytesx/cdrack`; each release carries a signed
+[github.com/xblackbytesx/cdrack](https://github.com/xblackbytesx/cdrack); each release carries a signed
 APK. Install it with Obtainium: add that repo's URL as an app source,
 and Obtainium offers every new release.
 
