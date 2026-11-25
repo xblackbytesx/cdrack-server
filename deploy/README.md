@@ -164,7 +164,10 @@ prepares the catalog for phones once, so it takes longer than later ones;
 nothing else changes for the web. 0.6.0 adds Wrapped: nothing to
 configure (one small migration). A year opens on December 1, counted in
 `CDRACK_TIMEZONE`; who may see someone's Wrapped follows their stats
-setting.
+setting. 0.7.0 adds two small migrations and nothing to configure:
+"Write to files" (with writes allowed) also saves an uploaded cover as
+the folder's `cover.jpg` or `cover.png`, undoable with the songs; admins
+see the lyrics lookups under Admin, Lyrics.
 
 ## Commands
 
