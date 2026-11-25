@@ -64,7 +64,7 @@ admin disabling the account or resetting its passphrase removes them all.
 ```json
 { "account": { "id": 1, "name": "kim", "display_name": "Kim" },
   "device": { "id": 7, "name": "Pixel 10 Pro" },
-  "server_version": "0.7.0", "replay_gain": "off" }
+  "server_version": "0.7.1", "replay_gain": "off" }
 ```
 
 `replay_gain` is the account's setting on the web (off, track, album,

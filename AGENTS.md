@@ -93,10 +93,10 @@ same day (decisions 81 to 83); step 4 (the phone) the same day
 (decision 84, app A25); step 5 prepared 2026-11-25: version 0.6.0, the
 app 0.2.0 pinned to `v0.6.0`. The tags (server first) and phase 5's exit
 criteria are the owner's. 2026-11-25: 0.7.0 prepared: cover files from
-"Write to files" (decision 85), the lyrics lookups page (decision 86),
-`.lrc` files from the write page (decision 87) and
+"Write to files" (decision 85), the lyrics lookups page (decision 86) and
 the client's `credits()` for now playing's links (app A28); the app is
-pinned to `v0.7.0`. v0.1.1 fixed the
+pinned to `v0.7.0`. 0.7.1 prepared the same day: `.lrc` files from the
+write page (decision 87); the app needs nothing from it. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
 library report reviewed, multi-disc albums grouped or listed for phase 2,
 a week of household use.
