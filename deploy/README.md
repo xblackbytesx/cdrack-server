@@ -169,7 +169,10 @@ setting. 0.7.0 adds two small migrations and nothing to configure:
 the folder's `cover.jpg` or `cover.png`, undoable with the songs; admins
 see the lyrics lookups under Admin, Lyrics. 0.7.1 adds a button on the
 write page that saves lyrics living only in CDRack as `.lrc` files beside
-the songs (nothing to configure, no migration).
+the songs (nothing to configure, no migration). 0.7.2 is the first
+release from GitHub (`ghcr.io/xblackbytesx/cdrack-server`; point your
+compose file there) and adds Settings, About with the version and a link
+to the source code.
 
 ## Commands
 

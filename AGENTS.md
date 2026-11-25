@@ -18,7 +18,7 @@ dashes. The phase 1 plan is `docs/plan-phase-1.md`.
 
 ## Status
 
-Version 0.7.1. Built in five phases, each planned in `docs/`:
+Version 0.7.2. Built in five phases, each planned in `docs/`:
 
 1. Browse and play: scanner, catalog, accounts, the design system, search,
    streaming and the gapless web player (decisions 1 to 34).
