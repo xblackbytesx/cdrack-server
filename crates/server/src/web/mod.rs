@@ -194,6 +194,10 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// the code points this at its own repository.
 pub const SOURCE_URL: &str = "https://github.com/xblackbytesx/cdrack-server";
 
+/// The license's text, linked beside the source. Outside addresses live
+/// here, not in templates, which the UI rules keep free of them.
+pub const LICENSE_URL: &str = "https://www.gnu.org/licenses/agpl-3.0.html";
+
 /// Nothing external: every byte the pages use comes from this server.
 pub const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
      media-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
