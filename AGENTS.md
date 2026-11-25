@@ -93,7 +93,8 @@ same day (decisions 81 to 83); step 4 (the phone) the same day
 (decision 84, app A25); step 5 prepared 2026-11-25: version 0.6.0, the
 app 0.2.0 pinned to `v0.6.0`. The tags (server first) and phase 5's exit
 criteria are the owner's. 2026-11-25: 0.7.0 prepared: cover files from
-"Write to files" (decision 85), the lyrics lookups page (decision 86) and
+"Write to files" (decision 85), the lyrics lookups page (decision 86),
+`.lrc` files from the write page (decision 87) and
 the client's `credits()` for now playing's links (app A28); the app is
 pinned to `v0.7.0`. v0.1.1 fixed the
 first NAS scan (NUL characters in ID3v2.4 lists). Phase 1 closes on the owner's exit criteria: the
@@ -1830,6 +1831,19 @@ Settled 2026-11-25 (the owner's asks, with the owner's answers):
     after 30 days), the next ten in the queue, and the 50 latest answers
     with their time and result (migration 0028 indexes them). Each answer
     is also one log line with the track's id only.
+87. **Lyrics as `.lrc` files** (the owner's ask, the recommended form): a
+    "Save lyrics as .lrc files" button on the write page
+    (`lyric_files.rs`, `POST /libraries/{id}/write/lyrics`) writes the
+    lyrics a song shows from CDRack only: LRCLIB's when the song has no
+    lyrics of its own, or the owner's own text (which may replace an
+    `.lrc` holding something else). Named as the song with `.lrc`, UTF-8,
+    ending in a newline; synced lyrics keep their timings, plain ones are
+    plain lines (read back as plain). Not embedded in the tags: synced
+    lyrics in tags are poorly supported elsewhere. Journaled in
+    `write_files` like the cover files (Undo, recovery), the song's
+    permission bits; the catalog follows at once (the sidecar row a scan
+    would make, so the next scan has nothing to reread). The write
+    history counts these files with the songs.
 
 ## Roadmap
 
@@ -1849,9 +1863,10 @@ Settled 2026-11-25 (the owner's asks, with the owner's answers):
 ## Invariants
 
 - No library file is written outside the write-back action (decisions 4, 8).
-- No derived file is created inside a library root. One exception
-  (decision 85): "Write to files" saves an uploaded cover as the folder's
-  `cover.jpg` or `cover.png`, journaled and undoable like the tag writes.
+- No derived file is created inside a library root. Two exceptions, both
+  from the write page only, journaled and undoable like the tag writes:
+  an uploaded cover as the folder's `cover.jpg` or `cover.png` (decision
+  85), and lyrics living only in CDRack as `.lrc` files (decision 87).
 - No metadata change applies without the owner pressing Apply.
 - A rescan never loses edits, playlists or listens of a track that moved.
 - Nothing is reachable without an account on this server.

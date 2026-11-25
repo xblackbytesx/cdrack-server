@@ -237,5 +237,39 @@ async fn lrclib_is_asked_only_about_tracks_without_lyrics() {
     );
     assert!(page.body.contains("Unknown") && page.body.contains("not found"), "{}", page.body);
     assert_ne!(kim.get("/admin/lyrics").await.status, StatusCode::OK, "not for a library owner");
+
+    // Decision 87: lyrics living only in CDRack saved as .lrc files. The
+    // owner's own text for "Tagged" (which has plain lyrics in its tags)
+    // counts too; "Embedded" (its own .lrc) and "Unknown" (none) do not.
+    let tagged = id_of(&db, "A/Rec/02.flac").await;
+    lyrics::set_owner_text(&db.pool, tagged, Some("[00:03.00]Mine")).await.unwrap();
+    let mut owner =
+        Browser::new(cdrack_server::router(cdrack_server::AppState { allow_file_writes: true, ..db.state() }));
+    owner.sign_in("kim", &f.owner_pass).await;
+    let page = owner.get(&format!("/libraries/{}/write", f.library)).await;
+    assert!(page.body.contains("Save 2 lyrics files"), "{}", page.body);
+    let r = owner.post(&format!("/libraries/{}/write/lyrics", f.library), &[]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body.contains("Lyrics files saved: 2."), "{}", r.body);
+    let rec = f.music.join("A/Rec");
+    assert_eq!(std::fs::read_to_string(rec.join("03.lrc")).unwrap(), "[00:00.20]Found synced\n");
+    assert_eq!(std::fs::read_to_string(rec.join("02.lrc")).unwrap(), "[00:03.00]Mine\n");
+    // The catalog follows at once: Known's lyrics now come from its file.
+    let v = get_lyrics(&mut kim, known).await;
+    assert_eq!(v["source"].as_str(), Some("sidecar"));
+    let page = owner.get(&format!("/libraries/{}/write", f.library)).await;
+    assert!(
+        page.body.contains("No lyrics to save") && page.body.contains("Lyrics as .lrc files</td>"),
+        "{}",
+        page.body
+    );
+    // A scan finds the files as written: nothing to reread.
+    assert!(matches!(scan::scan_library(&db.pool, f.library, &f.settings).await.unwrap(), Outcome::Done(_)));
+    assert_eq!(get_lyrics(&mut kim, known).await["source"].as_str(), Some("sidecar"));
+    // Undo: the files go.
+    let batch: i64 = sqlx::query_scalar("SELECT max(id) FROM write_batches").fetch_one(&db.pool).await.unwrap();
+    let r = owner.post(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
+    assert!(r.body.contains("Lyrics files put back: 2."), "{}", r.body);
+    assert!(!rec.join("03.lrc").exists() && !rec.join("02.lrc").exists());
     db.drop().await;
 }

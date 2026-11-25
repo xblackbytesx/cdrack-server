@@ -166,8 +166,9 @@ configure (one small migration). A year opens on December 1, counted in
 `CDRACK_TIMEZONE`; who may see someone's Wrapped follows their stats
 setting. 0.7.0 adds two small migrations and nothing to configure:
 "Write to files" (with writes allowed) also saves an uploaded cover as
-the folder's `cover.jpg` or `cover.png`, undoable with the songs; admins
-see the lyrics lookups under Admin, Lyrics.
+the folder's `cover.jpg` or `cover.png`, undoable with the songs; the
+write page saves lyrics that live only in CDRack as `.lrc` files beside
+the songs; admins see the lyrics lookups under Admin, Lyrics.
 
 ## Commands
 

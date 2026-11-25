@@ -36,6 +36,8 @@ struct WritePage {
     outcome: Option<Outcome>,
     undo: bool,
     batches: Vec<Batch>,
+    /// Songs whose lyrics live only in CDRack (decision 87).
+    lyric_files: usize,
 }
 
 #[derive(Deserialize, Default)]
@@ -56,6 +58,7 @@ async fn page(
     let files = writeback::pending(&st.pool, me.user.id, library, scope).await.map_err(|e| failure(me, e))?;
     let ready = writeback::readiness(&st.pool, st.allow_file_writes, library).await.map_err(|e| failure(me, e))?;
     let batches = writeback::batches(&st.pool, me.user.id, library).await.map_err(|e| failure(me, e))?;
+    let lyric_files = crate::lyric_files::pending(&st.pool, library).await.map_err(internal)?.len();
     let scope_label = match scope {
         Scope::All => "Everything not yet in the files".to_string(),
         Scope::Changeset(n) => format!("Changes {n}"),
@@ -73,6 +76,7 @@ async fn page(
         outcome,
         undo,
         batches,
+        lyric_files,
     })
 }
 
@@ -108,6 +112,19 @@ pub async fn write(
         };
     let status = if outcome.stopped.is_some() { StatusCode::CONFLICT } else { StatusCode::OK };
     match page(&st, &me, library, scope, Some(outcome), false).await {
+        Ok(p) => render_status(status, &p),
+        Err(r) => r,
+    }
+}
+
+/// "Save lyrics as .lrc files" (decision 87).
+pub async fn write_lyrics(State(st): State<AppState>, me: WebUser, Path(library): Path<i64>) -> Response {
+    let outcome = match writeback::write_lyrics(&st.pool, &st.scan, st.allow_file_writes, me.user.id, library).await {
+        Ok(o) => o,
+        Err(e) => return failure(&me, e),
+    };
+    let status = if outcome.stopped.is_some() { StatusCode::CONFLICT } else { StatusCode::OK };
+    match page(&st, &me, library, Scope::All, Some(outcome), false).await {
         Ok(p) => render_status(status, &p),
         Err(r) => r,
     }

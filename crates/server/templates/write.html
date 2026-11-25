@@ -8,6 +8,7 @@
 {% if let Some(o) = outcome %}
 <section class="panel" aria-labelledby="outcome-title">
   <h2 id="outcome-title">{% if undo %}Undone{% else %}Written{% endif %}: {{ o.written }} {% if o.written == 1 %}file{% else %}files{% endif %}</h2>
+  {% if o.lyric_files > 0 %}<p>{% if undo %}Lyrics files put back{% else %}Lyrics files saved{% endif %}: {{ o.lyric_files }}.</p>{% endif %}
   {% if o.covers > 0 %}<p>{% if undo %}Cover file put back{% else %}Cover file saved{% endif %} in {{ o.covers }} {% if o.covers == 1 %}folder{% else %}folders{% endif %}.</p>{% endif %}
   {% if let Some((file, why)) = o.stopped %}<p class="notice notice-error" role="alert">Stopped at {{ file }}: {{ why }}</p>{% endif %}
   {% if !o.skipped.is_empty() %}
@@ -45,6 +46,15 @@
   </tbody>
 </table>
 {% endif %}
+
+<section class="panel" aria-labelledby="lyrics-files-title">
+  <h2 id="lyrics-files-title">Lyrics as .lrc files</h2>
+  <p class="hint">Lyrics found at LRCLIB, and lyrics you set yourself, live in CDRack only. Saved as an <code>.lrc</code> file beside each song (<code>01 Song.flac</code> gets <code>01 Song.lrc</code>), they travel with your music and other players read them too. Synced lyrics keep their timings. Undone like any write.</p>
+  {% if lyric_files == 0 %}<p class="empty-state">No lyrics to save: every song's lyrics are in its files, or it has none.</p>
+  {% else %}<form method="post" action="/libraries/{{ library }}/write/lyrics" class="inline-form">
+    <button type="submit" class="primary-button"{% if !ready.ready() %} disabled{% endif %}>Save {{ lyric_files }} lyrics {% if lyric_files == 1 %}file{% else %}files{% endif %}</button>
+  </form>{% endif %}
+</section>
 
 <section class="panel" aria-labelledby="history-title">
   <h2 id="history-title">Writes</h2>

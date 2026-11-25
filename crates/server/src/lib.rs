@@ -18,6 +18,7 @@ pub mod libraries;
 pub mod likes;
 pub mod listens;
 pub mod loudness;
+pub mod lyric_files;
 pub mod lyrics;
 pub mod playlists;
 pub mod probe;

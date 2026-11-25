@@ -73,7 +73,7 @@ fn existing(dir: &Path) -> anyhow::Result<Vec<String>> {
 
 /// Put `bytes` at `path` atomically (a hidden file renamed over it), with
 /// `perms`, then read it back.
-fn place(path: &Path, temp: &Path, bytes: &[u8], perms: fs::Permissions) -> anyhow::Result<()> {
+pub(crate) fn place(path: &Path, temp: &Path, bytes: &[u8], perms: fs::Permissions) -> anyhow::Result<()> {
     let result = (|| -> anyhow::Result<()> {
         let mut f = File::options().write(true).create_new(true).open(temp)?;
         f.write_all(bytes)?;
@@ -243,10 +243,11 @@ fn on_disk(root: &Path, rel: &str) -> anyhow::Result<PathBuf> {
     Ok(dir.join(abs.file_name().context("no name")?))
 }
 
-/// Undo a batch's cover files, newest first: the folders put back (a
-/// folder's new cover and its removed one count once), and the files left
-/// (changed since, or a file in the way) with why.
-pub async fn undo(pool: &PgPool, batch: i64) -> anyhow::Result<(usize, Vec<(String, String)>)> {
+/// Undo a batch's files beside the music (covers, and the `.lrc` files of
+/// decision 87), newest first: the cover folders put back (a folder's new
+/// cover and its removed one count once), the `.lrc` files put back, and
+/// the files left (changed since, or a file in the way) with why.
+pub async fn undo(pool: &PgPool, batch: i64) -> anyhow::Result<(usize, usize, Vec<(String, String)>)> {
     type Row = (i64, String, String, String, Option<Vec<u8>>, Option<String>);
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT f.id, r.path, f.path, f.action, f.bytes_before, f.sha256_after FROM write_files f \
@@ -255,10 +256,11 @@ pub async fn undo(pool: &PgPool, batch: i64) -> anyhow::Result<(usize, Vec<(Stri
     .bind(batch)
     .fetch_all(pool)
     .await?;
-    let (mut folders, mut skipped) = (std::collections::BTreeSet::new(), Vec::new());
+    let (mut folders, mut lyrics, mut skipped) = (std::collections::BTreeSet::new(), 0, Vec::new());
     for (id, root, path, action, before, sha) in rows {
         let shown = path.clone();
         let folder = (root.clone(), Path::new(&path).parent().map(Path::to_path_buf));
+        let lrc = path.to_lowercase().ends_with(".lrc");
         let result = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
             let at = on_disk(Path::new(&root), &path)?;
             match action.as_str() {
@@ -298,12 +300,16 @@ pub async fn undo(pool: &PgPool, batch: i64) -> anyhow::Result<(usize, Vec<(Stri
         match result {
             Ok(()) => {
                 sqlx::query("UPDATE write_files SET state = 'undone' WHERE id = $1").bind(id).execute(pool).await?;
-                folders.insert(folder);
+                if lrc {
+                    lyrics += 1;
+                } else {
+                    folders.insert(folder);
+                }
             }
             Err(e) => skipped.push((shown, format!("{e:#}"))),
         }
     }
-    Ok((folders.len(), skipped))
+    Ok((folders.len(), lyrics, skipped))
 }
 
 /// At start: a pending row is a cover write a crash cut short. Its

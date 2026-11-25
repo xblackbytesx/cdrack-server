@@ -250,10 +250,12 @@ pub struct Outcome {
     /// Folders whose cover file was written (or, undoing, put back):
     /// decision 85.
     pub covers: usize,
+    /// `.lrc` files written (or, undoing, put back): decision 87.
+    pub lyric_files: usize,
 }
 
 /// The file on disk, refusing a path that leaves its library folder.
-fn inside(root: &Path, rel: &str) -> std::result::Result<PathBuf, String> {
+pub(crate) fn inside(root: &Path, rel: &str) -> std::result::Result<PathBuf, String> {
     let abs = root.join(rel);
     let real = abs.canonicalize().map_err(|e| e.to_string())?;
     let root = root.canonicalize().map_err(|e| e.to_string())?;
@@ -300,7 +302,12 @@ impl From<Pending> for Job {
 
 enum Mode {
     Tags(Scope),
-    Cleanup { take: Vec<Field>, remove_mp3gain: bool },
+    Cleanup {
+        take: Vec<Field>,
+        remove_mp3gain: bool,
+    },
+    /// Lyrics only in CDRack as `.lrc` files (decision 87).
+    Lyrics,
 }
 
 impl Mode {
@@ -308,6 +315,7 @@ impl Mode {
         match self {
             Mode::Tags(s) => s.key(),
             Mode::Cleanup { .. } => "cleanup".into(),
+            Mode::Lyrics => "lyrics".into(),
         }
     }
 }
@@ -355,6 +363,7 @@ impl Edit for WriteBatch {
                 .into_iter()
                 .map(Job::from)
                 .collect(),
+            Mode::Lyrics => Vec::new(),
         };
         let batch: i64 = sqlx::query_scalar(
             "INSERT INTO write_batches (library_id, author_id, scope) VALUES ($1, $2, $3) RETURNING id",
@@ -528,6 +537,11 @@ impl Edit for WriteBatch {
             out.covers = n;
             out.skipped.extend(skipped);
         }
+        if matches!(self.mode, Mode::Lyrics) {
+            let (n, skipped) = crate::lyric_files::write_all(&self.pool, batch, self.library).await?;
+            out.lyric_files = n;
+            out.skipped.extend(skipped);
+        }
         Ok((Ok(out), Some(refresh)))
     }
 }
@@ -556,6 +570,18 @@ async fn run_batch(
         Locked::Busy => Err(WritebackError::Busy),
         Locked::Done(o, _) => o,
     }
+}
+
+/// Write the lyrics that live only in CDRack as `.lrc` files beside the
+/// songs (decision 87).
+pub async fn write_lyrics(
+    pool: &PgPool,
+    settings: &Settings,
+    allowed: bool,
+    user: i64,
+    library: i64,
+) -> Result<Outcome> {
+    run_batch(pool, settings, allowed, user, library, Mode::Lyrics).await
 }
 
 /// Write the scope's pending edits into their files.
@@ -758,6 +784,9 @@ impl Batch {
         if self.scope == "cleanup" {
             return "Leftover tag cleanup".into();
         }
+        if self.scope == "lyrics" {
+            return "Lyrics as .lrc files".into();
+        }
         match Scope::parse(&self.scope) {
             Scope::All => "Everything pending".into(),
             Scope::Changeset(n) => format!("Changes {n}"),
@@ -781,13 +810,16 @@ pub async fn batches(pool: &PgPool, user: i64, library: i64) -> Result<Vec<Batch
     let mut conn = pool.acquire().await?;
     owned(&mut conn, user, library).await?;
     Ok(sqlx::query_as(
+        // Songs and the files beside them (covers, lyrics; decisions 85, 87).
         "SELECT b.id, b.scope, to_char(b.created_at, 'YYYY-MM-DD HH24:MI') AS created, u.display_name AS author, \
-           count(*) FILTER (WHERE j.state = 'written') AS written, \
-           count(*) FILTER (WHERE j.state = 'undone') AS undone, \
-           count(*) FILTER (WHERE j.state = 'failed') AS failed \
+           (SELECT count(*) FROM write_journal j WHERE j.batch_id = b.id AND j.state = 'written') \
+             + (SELECT count(*) FROM write_files f WHERE f.batch_id = b.id AND f.state = 'done') AS written, \
+           (SELECT count(*) FROM write_journal j WHERE j.batch_id = b.id AND j.state = 'undone') \
+             + (SELECT count(*) FROM write_files f WHERE f.batch_id = b.id AND f.state = 'undone') AS undone, \
+           (SELECT count(*) FROM write_journal j WHERE j.batch_id = b.id AND j.state = 'failed') \
+             + (SELECT count(*) FROM write_files f WHERE f.batch_id = b.id AND f.state = 'failed') AS failed \
          FROM write_batches b LEFT JOIN users u ON u.id = b.author_id \
-         LEFT JOIN write_journal j ON j.batch_id = b.id \
-         WHERE b.library_id = $1 GROUP BY b.id, u.display_name ORDER BY b.id DESC LIMIT 50",
+         WHERE b.library_id = $1 ORDER BY b.id DESC LIMIT 50",
     )
     .bind(library)
     .fetch_all(&mut *conn)
@@ -901,8 +933,9 @@ impl Edit for UndoBatch {
             out.written += 1;
         }
         if out.stopped.is_none() {
-            let (n, skipped) = crate::cover_files::undo(&self.pool, self.batch).await?;
-            out.covers = n;
+            let (covers, lyrics, skipped) = crate::cover_files::undo(&self.pool, self.batch).await?;
+            out.covers = covers;
+            out.lyric_files = lyrics;
             out.skipped.extend(skipped);
         }
         if out.stopped.is_none() && out.skipped.is_empty() {
