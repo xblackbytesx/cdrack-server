@@ -1,0 +1,15 @@
+{#- Manage (decision 90): one library's tools, one tab bar on every tab. -#}
+{%- macro tabs(library, name, active) -%}
+<p class="breadcrumb"><a href="/manage">Manage</a></p>
+<h1>{{ name }}</h1>
+<nav class="manage-tabs" aria-label="Manage {{ name }}">
+  <ul>
+    <li><a href="/libraries/{{ library }}"{% if active == "overview" %} aria-current="page"{% endif %}>Overview</a></li>
+    <li><a href="/libraries/{{ library }}/edits"{% if active == "edits" %} aria-current="page"{% endif %}>Edits</a></li>
+    <li><a href="/libraries/{{ library }}/issues"{% if active == "issues" %} aria-current="page"{% endif %}>Issues</a></li>
+    <li><a href="/libraries/{{ library }}/lyrics"{% if active == "lyrics" %} aria-current="page"{% endif %}>Lyrics</a></li>
+    <li><a href="/libraries/{{ library }}/replaygain"{% if active == "replaygain" %} aria-current="page"{% endif %}>ReplayGain</a></li>
+    <li><a href="/libraries/{{ library }}/write"{% if active == "files" %} aria-current="page"{% endif %}>Files</a></li>
+  </ul>
+</nav>
+{%- endmacro -%}

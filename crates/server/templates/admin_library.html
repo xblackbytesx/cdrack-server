@@ -74,7 +74,7 @@
 
 <section class="panel">
   <h2>Albums to look at ({{ d.issues.len() }})</h2>
-  <p class="hint">Found by the grouping rules; information only. The library's owner fixes them under Edits, Issues.</p>
+  <p class="hint">Found by the grouping rules; information only. The library's owner fixes them under Manage, Issues.</p>
   {% if d.issues.is_empty() %}<p class="empty-state">Nothing to report.</p>{% else %}
   <table class="data-table">
     <thead><tr><th>Album</th><th>What</th></tr></thead>
@@ -85,7 +85,7 @@
 
 <section class="panel">
   <h2>Missing tracks ({{ d.missing.len() }})</h2>
-  <p class="hint">Their files are gone; their history is kept. They come back by themselves when the file reappears; the owner can relink or purge them under Edits, Issues.</p>
+  <p class="hint">Their files are gone; their history is kept. They come back by themselves when the file reappears; the owner can relink or purge them under Manage, Issues.</p>
   {% if d.missing.is_empty() %}<p class="empty-state">None.</p>{% else %}
   <table class="data-table">
     <thead><tr><th>Was at</th><th>Title</th><th>Artist</th><th>Missing since</th></tr></thead>

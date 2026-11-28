@@ -15,9 +15,11 @@ mod edit;
 mod friends;
 mod issues;
 mod lastfm;
+mod manage;
 mod playlists;
 pub mod session;
 mod smart;
+mod song_lyrics;
 mod stats;
 mod stream;
 pub mod v1;
@@ -93,7 +95,11 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/playlists/{id}/delete", post(playlists::delete))
         .route("/playlists/{id}/entries/{entry}/remove", post(playlists::remove))
         .route("/playlists/{id}/entries/{entry}/move", post(playlists::move_entry))
-        .route("/tracks/{id}/lyrics", get(edit::lyrics_page).post(edit::lyrics_save))
+        .route("/tracks/{id}/lyrics", get(song_lyrics::page).post(song_lyrics::save))
+        .route("/tracks/{id}/lyrics/lookup", post(song_lyrics::lookup))
+        .route("/tracks/{id}/lyrics/use", post(song_lyrics::use_match))
+        .route("/tracks/{id}/lyrics/forget", post(song_lyrics::forget))
+        .route("/api/lyrics/{id}/lookup", post(api::lyrics_lookup))
         .route("/design", get(auth::design))
         .route("/selection", post(edit::select))
         .route("/selection/clear", post(edit::clear_selection))
@@ -104,7 +110,13 @@ pub fn routes(state: &AppState) -> Router<AppState> {
             post(edit::upload_cover)
                 .layer(axum::extract::DefaultBodyLimit::max(crate::art::MAX_SOURCE_BYTES + 64 * 1024)),
         )
-        .route("/edits", get(edit::edits))
+        .route("/edits", get(manage::old_edits))
+        .route("/manage", get(manage::index))
+        .route("/libraries/{id}", get(manage::overview))
+        .route("/libraries/{id}/edits", get(manage::edits))
+        .route("/libraries/{id}/lyrics", get(manage::lyrics))
+        .route("/libraries/{id}/lyrics/again", post(manage::lyrics_again))
+        .route("/libraries/{id}/replaygain", get(manage::replaygain))
         .route("/libraries/{id}/issues", get(issues::page))
         .route("/libraries/{id}/compare", get(issues::compare))
         .route("/libraries/{id}/replaygain/source", post(issues::rg_source))

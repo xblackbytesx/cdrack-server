@@ -433,6 +433,26 @@ pub struct Lyrics {
     pub source: Option<String>,
     pub synced: bool,
     pub lines: Vec<LyricLine>,
+    /// The account may ask LRCLIB about this song now (decision 89).
+    pub can_look_up: bool,
+}
+
+impl From<cdrack_core::api::Lyrics> for Lyrics {
+    fn from(l: cdrack_core::api::Lyrics) -> Self {
+        Lyrics {
+            source: l.source,
+            synced: l.synced,
+            lines: l.lines.into_iter().map(|x| LyricLine { ms: x.ms, text: x.text }).collect(),
+            can_look_up: l.can_look_up,
+        }
+    }
+}
+
+/// A lookup's answer: the song's lyrics now and one sentence on it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LyricsLookup {
+    pub lyrics: Lyrics,
+    pub message: String,
 }
 
 /// What now playing links to (app decision A28).
@@ -830,12 +850,13 @@ impl CdrackClient {
     }
 
     pub async fn lyrics(&self, track: i64) -> Result<Lyrics> {
-        let l = self.inner.lyrics(track).await?;
-        Ok(Lyrics {
-            source: l.source,
-            synced: l.synced,
-            lines: l.lines.into_iter().map(|x| LyricLine { ms: x.ms, text: x.text }).collect(),
-        })
+        Ok(self.inner.lyrics(track).await?.into())
+    }
+
+    /// Ask LRCLIB about a song now (decision 89).
+    pub async fn lookup_lyrics(&self, track: i64) -> Result<LyricsLookup> {
+        let l = self.inner.lookup_lyrics(track).await?;
+        Ok(LyricsLookup { lyrics: l.lyrics.into(), message: l.message })
     }
 
     /// The facts of a complete file; waits for a transcode (decision 63).

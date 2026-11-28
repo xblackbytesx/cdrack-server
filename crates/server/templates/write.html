@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Write to files · {{ name }} · CDRack{% endblock %}
+{%- import "_manage.html" as manage -%}
 {% block content %}
-<p class="breadcrumb"><a href="/edits">Edits</a></p>
-<h1>Write to files</h1>
-<p class="changeset-meta">{{ name }} · {{ scope_label }}</p>
+{% call manage::tabs(library, name, "files") %}{% endcall %}
+<p class="hint">Everything that touches your music files is here, and every write can be undone below. Until you write, your edits and lyrics live in CDRack only, which is fine.</p>
 
 {% if let Some(o) = outcome %}
 <section class="panel" aria-labelledby="outcome-title">
@@ -25,6 +25,9 @@
   <ul class="stale-list">{% for u in ready.unwritable %}<li><code>{{ u }}</code></li>{% endfor %}</ul></div>
 {% endif %}
 
+<section class="panel" aria-labelledby="tags-title">
+<h2 id="tags-title">Edits into the tags</h2>
+<p class="changeset-meta">{{ scope_label }}</p>
 <p class="hint">Each file is edited in memory and checked first: only its own tag changes (Vorbis comments in FLAC, ID3v2 in MP3, in the version it has), the audio and every other tag stay byte for byte. Its original tags are kept so any write can be undone. After a write the file carries the edit, so CDRack no longer needs to. A cover you uploaded is also saved beside the songs as <code>cover.jpg</code> or <code>cover.png</code> (a cover file of the same type keeps its name, one of the other type goes), and undone with them.</p>
 
 {% if files.is_empty() %}<p class="empty-state">Nothing to write: every edit is in the files already.</p>{% else %}
@@ -46,6 +49,7 @@
   </tbody>
 </table>
 {% endif %}
+</section>
 
 <section class="panel" aria-labelledby="lyrics-files-title">
   <h2 id="lyrics-files-title">Lyrics as .lrc files</h2>
@@ -54,6 +58,12 @@
   {% else %}<form method="post" action="/libraries/{{ library }}/write/lyrics" class="inline-form">
     <button type="submit" class="primary-button"{% if !ready.ready() %} disabled{% endif %}>Save {{ lyric_files }} lyrics {% if lyric_files == 1 %}file{% else %}files{% endif %}</button>
   </form>{% endif %}
+</section>
+
+<section class="panel" aria-labelledby="cleanup-title">
+  <h2 id="cleanup-title">Leftover tags</h2>
+  <p class="hint">Old tags other taggers left behind (ID3 in FLAC files, APE and ID3v1 in MP3 files) can disagree with your edits. The cleanup copies what only they hold into the file's own tag, then removes them.</p>
+  <p class="button-row"><a class="link-button" href="/libraries/{{ library }}/cleanup">Clean up leftover tags</a></p>
 </section>
 
 <section class="panel" aria-labelledby="history-title">

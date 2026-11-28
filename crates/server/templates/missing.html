@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ m.title() }} is missing · CDRack{% endblock %}
 {% block content %}
-<p class="breadcrumb"><a href="/libraries/{{ library }}/issues">Issues</a></p>
+<p class="breadcrumb"><a href="/manage">Manage</a> › <a href="/libraries/{{ library }}/issues">Issues</a></p>
 <h1>{{ m.title() }}</h1>
 <p class="changeset-meta">{% if let Some(a) = m.artist %}{{ a }} · {% endif %}{% if let Some(a) = m.album %}{{ a }} · {% endif %}missing since {{ m.since }}<br>Was at <code>{{ m.path }}</code></p>
 {% if let Some(e) = error %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endif %}

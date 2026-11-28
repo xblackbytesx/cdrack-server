@@ -36,9 +36,6 @@ struct IssuesPage {
     library: i64,
     name: String,
     i: Issues,
-    rg: crate::jobs::Progress,
-    computed: bool,
-    measuring: bool,
 }
 
 pub async fn page(
@@ -54,28 +51,13 @@ pub async fn page(
     let notice = match d.done.as_deref() {
         Some("relinked") => Some("Relinked. The track plays from its new file and keeps its edits and history."),
         Some("purged") => Some("Purged."),
-        Some("rg-source") => Some("Saved: the player uses that ReplayGain from now on."),
-        Some("rg-queued") => Some("Queued. Albums are measured one by one in the background."),
         _ => None,
     };
     let i = match issues::issues(&st.pool, me.user.id, library).await {
         Ok(i) => i,
         Err(e) => return issue_error(&me, e),
     };
-    let rg = match crate::jobs::progress(&st.pool, library).await {
-        Ok(p) => p,
-        Err(e) => return internal(e),
-    };
-    let computed: bool = match sqlx::query_scalar("SELECT replay_gain_source = 'computed' FROM libraries WHERE id = $1")
-        .bind(library)
-        .fetch_one(&st.pool)
-        .await
-    {
-        Ok(c) => c,
-        Err(e) => return internal(e),
-    };
-    let measuring = st.jobs_on;
-    render(&IssuesPage { nav: Nav::of(&me.user), notice, library, name, i, rg, computed, measuring })
+    render(&IssuesPage { nav: Nav::of(&me.user), notice, library, name, i })
 }
 
 #[derive(Deserialize)]
@@ -91,7 +73,7 @@ pub async fn rg_source(
     Form(f): Form<SourceForm>,
 ) -> Response {
     match crate::jobs::set_source(&st.pool, me.user.id, library, f.source == "computed").await {
-        Ok(true) => Redirect::to(&format!("/libraries/{library}/issues?done=rg-source")).into_response(),
+        Ok(true) => Redirect::to(&format!("/libraries/{library}/replaygain?done=rg-source")).into_response(),
         Ok(false) => issue_error(&me, IssueError::NotFound),
         Err(e) => internal(e),
     }
@@ -121,7 +103,7 @@ pub async fn rg_measure(
         return internal(e);
     }
     st.jobs.wake.notify_one();
-    Redirect::to(&format!("/libraries/{library}/issues?done=rg-queued")).into_response()
+    Redirect::to(&format!("/libraries/{library}/replaygain?done=rg-queued")).into_response()
 }
 
 #[derive(Template)]

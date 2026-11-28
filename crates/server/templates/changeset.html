@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Changes {{ r.changeset.id }} · CDRack{% endblock %}
 {% block content %}
-<p class="breadcrumb"><a href="/edits">Edits</a></p>
+<p class="breadcrumb"><a href="/manage">Manage</a> › <a href="/libraries/{{ r.library }}/edits">Edits</a></p>
 <h1>{% if self.is_draft() %}Review changes{% else if r.changeset.state == "reverted" %}Reverted changes{% else %}Applied changes{% endif %}</h1>
 <p class="changeset-meta">
   {{ r.changeset.changes }} {% if r.changeset.changes == 1 %}change{% else %}changes{% endif %} on {{ r.changeset.tracks }} {% if r.changeset.tracks == 1 %}track{% else %}tracks{% endif %}

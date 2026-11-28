@@ -104,6 +104,18 @@ pub struct Lyrics {
     pub synced: bool,
     #[serde(default)]
     pub lines: Vec<LyricLine>,
+    /// The account may ask LRCLIB about this song now (decision 89): it
+    /// owns the song's library or is an admin, and lookups are on.
+    #[serde(default)]
+    pub can_look_up: bool,
+}
+
+/// `POST /api/v1/lyrics/{track}/lookup`: what the song shows now, and one
+/// sentence on what LRCLIB had.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LyricsLookup {
+    pub lyrics: Lyrics,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

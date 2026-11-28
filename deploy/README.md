@@ -110,7 +110,7 @@ the background, now playing as tracks start.
 ### Writing tags to files
 
 Edits live in CDRack's database until the library owner writes them into
-the files (Edits, Write to files). That needs both:
+the files (Manage, Files). That needs both:
 
 1. `CDRACK_ALLOW_FILE_WRITES=true` in `.env`;
 2. the library mounted read-write: drop `:ro` from the `/music` line in
@@ -172,7 +172,12 @@ write page that saves lyrics living only in CDRack as `.lrc` files beside
 the songs (nothing to configure, no migration). 0.7.2 is the first
 release from GitHub (`ghcr.io/xblackbytesx/cdrack-server`; point your
 compose file there) and adds Settings, About with the version and a link
-to the source code.
+to the source code. 0.8.0 gathers the owner's tools under Manage (one
+page per library with tabs: Overview, Edits, Issues, Lyrics, ReplayGain,
+Files; old links still work) and lets owners and admins look a song's
+lyrics up at LRCLIB by hand, on the web and the phone (with
+`CDRACK_LRCLIB=on`; nothing to configure, no migration). Phones need the
+app built against 0.8.0 for the lookup button.
 
 ## Commands
 

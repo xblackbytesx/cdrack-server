@@ -103,7 +103,10 @@ async fn the_owner_edits_an_album_reviews_applies_and_reverts() {
 
     let page = f.owner.get(&format!("/albums/{}", f.album)).await.body;
     assert!(page.contains("aria-label=\"Edit album\"") && page.contains("data-editable"), "owner controls");
-    assert!(page.contains("href=\"/edits\""), "the Edits link for an owner");
+    assert!(page.contains("href=\"/manage\""), "the Manage link for an owner");
+    // The old address leads there; one library opens its overview.
+    assert_eq!(f.owner.get("/edits").await.location().as_deref(), Some("/manage"));
+    assert_eq!(f.owner.get("/manage").await.location(), Some(format!("/libraries/{}", f.library)));
 
     let r = f.owner.post("/selection", &select_all(&ids, "replace", Some("edit"))).await;
     assert_eq!(r.location().as_deref(), Some("/edit"));
@@ -120,6 +123,13 @@ async fn the_owner_edits_an_album_reviews_applies_and_reverts() {
     let draft = changeset_id(&location);
     let review = f.owner.get(&location).await.body;
     assert!(review.contains("Apply 3 changes"), "{review}");
+    // The library's overview points at the draft first.
+    let overview = f.owner.get(&format!("/libraries/{}", f.library)).await.body;
+    assert!(
+        overview.contains("A draft with 3 changes on 3 tracks")
+            && overview.contains(&format!("href=\"/changesets/{draft}\"")),
+        "{overview}"
+    );
     assert!(review.contains("becomes") && review.contains("Rec (Remastered)"), "the album effect: {review}");
     assert_eq!(album_title(&db, f.album).await, "Rec", "nothing applied yet");
 
@@ -127,7 +137,7 @@ async fn the_owner_edits_an_album_reviews_applies_and_reverts() {
     assert_eq!(r.location(), Some(format!("/changesets/{draft}?done=applied")));
     assert_eq!(album_title(&db, f.album).await, "Rec (Remastered)");
     assert!(f.owner.get(&format!("/albums/{}", f.album)).await.body.contains("Rec (Remastered)"));
-    let history = f.owner.get("/edits").await.body;
+    let history = f.owner.get(&format!("/libraries/{}/edits", f.library)).await.body;
     assert!(history.contains("applied") && history.contains(&format!("/changesets/{draft}")));
 
     // Revert: a new draft, reviewed, then applied.
@@ -194,7 +204,7 @@ async fn helpers_errors_and_the_checkbox() {
     let left = changesets::changes(&db.pool, f.owner_id, draft).await.unwrap();
     assert!(left.iter().all(|c| c.field != Field::Title));
     let r = f.owner.post(&format!("/changesets/{draft}/discard"), &[]).await;
-    assert_eq!(r.location().as_deref(), Some("/edits?done=discarded"));
+    assert_eq!(r.location(), Some(format!("/libraries/{}/edits?done=discarded", f.library)));
     db.drop().await;
 }
 
@@ -246,7 +256,7 @@ async fn nobody_but_the_owner_edits() {
 
     // An admin with a read grant sees no editing controls.
     let page = f.reader.get(&format!("/albums/{}", f.album)).await.body;
-    assert!(!page.contains("data-editable") && !page.contains("Edit album") && !page.contains("href=\"/edits\""));
+    assert!(!page.contains("data-editable") && !page.contains("Edit album") && !page.contains("href=\"/manage\""));
     // Selecting someone else's tracks selects nothing.
     f.reader.post("/selection", &select_all(&ids, "replace", None)).await;
     assert!(f.reader.get("/edit").await.body.contains("Nothing is selected"));
@@ -257,7 +267,9 @@ async fn nobody_but_the_owner_edits() {
         let r = f.reader.post(&format!("/changesets/{draft}/{action}"), &[]).await;
         assert_eq!(r.status, StatusCode::NOT_FOUND, "{action}");
     }
-    assert!(!f.reader.get("/edits").await.body.contains(&format!("/changesets/{draft}")));
+    assert!(!f.reader.get("/manage").await.body.contains(&format!("/changesets/{draft}")));
+    assert_eq!(f.reader.get(&format!("/libraries/{}/edits", f.library)).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(f.reader.get(&format!("/libraries/{}", f.library)).await.status, StatusCode::NOT_FOUND);
     assert_eq!(album_title(&db, f.album).await, "Rec");
     db.drop().await;
 }

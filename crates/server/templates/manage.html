@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Manage · CDRack{% endblock %}
+{% block content %}
+<h1>Manage</h1>
+{% if let Some(m) = notice %}<p class="notice" role="status">{{ m }}</p>{% endif %}
+{% if libraries.is_empty() %}<p class="empty-state">You do not own a library. An admin makes you the owner of one.</p>
+{% else %}
+<p class="hint">Edits, issues, lyrics, ReplayGain and writing to files, per library you own.</p>
+<ul class="manage-libraries">
+  {% for (id, name) in libraries %}<li><a href="/libraries/{{ id }}">{{ name }}</a></li>{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

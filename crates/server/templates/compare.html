@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Compare albums · CDRack{% endblock %}
 {% block content %}
-<p class="breadcrumb"><a href="/libraries/{{ library }}/issues">Issues</a></p>
+<p class="breadcrumb"><a href="/manage">Manage</a> › <a href="/libraries/{{ library }}/issues">Issues</a></p>
 <h1>Compare</h1>
 <p class="hint">Side by side, as grouped now. To join them into one album, edit all of them: give every track the same album title and album artist, and each its disc number.</p>
 <form method="post" action="/selection" class="inline-form">

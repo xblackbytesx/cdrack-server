@@ -129,8 +129,15 @@ Up to 1000 changes a page (about 600 bytes each).
   best first, typo tolerant; show them from the phone's store.
 - `GET /api/v1/recent`: `{ "albums": [ids] }`, the albums the account
   played last, newest first (up to 24; the web's "Jump back in").
-- `GET /api/v1/lyrics/{track}`: `{ "source", "synced", "lines" }` (synced
-  lines carry their start in milliseconds).
+- `GET /api/v1/lyrics/{track}`: `{ "source", "synced", "lines",
+  "can_look_up" }` (synced lines carry their start in milliseconds;
+  `can_look_up`: the account owns the song's library or is an admin, and
+  LRCLIB lookups are on).
+- `POST /api/v1/lyrics/{track}/lookup`: asks LRCLIB about the song now
+  (decision 89): `{ "lyrics": <as above>, "message" }`, one sentence on
+  what LRCLIB had. 403 `forbidden` for anyone else, 409 `lookups_off`,
+  422 `untagged` (no title, artist or length), 502 `lrclib` when LRCLIB
+  cannot be reached.
 - `POST /api/v1/listens` `{ "listens": [{ "id": "<uuid>", "track",
   "started_at", "played_ms" }] }`, up to 500: `{ "accepted",
   "duplicates", "refused": [{ "id", "reason" }] }`. A listen sent twice is

@@ -1,18 +1,66 @@
 {% extends "base.html" %}
-{% block title %}Lyrics · {{ title }} · CDRack{% endblock %}
+{% block title %}Lyrics · {{ a.title }} · CDRack{% endblock %}
 {% block content %}
-<p class="breadcrumb">{% if let Some(a) = album %}<a href="/albums/{{ a }}">Album</a>{% else %}<a href="/edits">Edits</a>{% endif %}</p>
-<h1>Lyrics: {{ title }}</h1>
-{% include "_messages.html" %}
-<p class="changeset-meta">Showing now: {{ self.source_label() }}.</p>
-<p class="hint">Paste plain lyrics, or synced lyrics in LRC form (<code>[01:23.45]A line</code>) so they follow the music. Your text is kept in CDRack; the files are not touched.</p>
-<form method="post" action="/tracks/{{ track }}/lyrics" class="stacked-form lyrics-form">
-  <label for="lyrics-text">Lyrics</label>
-  <textarea id="lyrics-text" name="text" rows="18" spellcheck="false">{{ text }}</textarea>
+<p class="breadcrumb">{% if let Some(al) = a.album %}<a href="/albums/{{ al }}">Album</a>{% endif %}{% if a.owner %}{% if a.album.is_some() %} · {% endif %}<a href="/libraries/{{ a.library }}/lyrics">All lyrics in this library</a>{% endif %}</p>
+<h1>Lyrics: {{ a.title }}</h1>
+{% if let Some(m) = notice %}<p class="notice" role="status">{{ m }}</p>{% endif %}
+{% if let Some(e) = error %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endif %}
+<p class="changeset-meta">Showing now: {% if source.is_some() %}{% if synced %}synced{% else %}plain{% endif %} lyrics from {% endif %}{{ self.source_label() }}.</p>
+
+<section class="panel" aria-labelledby="lookup-title">
+  <h2 id="lookup-title">LRCLIB</h2>
+  {% if !lrclib_on %}
+  <p class="hint">Lookups at LRCLIB are off on this server (<code>CDRACK_LRCLIB</code>).</p>
+  {% else %}
+  <p class="hint">Asks LRCLIB now, ahead of the queue, and keeps the best match: synced before plain, the closest length. Synced lyrics show over the file's plain ones; your own text and the file's synced lyrics always win. Nothing is written to your files.</p>
   <div class="button-row">
-    <button type="submit" name="action" value="save" class="primary-button">Save</button>
-    <button type="submit" name="action" value="remove" class="danger-button">Remove (show none)</button>
-    <button type="submit" name="action" value="reset">Back to the files' lyrics</button>
+    <form method="post" action="/tracks/{{ track }}/lyrics/lookup" class="inline-form">
+      <button type="submit" class="primary-button">{% if source.is_none() %}Find lyrics{% else if !synced %}Find synced lyrics{% else %}Look up again{% endif %}</button>
+    </form>
+    {% if has_lrclib %}
+    <form method="post" action="/tracks/{{ track }}/lyrics/forget" class="inline-form">
+      <button type="submit">Remove LRCLIB's lyrics</button>
+    </form>
+    {% endif %}
   </div>
-</form>
+  {% if looked %}
+  {% if matches.is_empty() %}<p class="empty-state">No matches at LRCLIB.</p>
+  {% else %}
+  <h3>Matches</h3>
+  <p class="hint">Not the right song? Pick another.</p>
+  <ul class="plain-list lyrics-matches">
+    {% for m in matches %}
+    <li class="lyrics-match">
+      <div>
+        <p class="lyrics-match-title">{{ m.title }} · {{ m.artist }}{% if let Some(al) = m.album %} · {{ al }}{% endif %} <span class="chip">{% if m.synced %}synced{% else %}plain{% endif %}</span> <span class="diff-file">{{ m.length }}</span></p>
+        {% if !m.preview.is_empty() %}<p class="hint">{{ m.preview }}</p>{% endif %}
+      </div>
+      {% if m.chosen %}<span class="chip">In use</span>{% else %}
+      <form method="post" action="/tracks/{{ track }}/lyrics/use" class="inline-form">
+        <input type="hidden" name="id" value="{{ m.id }}">
+        <button type="submit" class="link-button" aria-label="Use these lyrics: {{ m.title }}, {{ m.artist }}">Use these</button>
+      </form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+</section>
+
+{% if a.owner %}
+<section class="panel" aria-labelledby="own-title">
+  <h2 id="own-title">Your own text</h2>
+  <p class="hint">Paste plain lyrics, or synced lyrics in LRC form (<code>[01:23.45]A line</code>) so they follow the music. Kept in CDRack; to put them beside the song as an <code>.lrc</code> file, use the <a href="/libraries/{{ a.library }}/write">Files</a> tab.</p>
+  <form method="post" action="/tracks/{{ track }}/lyrics" class="stacked-form lyrics-form">
+    <label for="lyrics-text">Lyrics</label>
+    <textarea id="lyrics-text" name="text" rows="18" spellcheck="false">{{ text }}</textarea>
+    <div class="button-row">
+      <button type="submit" name="action" value="save" class="primary-button">Save</button>
+      <button type="submit" name="action" value="remove" class="danger-button">Remove (show none)</button>
+      <button type="submit" name="action" value="reset">Back to the files' lyrics</button>
+    </div>
+  </form>
+</section>
+{% endif %}
 {% endblock %}

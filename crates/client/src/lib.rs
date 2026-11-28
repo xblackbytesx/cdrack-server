@@ -173,6 +173,12 @@ impl Client {
         json(self.get(&format!("/lyrics/{track}")).send().await?).await
     }
 
+    /// Ask LRCLIB about a song now (decision 89; the library's owner or an
+    /// admin): what it shows afterwards and one sentence on the result.
+    pub async fn lookup_lyrics(&self, track: i64) -> Result<cdrack_core::api::LyricsLookup> {
+        json(self.post(&format!("/lyrics/{track}/lookup")).send().await?).await
+    }
+
     /// A complete file's facts (waits for a transcode to finish): what the
     /// player needs of an Opus stream (its end padding, decision 57).
     pub async fn file_info(&self, track: i64, quality: &str) -> Result<cdrack_core::api::FileInfo> {

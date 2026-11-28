@@ -91,6 +91,8 @@ pub struct AppState {
     pub lastfm: Option<Arc<lastfm::Lastfm>>,
     /// `CDRACK_TIMEZONE`: days and hours on the stats dashboard.
     pub timezone: Arc<str>,
+    /// LRCLIB, when the operator turned lookups on (`CDRACK_LRCLIB`).
+    pub lrclib: Option<Arc<lyrics::Lrclib>>,
 }
 
 impl AppState {
@@ -109,6 +111,7 @@ impl AppState {
             jobs_on: false,
             lastfm: None,
             timezone: Arc::from("UTC"),
+            lrclib: None,
         }
     }
 }

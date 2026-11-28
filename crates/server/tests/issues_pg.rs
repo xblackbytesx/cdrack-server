@@ -99,7 +99,14 @@ async fn the_issues_page_compares_and_leads_into_the_editor() {
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains("Same album in several folders (1)"), "{}", page.body);
     assert!(page.body.contains("Same audio at several paths (1)") && page.body.contains("B/Rec/02.flac"));
-    assert!(f.owner.get("/edits").await.body.contains(&format!("/libraries/{}/issues", f.library)));
+    // Issues is a tab of the library's Manage page; the overview counts them.
+    assert!(page.body.contains("aria-current=\"page\">Issues</a>"), "{}", page.body);
+    let overview = f.owner.get(&format!("/libraries/{}", f.library)).await.body;
+    assert!(
+        overview.contains("1 album in several folders.")
+            && overview.contains(&format!("/libraries/{}/issues", f.library)),
+        "{overview}"
+    );
 
     let albums: Vec<i64> = sqlx::query_scalar("SELECT id FROM albums ORDER BY id").fetch_all(&db.pool).await.unwrap();
     assert_eq!(albums.len(), 2);

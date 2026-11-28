@@ -133,17 +133,83 @@ pub async fn lyrics(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>
         return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "No such track." }))).into_response();
     };
     let editable = owner == Some(me.user.id);
+    let lookup = st.lrclib.is_some() && (editable || me.user.is_admin);
+    lyrics_json(&st, id, editable, lookup, None).await
+}
+
+/// What the panel gets: the lyrics, who may change them, and a lookup's
+/// sentence when one ran.
+async fn lyrics_json(st: &AppState, id: i64, editable: bool, lookup: bool, message: Option<&str>) -> Response {
     match crate::lyrics::shown(&st.pool, id).await {
-        Ok(Some(s)) => Json(serde_json::json!({
-            "source": s.source,
-            "synced": s.parsed.synced,
-            "lines": s.parsed.lines,
-            "editable": editable,
-        }))
-        .into_response(),
-        Ok(None) => Json(serde_json::json!({ "source": null, "synced": false, "lines": [], "editable": editable }))
-            .into_response(),
+        Ok(s) => {
+            let (source, synced, lines) = match s {
+                Some(s) => (Some(s.source), s.parsed.synced, s.parsed.lines),
+                None => (None, false, Vec::new()),
+            };
+            Json(serde_json::json!({
+                "source": source,
+                "synced": synced,
+                "lines": lines,
+                "editable": editable,
+                "lookup": lookup,
+                "message": message,
+            }))
+            .into_response()
+        }
         Err(e) => fail(e),
+    }
+}
+
+/// Look the playing song's lyrics up at LRCLIB now (decision 89): the
+/// library's owner or an admin, readers of the library only.
+pub async fn lyrics_lookup(State(st): State<AppState>, me: WebUser, Path(id): Path<i64>) -> Response {
+    let libs = match libraries::readable(&st.pool, me.user.id).await {
+        Ok(l) => l,
+        Err(e) => return fail(e),
+    };
+    let readable: bool =
+        match sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tracks WHERE id = $1 AND library_id = ANY($2))")
+            .bind(id)
+            .bind(&libs)
+            .fetch_one(&st.pool)
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => return fail(e),
+        };
+    let access = match crate::lyrics::access(&st.pool, &me.user, id).await {
+        Ok(a) => a.filter(|_| readable),
+        Err(e) => return fail(e),
+    };
+    let Some(access) = access else {
+        return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "No such track." }))).into_response();
+    };
+    let Some(lr) = st.lrclib.as_deref() else {
+        return (StatusCode::CONFLICT, Json(serde_json::json!({ "error": "Lookups at LRCLIB are off." })))
+            .into_response();
+    };
+    match crate::lyrics::lookup_track(&st.pool, lr, id).await {
+        Ok(l) => {
+            let shown = match crate::lyrics::shown(&st.pool, id).await {
+                Ok(s) => s,
+                Err(e) => return fail(e),
+            };
+            let line = crate::lyrics::outcome_line(Some(crate::lyrics::outcome(&l, shown.as_ref().map(|s| s.source))));
+            lyrics_json(&st, id, access.owner, true, Some(line)).await
+        }
+        Err(crate::lyrics::LookupError::Db(e)) => fail(e),
+        Err(crate::lyrics::LookupError::NotFound) => {
+            (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "No such track." }))).into_response()
+        }
+        Err(crate::lyrics::LookupError::Untagged) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(serde_json::json!({ "error": crate::lyrics::LookupError::Untagged.to_string() })),
+        )
+            .into_response(),
+        Err(crate::lyrics::LookupError::Lrclib(e)) => {
+            (StatusCode::BAD_GATEWAY, Json(serde_json::json!({ "error": format!("LRCLIB could not be asked: {e:#}") })))
+                .into_response()
+        }
     }
 }
 

@@ -95,12 +95,15 @@ async fn main() -> Result<()> {
             };
             // The phone's catalog mirror (decision 59): dirty libraries renumbered.
             cdrack_server::sync::spawn(pool.clone());
-            if cfg.lrclib {
-                cdrack_server::lyrics::spawn_lrclib(pool.clone(), cfg.lrclib_url.clone())?;
+            let lrclib = if cfg.lrclib {
+                let lr = cdrack_server::lyrics::Lrclib::new(&cfg.lrclib_url, cdrack_server::lyrics::SPACING)?;
+                cdrack_server::lyrics::spawn_lrclib(pool.clone(), lr.clone());
                 tracing::info!(url = %cfg.lrclib_url, "LRCLIB lyrics lookups on (CDRACK_LRCLIB): artist, title, album and duration are sent out");
+                Some(lr)
             } else {
                 tracing::info!("LRCLIB lyrics lookups off (CDRACK_LRCLIB)");
-            }
+                None
+            };
             match cfg.scan_interval {
                 Some(every) => {
                     tracing::info!(every = ?every, "scheduled scans on");
@@ -140,6 +143,7 @@ async fn main() -> Result<()> {
             let state = AppState {
                 timezone: std::sync::Arc::from(cfg.timezone.as_str()),
                 lastfm,
+                lrclib,
                 cookie_secure: cfg.cookie_secure,
                 behind_proxy: cfg.behind_proxy,
                 allow_file_writes: cfg.allow_file_writes,

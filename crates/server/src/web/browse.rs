@@ -35,7 +35,12 @@ pub struct Pager {
 
 impl Pager {
     fn new(path: &str, params: &[(&str, String)], page: i64, total: i64) -> Pager {
-        let pages = ((total + browse::PAGE_SIZE - 1) / browse::PAGE_SIZE).max(1);
+        Pager::paged(path, params, page, total, browse::PAGE_SIZE)
+    }
+
+    /// `size` items a page.
+    pub fn paged(path: &str, params: &[(&str, String)], page: i64, total: i64, size: i64) -> Pager {
+        let pages = ((total + size - 1) / size).max(1);
         let href = |p: i64| {
             let mut q: Vec<String> =
                 params.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("{k}={}", encode(v))).collect();

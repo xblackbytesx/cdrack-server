@@ -45,6 +45,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/v1/listens", post(listens))
         .route("/api/v1/now-playing", post(now_playing))
         .route("/api/v1/lyrics/{id}", get(lyrics))
+        .route("/api/v1/lyrics/{id}/lookup", post(lyrics_lookup))
         .route("/api/v1/tracks/{id}/file/{quality}", get(file))
         .route("/api/v1/wrapped", get(wrapped_years))
         .route("/api/v1/wrapped/{year}", get(wrapped_year))
@@ -494,12 +495,73 @@ async fn lyrics(State(st): State<AppState>, Device(d): Device, Path(id): Path<i6
         Ok(None) => return not_found("No such track."),
         Err(e) => return fail(e),
     }
-    match crate::lyrics::shown(&st.pool, id).await {
-        Ok(Some(s)) => {
-            Json(serde_json::json!({ "source": s.source, "synced": s.parsed.synced, "lines": s.parsed.lines }))
+    let can = match crate::lyrics::access(&st.pool, &d.user, id).await {
+        Ok(a) => a.is_some() && st.lrclib.is_some(),
+        Err(e) => return fail(e),
+    };
+    match lyrics_of(&st, id, can).await {
+        Ok(l) => Json(l).into_response(),
+        Err(e) => fail(e),
+    }
+}
+
+/// What a song shows, as the phone gets it.
+async fn lyrics_of(st: &AppState, id: i64, can_look_up: bool) -> sqlx::Result<api::Lyrics> {
+    let shown = crate::lyrics::shown(&st.pool, id).await?;
+    Ok(match shown {
+        Some(s) => api::Lyrics {
+            source: Some(s.source.to_string()),
+            synced: s.parsed.synced,
+            lines: s.parsed.lines.into_iter().map(|l| api::LyricLine { ms: l.ms, text: l.text }).collect(),
+            can_look_up,
+        },
+        None => api::Lyrics { source: None, synced: false, lines: Vec::new(), can_look_up },
+    })
+}
+
+/// Ask LRCLIB about a song now (decision 89): its library's owner or an
+/// admin, for a song the account may read.
+async fn lyrics_lookup(State(st): State<AppState>, Device(d): Device, Path(id): Path<i64>) -> Response {
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    let readable: Result<bool, _> =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tracks WHERE id = $1 AND library_id = ANY($2))")
+            .bind(id)
+            .bind(&libs)
+            .fetch_one(&st.pool)
+            .await;
+    match readable {
+        Ok(true) => {}
+        Ok(false) => return not_found("No such track."),
+        Err(e) => return fail(e),
+    }
+    match crate::lyrics::access(&st.pool, &d.user, id).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return refuse(StatusCode::FORBIDDEN, "forbidden", "Only the library's owner or an admin."),
+        Err(e) => return fail(e),
+    }
+    let Some(lr) = st.lrclib.as_deref() else {
+        return refuse(StatusCode::CONFLICT, "lookups_off", "Lookups at LRCLIB are off on this server.");
+    };
+    let l = match crate::lyrics::lookup_track(&st.pool, lr, id).await {
+        Ok(l) => l,
+        Err(crate::lyrics::LookupError::Db(e)) => return fail(e),
+        Err(crate::lyrics::LookupError::NotFound) => return not_found("No such track."),
+        Err(e @ crate::lyrics::LookupError::Untagged) => {
+            return refuse(StatusCode::UNPROCESSABLE_ENTITY, "untagged", &e.to_string());
+        }
+        Err(crate::lyrics::LookupError::Lrclib(e)) => {
+            return refuse(StatusCode::BAD_GATEWAY, "lrclib", &format!("LRCLIB could not be asked: {e:#}"));
+        }
+    };
+    match lyrics_of(&st, id, true).await {
+        Ok(lyrics) => {
+            let key = crate::lyrics::outcome(&l, lyrics.source.as_deref());
+            Json(api::LyricsLookup { lyrics, message: crate::lyrics::outcome_line(Some(key)).to_string() })
                 .into_response()
         }
-        Ok(None) => Json(serde_json::json!({ "source": null, "synced": false, "lines": [] })).into_response(),
         Err(e) => fail(e),
     }
 }

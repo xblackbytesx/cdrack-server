@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{%- import "_manage.html" as manage -%}
+{% block title %}{{ name }} · Manage · CDRack{% endblock %}
+{% block content %}
+{% call manage::tabs(library, name, "overview") %}{% endcall %}
+{% if let Some(m) = notice %}<p class="notice" role="status">{{ m }}</p>{% endif %}
+
+<ol class="manage-steps">
+  <li class="panel manage-step" aria-labelledby="step-edit">
+    <h2 id="step-edit">Edit in CDRack</h2>
+    {% if let Some(d) = draft %}
+    <p>A draft with {{ d.changes }} {% if d.changes == 1 %}change{% else %}changes{% endif %} on {{ d.tracks }} {% if d.tracks == 1 %}track{% else %}tracks{% endif %} waits for you. Nothing changes until you apply it.</p>
+    <p class="button-row"><a class="primary-button" href="/changesets/{{ d.id }}">Review and apply</a></p>
+    {% else %}
+    <p>No draft. Pick an album (the pencil) or select tracks on album pages and in search, then edit them.</p>
+    {% endif %}
+    <p class="hint">{{ applied }} applied {% if applied == 1 %}changeset{% else %}changesets{% endif %}, each one revertible: <a href="/libraries/{{ library }}/edits">Edits</a>.</p>
+  </li>
+  <li class="panel manage-step" aria-labelledby="step-write">
+    <h2 id="step-write">Write to files <span class="chip">optional</span></h2>
+    {% if !writes_on %}
+    <p>Off on this server: your edits and lyrics live in CDRack only, which is fine.</p>
+    {% else if to_write + lyric_files == 0 %}
+    <p>Your files carry everything: nothing to write.</p>
+    {% else %}
+    <p>{% if to_write > 0 %}{{ to_write }} {% if to_write == 1 %}file carries{% else %}files carry{% endif %} edits only in CDRack{% if lyric_files > 0 %}; {% endif %}{% endif %}{% if lyric_files > 0 %}{{ lyric_files }} {% if lyric_files == 1 %}song's lyrics live{% else %}songs' lyrics live{% endif %} only in CDRack{% endif %}.</p>
+    <p class="button-row"><a class="primary-button" href="/libraries/{{ library }}/write">Review and write</a></p>
+    {% endif %}
+    <p class="hint">Every write can be undone. Leftover tags from other taggers are cleaned up there too.</p>
+  </li>
+</ol>
+
+<section class="panel" aria-labelledby="found-title">
+  <h2 id="found-title">Found by scans</h2>
+  {% if found() == 0 %}<p>Nothing to look at.</p>
+  {% else %}<p>{% if albums > 0 %}{{ albums }} {% if albums == 1 %}album{% else %}albums{% endif %} to look at. {% endif %}{% if same_title > 0 %}{{ same_title }} {% if same_title == 1 %}album{% else %}albums{% endif %} in several folders. {% endif %}{% if missing > 0 %}{{ missing }} missing {% if missing == 1 %}track{% else %}tracks{% endif %}.{% endif %}</p>{% endif %}
+  {% if same_audio > 0 %}<p class="hint">Also {{ same_audio }} {% if same_audio == 1 %}song{% else %}songs{% endif %} with the same audio at several paths (often fine).</p>{% endif %}
+  <p class="button-row"><a class="link-button" href="/libraries/{{ library }}/issues">Issues</a></p>
+</section>
+
+<section class="panel" aria-labelledby="added-title">
+  <h2 id="added-title">Added by CDRack</h2>
+  <p class="hint">Kept in CDRack, never in your files unless you write them.</p>
+  <dl class="stat-tiles">
+    <div class="stat-tile"><dt>ReplayGain measured</dt><dd>{{ self.rg_percent() }}%</dd></div>
+    <div class="stat-tile"><dt>Synced lyrics</dt><dd>{{ lyrics.synced }}</dd></div>
+    <div class="stat-tile"><dt>Plain lyrics</dt><dd>{{ lyrics.plain }}</dd></div>
+    <div class="stat-tile"><dt>No lyrics</dt><dd>{{ lyrics.none }}</dd></div>
+  </dl>
+  <p class="button-row"><a class="link-button" href="/libraries/{{ library }}/lyrics">Lyrics</a> <a class="link-button" href="/libraries/{{ library }}/replaygain">ReplayGain</a></p>
+  {% if !lrclib_on %}<p class="hint">Lyrics lookups at LRCLIB are off on this server; lyrics come from your files and your own text.</p>{% endif %}
+</section>
+{% endblock %}

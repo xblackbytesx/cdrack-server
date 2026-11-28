@@ -18,7 +18,7 @@ dashes. The phase 1 plan is `docs/plan-phase-1.md`.
 
 ## Status
 
-Version 0.7.2. Built in five phases, each planned in `docs/`:
+Version 0.8.0. Built in five phases, each planned in `docs/`:
 
 1. Browse and play: scanner, catalog, accounts, the design system, search,
    streaming and the gapless web player (decisions 1 to 34).
@@ -32,8 +32,9 @@ Version 0.7.2. Built in five phases, each planned in `docs/`:
 5. The yearly review on the web and the phone (decisions 74 to 84).
 
 Since then: cover files and `.lrc` files from "Write to files", the
-lyrics lookups page (decisions 85 to 87), and the public release under
-the AGPL with CI on GitHub and the demo library (decision 88). Releases:
+lyrics lookups page (decisions 85 to 87), the public release under
+the AGPL with CI on GitHub and the demo library (decision 88), and
+Manage with lyrics looked up by hand (decisions 89 and 90). Releases:
 `.github/workflows/ci.yml` runs on every push, and a `vX.Y.Z` tag runs
 `release.yml` (lint, tests with Postgres and ffmpeg, an amd64 and arm64
 image on `ghcr.io/xblackbytesx/cdrack-server`, and a GitHub release).
@@ -1805,6 +1806,88 @@ Settled 2026-11-25 (the owner's asks, with the owner's answers):
       around the web home and the app's own home (`ShowcaseTest`).
       `make screenshots` runs it all in Docker
       (`docker/docker-compose-screenshots.yml`).
+
+Settled 2026-11-28 with the owner (the editing tools felt scattered; a
+manual lyrics trigger, also from the phone):
+
+89. **Lyrics looked up by hand** (amends 11, 43 and 86).
+    - Who: the library's owner or an admin (the owner's pick), on the web
+      and the phone, only with `CDRACK_LRCLIB=on`. Typing, removing and
+      restoring lyrics stays the owner's (decision 6).
+    - What a song shows, first that has text: the owner's text; synced
+      local lyrics; synced LRCLIB lyrics; plain local lyrics; plain LRCLIB
+      lyrics. Synced beats plain, so asking for synced lyrics for a song
+      with plain ones of its own works without touching the owner's slot.
+      The job still asks only about songs without lyrics of their own;
+      LRCLIB's synced lyrics reach a song with plain ones only when
+      someone asked.
+    - A lookup (`lyrics::lookup_track`): LRCLIB's exact `/api/get`, then
+      `/api/search` (title and artist) unless the exact answer is synced.
+      Best: synced before plain, the exact answer, the same album, the
+      closest length; a search hit more than 3 s off the song is listed
+      but never taken. Instrumental records are skipped.
+    - Keep the better copy: an answer never replaces lyrics with nothing,
+      nor synced with plain ("Nothing better at LRCLIB; the lyrics found
+      before stay"), except when someone picks a match on the song's page
+      (`POST /tracks/{id}/lyrics/use`, fetched by id). "Remove LRCLIB's
+      lyrics" clears the row with `retry_after = infinity`: the job never
+      asks again, a lookup by hand still may. Nothing found for a song
+      with lyrics of its own is also `infinity`.
+    - One `lyrics::Lrclib` per server (`AppState.lrclib`): one request at a
+      time, a second apart, shared by the job and the lookups; a `Notify`
+      wakes the job when songs are queued.
+    - In bulk, from the Lyrics tab: "Ask LRCLIB again about the N not
+      found" and "Look for synced lyrics for N songs" (plain, not the
+      owner's) set `retry_after = now()`; the job's queue (`WANTED`) takes
+      any LRCLIB row that is due, and songs never asked that have no
+      lyrics of their own.
+    - Where: the player's lyrics panel ("Find lyrics", "Find synced
+      lyrics"; `POST /api/lyrics/{id}/lookup`, the answer re-renders the
+      panel with one sentence), the song's page (`/tracks/{id}/lyrics`:
+      what it shows, the lookup with LRCLIB's other matches, the owner's
+      text), each row of the Lyrics tab (back to the tab, naming the
+      song), and the phone (`POST /api/v1/lyrics/{id}/lookup`,
+      `can_look_up` on `GET`; app A30).
+    - `.lrc` files (decision 87): LRCLIB's synced lyrics shown over plain
+      ones of the song's own are saved too, replacing a plain `.lrc`.
+    - Tests (`lyrics_pg.rs`, against the stand-in with search and by-id
+      routes): the search's synced hit beats the file's plain lyrics, a
+      240 s hit is never taken, picking and forgetting, the kept copy,
+      the tab's redirect and bulk queue, readers refused, an admin who
+      does not own the library looks up but cannot type, the phone's flag,
+      403 and 409, and the `.lrc` of LRCLIB's synced lyrics.
+90. **Manage: one place per library** (replaces `/edits` as the owner's
+    start; amends 39 to 42).
+    - Navigation "Manage" (owners only, `/manage`): the owner's libraries,
+      or straight to the only one. `/edits` redirects there.
+    - Each library (`/libraries/{id}`) has one tab bar (`_manage.html`) on
+      every tab: Overview, Edits (`/libraries/{id}/edits`: the draft and
+      the history), Issues (as before, without ReplayGain), Lyrics
+      (`/libraries/{id}/lyrics`: counts, songs without, plain or synced
+      lyrics, 50 a page, each with its state and "Look up now"),
+      ReplayGain (`/libraries/{id}/replaygain`: progress, measure, which
+      ReplayGain plays), Files (`/libraries/{id}/write`: tags, cover
+      files, `.lrc` files, the leftover cleanup, the write history with
+      Undo). The rule: everything that touches the files is on Files;
+      everything CDRack adds by itself has its own tab.
+    - Overview, in the order work is done: 1 Edit in CDRack (the open
+      draft with "Review and apply", or how to start), 2 Write to files,
+      optional (files and lyrics living only in CDRack, or "off on this
+      server"); then what the scans found and what CDRack added
+      (ReplayGain and lyrics counts). It never probes the library folders
+      (the Files tab does, decision 41).
+    - Detail pages keep a breadcrumb to their tab (a changeset to Edits,
+      compare and missing to Issues, the cleanup to Files). The admin's
+      `/admin/lyrics` stays: the server-wide job for admins.
+    - htmx no longer settles `style` (`attributesToSettle` in
+      `base.html`): templates carry no inline styles, and settling copied
+      an empty `style` between same-id elements across a swap (the song's
+      lyrics page posting to itself), which the CSP blocked.
+    - Checked in headless Chromium at 360 and 1280 px in both themes on
+      the demo library with an LRCLIB stand-in: every tab, a lookup and a
+      picked match on a song's page, a lookup from a tab row, the
+      player's "Find lyrics"; no overflow, no script errors, no CSP
+      violations.
 
 ## Roadmap
 

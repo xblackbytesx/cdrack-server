@@ -313,7 +313,12 @@ async fn leftover_tags_are_cleaned_up_and_put_back() {
             .unwrap();
 
     let mut b = browser(&db, true, "kim", &f.owner_pass).await;
-    assert!(b.get("/edits").await.body.contains(&format!("/libraries/{}/cleanup", f.library)));
+    assert!(
+        b.get(&format!("/libraries/{}/write", f.library))
+            .await
+            .body
+            .contains(&format!("/libraries/{}/cleanup", f.library))
+    );
     let page = b.get(&format!("/libraries/{}/cleanup", f.library)).await.body;
     assert!(page.contains("2 files with leftovers"), "{page}");
     assert!(page.contains("Album: take the leftover") && page.contains("Clean up 2 files"), "{page}");

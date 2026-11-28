@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{%- import "_manage.html" as manage -%}
+{% block title %}Lyrics · {{ name }} · CDRack{% endblock %}
+{% block content %}
+{% call manage::tabs(library, name, "lyrics") %}{% endcall %}
+{% if let Some(m) = notice %}<p class="notice" role="status">{{ m }}</p>{% endif %}
+{% if lrclib_on %}
+<p class="hint">Songs without lyrics of their own are looked up at LRCLIB ({{ lrclib_url }}) in the background, one a second. Last answer: {{ last_answer }}.{% if let Some((when, error)) = last_error %} <strong>Last error, {{ when }}:</strong> {{ error }}{% endif %}</p>
+{% else %}
+<p class="notice">Lookups at LRCLIB are off. The operator turns them on with <code>CDRACK_LRCLIB=on</code>; lyrics come from your files and your own text until then.</p>
+{% endif %}
+<p class="hint">Synced lyrics win over plain ones; your own text wins over everything. Open a song to look it up by hand, pick another match, or type its lyrics.</p>
+
+<nav class="manage-filter" aria-label="Show">
+  <ul class="stats-periods">
+    <li><a class="chip" href="{{ self.link("none") }}"{% if show == "none" %} aria-current="true"{% endif %}>No lyrics ({{ c.none }})</a></li>
+    <li><a class="chip" href="{{ self.link("plain") }}"{% if show == "plain" %} aria-current="true"{% endif %}>Plain ({{ c.plain }})</a></li>
+    <li><a class="chip" href="{{ self.link("synced") }}"{% if show == "synced" %} aria-current="true"{% endif %}>Synced ({{ c.synced }})</a></li>
+  </ul>
+</nav>
+
+{% if lrclib_on %}
+{% if show == "none" && c.not_found > 0 %}
+<form method="post" action="/libraries/{{ library }}/lyrics/again" class="inline-form manage-bulk">
+  <input type="hidden" name="what" value="not-found">
+  <button type="submit">Ask LRCLIB again about the {{ c.not_found }} not found</button>
+</form>
+{% else if show == "plain" && c.plain_lookable > 0 %}
+<form method="post" action="/libraries/{{ library }}/lyrics/again" class="inline-form manage-bulk">
+  <input type="hidden" name="what" value="plain">
+  <button type="submit">Look for synced lyrics for {{ c.plain_lookable }} {% if c.plain_lookable == 1 %}song{% else %}songs{% endif %}</button>
+</form>
+{% endif %}
+{% endif %}
+
+{% if songs.is_empty() %}<p class="empty-state">{% if show == "none" %}Every song has lyrics.{% else %}None.{% endif %}</p>
+{% else %}
+<table class="data-table lyrics-table">
+  <thead><tr><th scope="col">Song</th><th scope="col">Artist and album</th><th scope="col">Lyrics</th></tr></thead>
+  <tbody>
+  {% for s in songs %}
+  <tr>
+    <td><a href="/tracks/{{ s.id }}/lyrics">{{ s.title.as_deref().unwrap_or("Untitled") }}</a></td>
+    <td>{{ s.artist.as_deref().unwrap_or("") }}{% if let Some(a) = s.album %}<br><span class="diff-file">{% if let Some(id) = s.album_id %}<a href="/albums/{{ id }}">{{ a }}</a>{% else %}{{ a }}{% endif %}</span>{% endif %}</td>
+    <td>{{ self.status(s) }}
+    {%- if lrclib_on && show != "synced" %}{% if s.lookable && s.source != "owner" %}
+      <form method="post" action="/tracks/{{ s.id }}/lyrics/lookup" class="inline-form">
+        <input type="hidden" name="from" value="tab"><input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="page" value="{{ page }}">
+        <button type="submit" class="link-button" aria-label="Look up {{ s.title.as_deref().unwrap_or("Untitled") }} now">Look up now</button>
+      </form>{% endif %}{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% include "_pager.html" %}
+{% endif %}
+
+{% if lyric_files > 0 %}
+<p class="hint">{{ lyric_files }} {% if lyric_files == 1 %}song's lyrics live{% else %}songs' lyrics live{% endif %} only in CDRack. To keep them with your music, save them as <code>.lrc</code> files on the <a href="/libraries/{{ library }}/write">Files</a> tab.</p>
+{% endif %}
+{% endblock %}

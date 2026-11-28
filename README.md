@@ -40,8 +40,10 @@ The phone runs the Android app, [cdrack](https://github.com/xblackbytesx/cdrack)
   search, edit fields in one go (or let helpers number tracks, fill titles
   from file names, copy album artists), upload a cover, and review every
   change, including what happens to albums, before you apply it. Every
-  change is kept and can be reverted. An issues page leads from what the
-  scan found (missing discs, split albums, re-ripped files) to the fix.
+  change is kept and can be reverted. Everything an owner does lives under
+  Manage, one page per library: an overview of what needs you, then
+  edits, issues (missing discs, split albums, re-ripped files), lyrics,
+  ReplayGain and writing to files.
 - **Writes to files only when you say so**, FLAC and MP3, only their own
   tag, checked in memory before the disk is touched, journaled and
   undoable to the exact original bytes. A cleanup folds leftover tags
@@ -49,7 +51,10 @@ The phone runs the Android app, [cdrack](https://github.com/xblackbytesx/cdrack)
 - **ReplayGain for everything**, measured in the background (EBU R128,
   true peak) for tracks that have none; your files' values win.
 - **Lyrics** from your files and `.lrc` files, optionally from LRCLIB;
-  synced lyrics follow the music in the player and jump on a tap.
+  synced lyrics follow the music in the player and jump on a tap. Owners
+  and admins can look a song up by hand from the player (web or phone),
+  ask for synced lyrics where only plain ones exist, and pick another
+  match when LRCLIB guessed wrong.
 - **A player that keeps playing while you browse**: queue, play next,
   shuffle, repeat, media keys and lock screen, keyboard shortcuts, and
   each album's color washing the page and the player.

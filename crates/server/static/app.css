@@ -771,6 +771,9 @@
   .lyrics-empty { padding-inline: var(--space-xs); }
   .lyrics-source { font-style: italic; }
   .lyrics-edit { margin-inline-start: var(--space-2xs); }
+  .lyrics-found { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); margin-block-start: var(--space-2xs); }
+  .lyrics-lookup { font-size: var(--step--1); }
+  .lyrics-message { color: var(--text-muted); }
   /* The player stays above the panel so its controls work there too. */
   :root[data-now-playing] .player-bar { position: relative; z-index: 11; }
   @media (min-width: 48rem) {
@@ -797,6 +800,25 @@
   .hint, .empty-state { color: var(--text-muted); }
   .empty-state { padding: var(--space-s) 0; }
   .breadcrumb { margin: 0 0 var(--space-2xs); color: var(--text-muted); font-size: var(--step--1); }
+  /* Manage (decision 90): one library's tools under one tab bar, which
+     scrolls sideways on a phone. */
+  .manage-tabs { margin-block: var(--space-xs) var(--space-s); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  .manage-tabs ul { display: flex; gap: var(--space-2xs); list-style: none; margin: 0; padding: 0; }
+  .manage-tabs a { display: inline-flex; align-items: center; min-height: var(--tap); padding-inline: var(--space-xs); margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-muted); text-decoration: none; white-space: nowrap; }
+  .manage-tabs a:hover { color: var(--text); }
+  .manage-tabs a[aria-current="page"] { color: var(--text); font-weight: var(--weight-bold); border-bottom-color: var(--brand); }
+  .manage-libraries { list-style: none; padding: 0; display: grid; gap: var(--space-2xs); }
+  .manage-libraries a { display: block; padding: var(--space-xs) var(--space-s); border-radius: var(--radius-l); background: var(--surface); font-weight: var(--weight-medium); text-decoration: none; }
+  .manage-steps { list-style: none; padding: 0; margin: 0; counter-reset: step; display: grid; gap: 0 var(--space-s); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+  .manage-step { counter-increment: step; }
+  .manage-step h2::before { content: counter(step); display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; margin-inline-end: var(--space-2xs); border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: var(--step--1); vertical-align: 0.15em; }
+  .manage-filter { margin-block: var(--space-s) var(--space-xs); }
+  .manage-bulk { margin-block-end: var(--space-xs); }
+  .lyrics-table .inline-form { display: block; margin-block-start: var(--space-3xs); }
+  .lyrics-matches { display: grid; gap: var(--space-2xs); }
+  .lyrics-match { display: flex; justify-content: space-between; align-items: center; gap: var(--space-s); border-top: 1px solid var(--line); }
+  .lyrics-match-title { margin: 0; }
+  .lyrics-match .hint { margin: var(--space-3xs) 0 0; }
   .secret code { font-size: var(--step-2); letter-spacing: 0.04em; padding: var(--space-2xs) var(--space-xs); background: var(--surface-sunken); border-radius: var(--radius-s); display: inline-block; }
   .chip { display: inline-flex; align-items: center; padding: 0.1rem var(--space-2xs); border-radius: var(--radius-round); background: var(--surface-raised); color: var(--text-muted); font-size: var(--step--1); }
 

@@ -5,7 +5,9 @@
 //! players read). Synced lyrics keep their timings; plain ones are plain
 //! lines, which read back as plain. Songs whose lyrics come from their
 //! files (embedded, or an `.lrc` already there) are left alone, except
-//! that the owner's own text replaces an `.lrc` holding something else.
+//! that the owner's own text replaces an `.lrc` holding something else, and
+//! synced lyrics from LRCLIB shown over plain lyrics of the song's own
+//! (decision 89) replace a plain `.lrc`.
 //!
 //! Journaled like the cover files (`write_files`): the bytes before (none:
 //! no file) and a hash of what was written; Undo puts it back, refusing a
@@ -44,8 +46,10 @@ pub async fn pending(pool: &PgPool, library: i64) -> sqlx::Result<Vec<Pending>> 
          LEFT JOIN lyrics sc ON sc.track_id = t.id AND sc.source = 'sidecar' \
          WHERE t.library_id = $1 AND t.missing_since IS NULL AND ( \
            (o.text IS NOT NULL AND trim(o.text) <> '' AND sc.text IS DISTINCT FROM o.text) \
-           OR (o.track_id IS NULL AND sc.track_id IS NULL AND t.lyrics IS NULL \
-               AND lr.text IS NOT NULL AND trim(lr.text) <> '')) \
+           OR (o.track_id IS NULL AND lr.text IS NOT NULL AND trim(lr.text) <> '' AND ( \
+               (sc.track_id IS NULL AND t.lyrics IS NULL) \
+               OR (lr.text ~ '\\[\\d+:\\d+' AND t.lyrics IS DISTINCT FROM 'synced' \
+                   AND coalesce(sc.text, '') !~ '\\[\\d+:\\d+')))) \
          ORDER BY t.path",
     )
     .bind(library)

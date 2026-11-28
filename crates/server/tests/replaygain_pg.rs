@@ -158,10 +158,11 @@ async fn scans_queue_albums_and_the_player_gets_the_gains() {
     assert!((gains[0].1.unwrap() + 6.0).abs() < 0.2 && gains[1].1 == gains[0].1, "{gains:?}");
 
     // The owner prefers computed values: the quiet one gets its measurement.
-    let page = b.get(&format!("/libraries/{}/issues", f.library)).await.body;
+    let page = b.get(&format!("/libraries/{}/replaygain", f.library)).await.body;
     assert!(page.contains("2 of 2 tracks measured"), "{page}");
     let r = b.post(&format!("/libraries/{}/replaygain/source", f.library), &[("source", "computed")]).await;
     assert_eq!(r.status, StatusCode::SEE_OTHER);
+    assert_eq!(r.location(), Some(format!("/libraries/{}/replaygain?done=rg-source", f.library)));
     let gains = queue_gains(&mut b, album).await;
     assert!((gains[1].0.unwrap() - 10.0).abs() < 0.2, "-18 - (-28): {gains:?}");
 

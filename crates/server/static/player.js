@@ -35,7 +35,8 @@ function start(bar) {
   // Lyrics in the now-playing panel (phase 2 step 7).
   const ly = {
     view: localStorage.getItem("cdrack.panelView") === "lyrics" ? "lyrics" : "queue",
-    cache: new Map(), // track id -> { source, synced, lines, editable }
+    cache: new Map(), // track id -> { source, synced, lines, editable, lookup }
+    message: null, // { id, text }: what the last lookup said
     shownFor: undefined, // the track id whose lyrics are rendered
     lines: [], // synced lines: [{ ms, el }]
     current: -2,
@@ -851,10 +852,13 @@ function start(bar) {
     const list = view.querySelector(".lyrics-lines");
     const empty = view.querySelector(".lyrics-empty");
     const edit = view.querySelector(".lyrics-edit");
+    const lookup = view.querySelector(".lyrics-lookup");
     list.replaceChildren();
     empty.hidden = true;
     edit.hidden = true;
+    lookup.hidden = true;
     view.querySelector(".lyrics-source").textContent = "";
+    view.querySelector(".lyrics-message").textContent = ly.message && ly.message.id === id ? ly.message.text : "";
     if (id === null) {
       empty.hidden = false;
       return;
@@ -888,11 +892,49 @@ function start(bar) {
     }
     empty.hidden = data.lines.length > 0;
     view.querySelector(".lyrics-source").textContent = SOURCES[data.source] || "";
-    if (data.editable) {
+    if (data.editable || data.lookup) {
       edit.href = `/tracks/${id}/lyrics`;
+      edit.textContent = data.editable ? "Edit lyrics" : "Lyrics page";
       edit.hidden = false;
     }
+    // The owner or an admin may ask LRCLIB now (decision 89).
+    if (data.lookup && !data.synced) {
+      lookup.textContent = data.lines.length ? "Find synced lyrics" : "Find lyrics";
+      lookup.disabled = false;
+      lookup.hidden = false;
+    }
     followLyrics(true);
+  }
+
+  /** Ask LRCLIB about the playing track now, then show what came back. */
+  async function lookUpLyrics(button) {
+    const id = ly.shownFor;
+    if (id === null || id === undefined) return;
+    button.disabled = true;
+    const say = (text) => {
+      ly.message = { id, text };
+      if (ly.shownFor === id) panel.querySelector(".lyrics-message").textContent = text;
+    };
+    say("Asking LRCLIB…");
+    try {
+      const r = await fetch(`/api/lyrics/${id}/lookup`, {
+        method: "POST",
+        headers: { accept: "application/json" },
+        credentials: "same-origin",
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        button.disabled = false;
+        return say(data.error || "LRCLIB could not be asked.");
+      }
+      ly.cache.set(id, data);
+      ly.message = { id, text: data.message || "" };
+      ly.shownFor = undefined; // render again
+      showLyrics();
+    } catch (_) {
+      button.disabled = false;
+      say("LRCLIB could not be asked.");
+    }
   }
 
   /** Mark the line playing now and keep it in view (unless the listener
@@ -1083,6 +1125,8 @@ function start(bar) {
     if (lyric) return engine.seek(parseInt(lyric.dataset.lyricMs, 10) / 1000);
     // Editing lyrics is a page: the panel makes way for it.
     if (t.closest(".lyrics-edit")) expand(false);
+    const look = t.closest("[data-lyrics-lookup]");
+    if (look) return lookUpLyrics(look);
     const jumpTo = t.closest("[data-queue-index]");
     if (jumpTo) return engine.jump(parseInt(jumpTo.dataset.queueIndex, 10));
     const action = t.closest("[data-action]");
