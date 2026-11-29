@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{%- import "_manage.html" as manage -%}
+{% block title %}Artists · {{ name }} · CDRack{% endblock %}
+{% block content %}
+{% call manage::tabs(library, name, "artists") %}{% endcall %}
+{% if let Some(m) = notice %}<p class="notice" role="status">{{ m }}</p>{% endif %}
+{% if on %}
+<p class="hint">Each artist is looked up at MusicBrainz in the background, one request a second. An exact name with one of your albums among its releases is matched for certain; anything else waits for you below.{% if c.waiting > 0 %} {{ c.waiting }} still to look up.{% endif %}</p>
+{% else %}
+<p class="notice">Lookups at MusicBrainz are off. The operator turns them on with <code>CDRACK_MUSICBRAINZ=on</code>; until then only ids from your files show, and you can type ids yourself.</p>
+{% endif %}
+
+<dl class="stat-tiles">
+  <div class="stat-tile"><dt>Artists</dt><dd>{{ c.artists }}</dd></div>
+  <div class="stat-tile"><dt>Matched</dt><dd>{{ c.files + c.certain + c.owner }}</dd></div>
+  <div class="stat-tile"><dt>To review</dt><dd>{{ c.review }}</dd></div>
+  <div class="stat-tile"><dt>No match</dt><dd>{{ c.none + c.not_found }}</dd></div>
+</dl>
+
+{% if c.unstaged > 0 %}
+<section class="panel" aria-labelledby="stage-title">
+  <h2 id="stage-title">Add the ids to your draft</h2>
+  <p>{{ c.unstaged }} matched {% if c.unstaged == 1 %}artist's id is{% else %}artists' ids are{% endif %} not in your draft yet. They go on every track whose artists all have one; you review and apply the draft as usual, and write to files from the Files tab when you like.</p>
+  <form method="post" action="/libraries/{{ library }}/artists/stage" class="inline-form">
+    <button type="submit" class="primary-button">Add the ids to my draft</button>
+  </form>
+</section>
+{% endif %}
+
+<nav class="manage-filter" aria-label="Show">
+  <ul class="stats-periods">
+    <li><a class="chip" href="{{ self.link("review") }}"{% if show == "review" %} aria-current="true"{% endif %}>To review ({{ c.review }})</a></li>
+    <li><a class="chip" href="{{ self.link("matched") }}"{% if show == "matched" %} aria-current="true"{% endif %}>Matched ({{ c.files + c.certain + c.owner }})</a></li>
+    <li><a class="chip" href="{{ self.link("other") }}"{% if show == "other" %} aria-current="true"{% endif %}>No match yet ({{ c.none + c.not_found + c.waiting }})</a></li>
+    <li><a class="chip" href="{{ self.link("diffs") }}"{% if show == "diffs" %} aria-current="true"{% endif %}>Differences ({{ c.diffs }})</a></li>
+  </ul>
+</nav>
+
+{% if show == "diffs" %}
+<p class="hint">Where your spelling or sort name differs from MusicBrainz's, for matched artists. "Use MusicBrainz's" adds the change to your draft, on every track that credits the artist (the sort name only where it is the only artist); you review and apply the draft as usual. "Keep ours" hides it until MusicBrainz changes.</p>
+{% if diffs.is_empty() %}<p class="empty-state">No differences{% if c.files + c.certain + c.owner > 0 %} (MusicBrainz's names are fetched after matching){% endif %}.</p>{% endif %}
+{% for d in diffs %}
+<article class="panel artist-match" aria-labelledby="diff-{{ d.artist }}">
+  <h2 id="diff-{{ d.artist }}">{{ d.name }}</h2>
+  <p class="changeset-meta"><a href="{{ self.mb(d.mbid) }}" rel="noreferrer noopener">{{ d.mbid }}</a></p>
+  <table class="data-table diff-table">
+    <thead><tr><th scope="col"></th><th scope="col">Yours</th><th scope="col">MusicBrainz</th><th scope="col" aria-label="Choice"></th></tr></thead>
+    <tbody>
+    {% if d.name_differs %}{% if let Some(theirs) = d.mb_name %}
+    <tr>
+      <th scope="row">Name</th><td>{{ d.name }}</td><td>{{ theirs }}</td>
+      <td>{% if d.name_staged %}<span class="chip">In your draft</span>{% else %}
+        <form method="post" action="/libraries/{{ library }}/artists/{{ d.artist }}/use" class="inline-form"><input type="hidden" name="part" value="name"><input type="hidden" name="page" value="{{ page }}"><button type="submit" aria-label="Use MusicBrainz's name for {{ d.name }}">Use MusicBrainz's</button></form>
+        <form method="post" action="/libraries/{{ library }}/artists/{{ d.artist }}/keep" class="inline-form"><input type="hidden" name="part" value="name"><input type="hidden" name="page" value="{{ page }}"><button type="submit" class="link-button" aria-label="Keep your name for {{ d.name }}">Keep ours</button></form>
+      {% endif %}</td>
+    </tr>
+    {% endif %}{% endif %}
+    {% if d.sort_differs %}{% if let Some(theirs) = d.mb_sort %}
+    <tr>
+      <th scope="row">Sort name</th><td>{% if let Some(s) = d.sort %}{{ s }}{% else %}<em>none</em>{% endif %}</td><td>{{ theirs }}</td>
+      <td>{% if d.sort_staged %}<span class="chip">In your draft</span>{% else %}
+        <form method="post" action="/libraries/{{ library }}/artists/{{ d.artist }}/use" class="inline-form"><input type="hidden" name="part" value="sort"><input type="hidden" name="page" value="{{ page }}"><button type="submit" aria-label="Use MusicBrainz's sort name for {{ d.name }}">Use MusicBrainz's</button></form>
+        <form method="post" action="/libraries/{{ library }}/artists/{{ d.artist }}/keep" class="inline-form"><input type="hidden" name="part" value="sort"><input type="hidden" name="page" value="{{ page }}"><button type="submit" class="link-button" aria-label="Keep your sort name for {{ d.name }}">Keep ours</button></form>
+      {% endif %}</td>
+    </tr>
+    {% endif %}{% endif %}
+    </tbody>
+  </table>
+</article>
+{% endfor %}
+{% endif %}
+
+{% if rows.is_empty() && show != "diffs" %}<p class="empty-state">{% if show == "review" %}Nothing to review.{% else %}None.{% endif %}</p>{% endif %}
+
+{% for r in rows %}
+<article class="panel artist-match" aria-labelledby="artist-{{ r.artist }}">
+  <h2 id="artist-{{ r.artist }}">{{ r.name }}</h2>
+  <p class="changeset-meta">{{ self.state_label(r.state) }}{% if let Some(id) = r.mbid %} · <a href="{{ self.mb(id) }}" rel="noreferrer noopener">{{ id }}</a>{% endif %}</p>
+  {% if !r.albums.is_empty() %}<p class="hint">Your albums: {% for a in r.albums %}{{ a }}{% if !loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  {% if let Some(e) = r.error %}<p class="field-error">Last lookup failed: {{ e }}</p>{% endif %}
+  {% if r.state == "review" %}
+  <ul class="plain-list artist-candidates">
+    {% for cand in r.candidates %}
+    <li class="artist-candidate">
+      <div>
+        <p class="artist-candidate-name"><a href="{{ self.mb(cand.mbid) }}" rel="noreferrer noopener">{{ cand.name }}</a>{% if let Some(d) = cand.disambiguation %} <span class="chip">{{ d }}</span>{% endif %}</p>
+        <p class="hint">{% if let Some(k) = cand.kind %}{{ k }}{% endif %}{% if let Some(co) = cand.country %} · {{ co }}{% endif %}{% if !cand.years.is_empty() %} · {{ cand.years }}{% endif %}{% if !cand.exact %} · another name{% endif %}{% if cand.checked %} · {% if cand.common.is_empty() %}none of your albums{% else %}{{ cand.common.len() }} of your albums: {% for t in cand.common %}{{ t }}{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}{% endif %}</p>
+      </div>
+      <form method="post" action="/libraries/{{ library }}/artists/{{ r.artist }}/pick" class="inline-form">
+        <input type="hidden" name="mbid" value="{{ cand.mbid }}"><input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="page" value="{{ page }}">
+        <button type="submit" aria-label="{{ r.name }} is {{ cand.name }}{% if let Some(d) = cand.disambiguation %} ({{ d }}){% endif %}">This one</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <div class="button-row">
+    {% if r.state == "review" || r.state == "not_found" || r.state == "none" || r.state == "waiting" %}
+    <form method="post" action="/libraries/{{ library }}/artists/{{ r.artist }}/pick" class="inline-form">
+      <input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="page" value="{{ page }}">
+      <label>MusicBrainz link or id <input name="mbid" required autocomplete="off" spellcheck="false"></label>
+      <button type="submit">Use this id</button>
+    </form>
+    {% endif %}
+    {% if r.state == "review" %}
+    <form method="post" action="/libraries/{{ library }}/artists/{{ r.artist }}/pick" class="inline-form">
+      <input type="hidden" name="none" value="yes"><input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="page" value="{{ page }}">
+      <button type="submit">None of these</button>
+    </form>
+    {% endif %}
+    {% if on && r.state != "waiting" && r.state != "files" %}
+    <form method="post" action="/libraries/{{ library }}/artists/{{ r.artist }}/again" class="inline-form">
+      <button type="submit" class="link-button">Look up again</button>
+    </form>
+    {% endif %}
+  </div>
+</article>
+{% endfor %}
+{% include "_pager.html" %}
+{% endblock %}

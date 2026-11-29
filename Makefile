@@ -19,6 +19,7 @@
 # Local production-image smoke test (reads ./.env)
 #   make image         build cdrack-server:local from docker/Dockerfile
 #   make up / down     start / stop it with Postgres on ${PORT:-8080}
+#   make first-run     once: an admin (prints its passphrase), a library of /music, a scan
 #   make logs
 #
 # README pictures
@@ -30,7 +31,7 @@ LOCAL_COMPOSE = docker compose --env-file .env -f docker/docker-compose-build.ym
 DEV_RUN       = $(DEV_COMPOSE) run --rm --build cdrack-server
 SHOTS_COMPOSE = HOST_UID=$$(id -u) HOST_GID=$$(id -g) docker compose -f docker/docker-compose-screenshots.yml
 
-.PHONY: dev reset test lint fmt report android-core image up down logs screenshots
+.PHONY: dev reset test lint fmt report android-core image up down first-run logs screenshots
 
 dev:
 	$(DEV_COMPOSE) up --build
@@ -68,6 +69,15 @@ up:
 down:
 	$(DEV_COMPOSE) down
 	$(LOCAL_COMPOSE) down
+
+# Once, after the first `make up`: an admin named $(ADMIN), a library
+# "Music" of /music, and a first scan. Owners are set on the admin pages.
+ADMIN ?= admin
+first-run:
+	docker exec cdrack-server-local cdrack-server user add $(ADMIN) --admin
+	docker exec cdrack-server-local cdrack-server library add Music /music
+	docker exec cdrack-server-local cdrack-server scan
+	@echo "Sign in at http://localhost:$${PORT:-8080} as $(ADMIN); Admin, Libraries, Music: make $(ADMIN) the owner."
 
 logs:
 	$(LOCAL_COMPOSE) logs -f cdrack-server

@@ -6,13 +6,14 @@
 {% if let Some(m) = notice %}<p class="notice" role="status">{{ m }}</p>{% endif %}
 {% if let Some(e) = error %}<p class="notice notice-error" role="alert">{{ e }}</p>{% endif %}
 <p class="changeset-meta">Showing now: {% if source.is_some() %}{% if synced %}synced{% else %}plain{% endif %} lyrics from {% endif %}{{ self.source_label() }}.</p>
+<p class="hint">Unlike tag edits, lyrics are not part of your drafts: everything on this page applies at once, and is undone here (back to the files' lyrics, or removing LRCLIB's). They stay in CDRack until you save them as <code>.lrc</code> files on the Files tab.</p>
 
 <section class="panel" aria-labelledby="lookup-title">
   <h2 id="lookup-title">LRCLIB</h2>
   {% if !lrclib_on %}
   <p class="hint">Lookups at LRCLIB are off on this server (<code>CDRACK_LRCLIB</code>).</p>
   {% else %}
-  <p class="hint">Asks LRCLIB now, ahead of the queue, and keeps the best match: synced before plain, the closest length. Synced lyrics show over the file's plain ones; your own text and the file's synced lyrics always win. Nothing is written to your files.</p>
+  <p class="hint">Asks LRCLIB now, ahead of the queue, and keeps the best match: synced before plain, the closest length. Synced lyrics show over the file's plain ones; your own text and the file's synced lyrics always win.</p>
   <div class="button-row">
     <form method="post" action="/tracks/{{ track }}/lyrics/lookup" class="inline-form">
       <button type="submit" class="primary-button">{% if source.is_none() %}Find lyrics{% else if !synced %}Find synced lyrics{% else %}Look up again{% endif %}</button>
@@ -51,7 +52,7 @@
 {% if a.owner %}
 <section class="panel" aria-labelledby="own-title">
   <h2 id="own-title">Your own text</h2>
-  <p class="hint">Paste plain lyrics, or synced lyrics in LRC form (<code>[01:23.45]A line</code>) so they follow the music. Kept in CDRack; to put them beside the song as an <code>.lrc</code> file, use the <a href="/libraries/{{ a.library }}/write">Files</a> tab.</p>
+  <p class="hint">Paste plain lyrics, or synced lyrics in LRC form (<code>[01:23.45]A line</code>) so they follow the music. Saving replaces what shows at once; to put them beside the song as an <code>.lrc</code> file, use the <a href="/libraries/{{ a.library }}/write">Files</a> tab.</p>
   <form method="post" action="/tracks/{{ track }}/lyrics" class="stacked-form lyrics-form">
     <label for="lyrics-text">Lyrics</label>
     <textarea id="lyrics-text" name="text" rows="18" spellcheck="false">{{ text }}</textarea>

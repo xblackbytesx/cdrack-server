@@ -455,7 +455,9 @@ fn verify(
             ));
         }
     }
-    if now.mbid != was.mbid || now.replay_gain != was.replay_gain || now.lyrics != was.lyrics {
+    // MusicBrainz ids: only the written artist id fields may change
+    // (decision 92); `want` is the file's ids with those laid over.
+    if now.mbid != want.mbid || now.replay_gain != was.replay_gain || now.lyrics != was.lyrics {
         return fail("MusicBrainz ids, ReplayGain or lyrics changed".into());
     }
 

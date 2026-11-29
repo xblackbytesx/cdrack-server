@@ -8,6 +8,7 @@
 
 mod admin;
 mod api;
+mod artists;
 mod auth;
 mod browse;
 mod devices;
@@ -55,6 +56,7 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/settings/theme", post(auth::set_theme))
         .route("/settings/playback", post(auth::set_playback))
         .route("/settings/stats", post(stats::set_scope))
+        .route("/settings/recommendations", post(auth::set_recommendations))
         .route("/settings/devices", get(devices::page))
         .route("/settings/devices/code", post(devices::enter))
         .route("/settings/devices/answer", post(devices::answer))
@@ -117,6 +119,12 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/libraries/{id}/lyrics", get(manage::lyrics))
         .route("/libraries/{id}/lyrics/again", post(manage::lyrics_again))
         .route("/libraries/{id}/replaygain", get(manage::replaygain))
+        .route("/libraries/{id}/artists", get(artists::page))
+        .route("/libraries/{id}/artists/stage", post(artists::stage))
+        .route("/libraries/{id}/artists/{artist}/pick", post(artists::pick))
+        .route("/libraries/{id}/artists/{artist}/again", post(artists::again))
+        .route("/libraries/{id}/artists/{artist}/use", post(artists::use_theirs))
+        .route("/libraries/{id}/artists/{artist}/keep", post(artists::keep))
         .route("/libraries/{id}/issues", get(issues::page))
         .route("/libraries/{id}/compare", get(issues::compare))
         .route("/libraries/{id}/replaygain/source", post(issues::rg_source))

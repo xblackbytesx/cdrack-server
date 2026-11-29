@@ -69,6 +69,8 @@ fn encode(s: &str) -> String {
 struct HomePage {
     nav: Option<Nav>,
     greeting: String,
+    /// The person wants the greeting (phase 6 step 0).
+    show_greeting: bool,
     has_libraries: bool,
     recent: Vec<AlbumCard>,
     played: Vec<AlbumCard>,
@@ -76,6 +78,16 @@ struct HomePage {
     accent: Option<String>,
     /// A Wrapped to announce (December and January).
     wrapped: Option<i32>,
+    /// "Because you play X" and "Not in your library" (decision 97).
+    recs: crate::recommend::Recommendations,
+    /// Where an artist we do not have is linked (MusicBrainz).
+    mb_base: String,
+}
+
+impl HomePage {
+    fn mb(&self, id: &str) -> String {
+        format!("{}/artist/{id}", self.mb_base)
+    }
 }
 
 pub async fn home(State(st): State<AppState>, me: WebUser) -> Response {
@@ -83,26 +95,36 @@ pub async fn home(State(st): State<AppState>, me: WebUser) -> Response {
         Ok(l) => l,
         Err(r) => return r,
     };
-    let (recent, random, played, wrapped) = tokio::join!(
+    let (recent, random, played, wrapped, recs) = tokio::join!(
         browse::recently_added(&st.pool, &libs, 12),
         browse::random_albums(&st.pool, &libs, 12),
         crate::listens::recently_played(&st.pool, me.user.id, &libs, 12),
-        crate::wrapped::banner(&st.pool, me.user.id, &st.timezone)
+        crate::wrapped::banner(&st.pool, me.user.id, &st.timezone),
+        crate::recommend::for_person(&st.pool, me.user.id, &libs, me.user.recommend_outside)
     );
     let wrapped = match wrapped {
         Ok(w) => w,
         Err(e) => return internal(e),
     };
+    let recs = match recs {
+        Ok(r) => r,
+        Err(e) => return internal(e),
+    };
+    let mb_base =
+        st.musicbrainz.as_ref().map(|m| m.base().to_string()).unwrap_or_else(|| "https://musicbrainz.org".into());
     match (recent, random, played) {
         (Ok(recent), Ok(random), Ok(played)) => render(&HomePage {
             wrapped,
             nav: Nav::of(&me.user),
             greeting: format!("Hi, {}", me.user.display_name),
+            show_greeting: !me.user.hide_greeting,
             has_libraries: !libs.is_empty(),
             accent: recent.iter().find_map(|a| a.accent.clone()),
             recent,
             played,
             random,
+            recs,
+            mb_base,
         }),
         (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => internal(e),
     }

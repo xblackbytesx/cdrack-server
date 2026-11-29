@@ -92,6 +92,10 @@ pub struct Me {
     /// (decision 58).
     #[serde(default)]
     pub replay_gain: String,
+    /// The person turned the greeting on home off (phase 6 step 0); the
+    /// phone follows it.
+    #[serde(default)]
+    pub hide_greeting: bool,
 }
 
 /// `GET /api/v1/lyrics/{track}`.
@@ -342,6 +346,37 @@ pub struct RenamePlaylist {
     /// Empty or absent: none.
     #[serde(default)]
     pub description: Option<String>,
+}
+
+/// `GET /api/v1/recommendations` (decision 97): "Because you play X"
+/// shelves as album ids, and artists outside the person's libraries when
+/// they turned that on (never playable).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Recommendations {
+    #[serde(default)]
+    pub shelves: Vec<RecommendedShelf>,
+    #[serde(default)]
+    pub outside: Vec<OutsideArtist>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecommendedShelf {
+    /// The artist the person plays (the server's name).
+    pub because: String,
+    pub albums: Vec<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutsideArtist {
+    pub mbid: String,
+    pub name: String,
+    #[serde(default)]
+    pub comment: Option<String>,
+    /// Which of the person's artists it is like.
+    #[serde(default)]
+    pub because: Vec<String>,
+    /// Its page at MusicBrainz.
+    pub link: String,
 }
 
 /// `GET /api/v1/recent`: the albums played last, newest first.

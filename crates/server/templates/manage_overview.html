@@ -46,8 +46,11 @@
     <div class="stat-tile"><dt>Synced lyrics</dt><dd>{{ lyrics.synced }}</dd></div>
     <div class="stat-tile"><dt>Plain lyrics</dt><dd>{{ lyrics.plain }}</dd></div>
     <div class="stat-tile"><dt>No lyrics</dt><dd>{{ lyrics.none }}</dd></div>
+    <div class="stat-tile"><dt>Artists matched</dt><dd>{{ artists.files + artists.certain + artists.owner }} of {{ artists.artists }}</dd></div>
   </dl>
-  <p class="button-row"><a class="link-button" href="/libraries/{{ library }}/lyrics">Lyrics</a> <a class="link-button" href="/libraries/{{ library }}/replaygain">ReplayGain</a></p>
+  {% if artists.review > 0 %}<p>{{ artists.review }} {% if artists.review == 1 %}artist waits{% else %}artists wait{% endif %} for you to pick the right MusicBrainz match.</p>{% endif %}
+  {% if artists.diffs > 0 %}<p>{{ artists.diffs }} {% if artists.diffs == 1 %}artist is{% else %}artists are{% endif %} spelled or sorted differently at MusicBrainz: <a href="/libraries/{{ library }}/artists?show=diffs">see the differences</a>.</p>{% endif %}
+  <p class="button-row"><a class="link-button" href="/libraries/{{ library }}/artists">Artists</a> <a class="link-button" href="/libraries/{{ library }}/lyrics">Lyrics</a> <a class="link-button" href="/libraries/{{ library }}/replaygain">ReplayGain</a></p>
   {% if !lrclib_on %}<p class="hint">Lyrics lookups at LRCLIB are off on this server; lyrics come from your files and your own text.</p>{% endif %}
 </section>
 {% endblock %}

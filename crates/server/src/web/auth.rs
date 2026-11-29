@@ -112,6 +112,12 @@ struct SettingsPage {
     lastfm: Option<LastfmView>,
     /// Who may open this person's stats dashboard.
     stats_scope: String,
+    /// Home greets this person (phase 6 step 0).
+    greeting: bool,
+    /// The operator turned recommendations on; this person also wants
+    /// artists outside their libraries (decision 97).
+    recommendations: bool,
+    recommend_outside: bool,
 }
 
 struct LastfmView {
@@ -133,6 +139,9 @@ impl SettingsPage {
             error,
             lastfm: None,
             stats_scope: me.user.stats_scope.clone(),
+            greeting: !me.user.hide_greeting,
+            recommendations: true,
+            recommend_outside: me.user.recommend_outside,
         }
     }
 }
@@ -149,9 +158,11 @@ pub async fn settings_page(State(st): State<AppState>, me: WebUser, Query(q): Qu
         Some("lastfm") => Some("Connected to Last.fm. What you play from now on is sent."),
         Some("lastfm-off") => Some("Disconnected from Last.fm. Nothing more is sent."),
         Some("stats") => Some("Saved who may see your stats."),
+        Some("recommendations") => Some("Recommendations saved."),
         _ => None,
     };
     let mut page = SettingsPage::of(&me, notice, None);
+    page.recommendations = st.recommendations;
     if st.lastfm.is_some() {
         match crate::lastfm::connection(&st.pool, me.user.id).await {
             Ok(connection) => page.lastfm = Some(LastfmView { connection }),
@@ -162,12 +173,32 @@ pub async fn settings_page(State(st): State<AppState>, me: WebUser, Query(q): Qu
 }
 
 #[derive(Deserialize)]
+pub struct RecommendForm {
+    /// The "Not in your library" box: present when ticked.
+    outside: Option<String>,
+}
+
+/// The person's opt-in for artists outside their libraries (decision 97).
+pub async fn set_recommendations(State(st): State<AppState>, me: WebUser, Form(f): Form<RecommendForm>) -> Response {
+    match crate::recommend::set_outside(&st.pool, me.user.id, f.outside.is_some()).await {
+        Ok(()) => Redirect::to("/settings?done=recommendations").into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+#[derive(Deserialize)]
 pub struct ThemeForm {
     theme: String,
+    /// The "Greet me on Home" box: present when ticked.
+    greeting: Option<String>,
 }
 
 pub async fn set_theme(State(st): State<AppState>, me: WebUser, Form(f): Form<ThemeForm>) -> Response {
-    match accounts::set_theme(&st.pool, me.user.id, &f.theme).await {
+    let saved = match accounts::set_theme(&st.pool, me.user.id, &f.theme).await {
+        Ok(()) => accounts::set_greeting(&st.pool, me.user.id, f.greeting.is_some()).await,
+        Err(e) => Err(e),
+    };
+    match saved {
         Ok(()) => Redirect::to("/settings?done=theme").into_response(),
         Err(accounts::AccountError::Db(e)) => internal(e),
         Err(_) => render_status(

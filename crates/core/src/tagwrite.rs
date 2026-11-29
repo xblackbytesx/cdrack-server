@@ -148,6 +148,20 @@ fn keys(target: Target, field: Field) -> &'static [&'static str] {
             }
         }
         Field::Cover => &[],
+        Field::ArtistIds => {
+            if v {
+                &["MUSICBRAINZ_ARTISTID"]
+            } else {
+                &["TXXX:MusicBrainz Artist Id"]
+            }
+        }
+        Field::AlbumArtistIds => {
+            if v {
+                &["MUSICBRAINZ_ALBUMARTISTID"]
+            } else {
+                &["TXXX:MusicBrainz Album Artist Id"]
+            }
+        }
     }
 }
 
@@ -267,6 +281,20 @@ pub fn plan(target: Target, before: &Track, writes: &[(Field, Option<Value>)]) -
                         (Some(n), None) => set.push((frame.into(), vec![n.to_string()])),
                         (None, Some(t)) => set.push((total_frame.into(), vec![t.to_string()])),
                         (None, None) => {}
+                    }
+                }
+            }
+            Field::ArtistIds | Field::AlbumArtistIds => {
+                // As Picard writes them (decision 92): one entry per id in
+                // Vorbis, one NUL-separated frame in ID3v2.4, `/`-joined in
+                // ID3v2.3 (the model reads all three).
+                let values = list(value);
+                let key = keys(target, group)[0];
+                if !values.is_empty() {
+                    if v23 {
+                        set.push((key.into(), vec![values.join("/")]));
+                    } else {
+                        set.push((key.into(), values));
                     }
                 }
             }
@@ -410,6 +438,28 @@ mod tests {
         assert_eq!(r.len(), 1);
         let (p, r) = plan(Target::Id3v2(4), &t, &[(Field::Artists, Some(Value::List(vec!["A".into(), "B".into()])))]);
         assert!(r.is_empty() && p.set == [("TPE1".to_string(), vec!["A".to_string(), "B".to_string()])]);
+    }
+
+    /// MusicBrainz artist ids as Picard writes them (decision 92).
+    #[test]
+    fn artist_ids() {
+        const A: &str = "5b11f4ce-a62d-471e-81fc-a69a8278c7da";
+        const B: &str = "65f4f0c5-ef9e-490c-aee3-909e7ae6b2ab";
+        let ids = || Some(Value::List(vec![A.to_uppercase(), B.into()]));
+        let (p, r) = plan(Target::Vorbis, &track(), &[(Field::ArtistIds, ids())]);
+        assert!(r.is_empty());
+        assert_eq!(p.set, [("MUSICBRAINZ_ARTISTID".to_string(), vec![A.to_string(), B.to_string()])]);
+        let (p, _) = plan(Target::Id3v2(4), &track(), &[(Field::AlbumArtistIds, ids())]);
+        assert_eq!(p.set, [("TXXX:MusicBrainz Album Artist Id".to_string(), vec![A.to_string(), B.to_string()])]);
+        let (p, r) = plan(Target::Id3v2(3), &track(), &[(Field::ArtistIds, ids())]);
+        assert!(r.is_empty(), "ids are not names: ID3v2.3 takes them joined");
+        assert_eq!(p.set, [("TXXX:MusicBrainz Artist Id".to_string(), vec![format!("{A}/{B}")])]);
+        // What the file then reads, the model's way, is the intent.
+        let back = Track::from_tags(&[
+            TagBag::new(TagFormat::Id3v2(3)).with("TXXX:MusicBrainz Artist Id", &format!("{A}/{B}"))
+        ]);
+        assert_eq!(back.mbid.artists, [A, B]);
+        assert!(Value::List(vec!["not-an-id".into()]).checked(Field::ArtistIds).is_err());
     }
 
     #[test]

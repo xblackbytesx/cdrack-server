@@ -55,6 +55,14 @@ The phone runs the Android app, [cdrack](https://github.com/xblackbytesx/cdrack)
   and admins can look a song up by hand from the player (web or phone),
   ask for synced lyrics where only plain ones exist, and pick another
   match when LRCLIB guessed wrong.
+- **Your artists, matched with MusicBrainz** (optional): certain matches by
+  name and a shared album, the rest for you to pick, the ids kept in CDRack
+  until you write them into your files; spelling and sort names that
+  differ are offered, never applied by themselves.
+- **Recommendations** (optional): "Because you play" shelves of albums you
+  own by similar artists, from ListenBrainz's open data, and, for whoever
+  wants them, artists you don't have yet, clearly labeled and never
+  playable.
 - **A player that keeps playing while you browse**: queue, play next,
   shuffle, repeat, media keys and lock screen, keyboard shortcuts, and
   each album's color washing the page and the player.

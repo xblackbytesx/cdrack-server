@@ -88,6 +88,10 @@ scan makes the thumbnails again and transcodes are made on demand.
 | `CDRACK_FFMPEG` | `ffmpeg` | the ffmpeg binary (the image ships one) |
 | `CDRACK_LRCLIB` | `off` | look up lyrics at lrclib.net for tracks without their own; sends each such track's artist, title, album and duration there (one a second) |
 | `CDRACK_LRCLIB_URL` | `https://lrclib.net` | the LRCLIB server (a mirror, if you run one) |
+| `CDRACK_MUSICBRAINZ` | `off` | match the libraries' artists with MusicBrainz (Manage, Artists); sends artist names there and asks for the candidates' release groups (one request a second, cached) |
+| `CDRACK_MUSICBRAINZ_URL` | `https://musicbrainz.org` | the MusicBrainz server (a mirror, if you run one) |
+| `CDRACK_RECOMMENDATIONS` | `off` | recommendations on Home: similar artists for the matched artists' MusicBrainz ids from ListenBrainz (sends those ids there, one request a second, refreshed monthly) |
+| `CDRACK_LISTENBRAINZ_URL` | `https://labs.api.listenbrainz.org` | where similar artists come from |
 | `CDRACK_TIMEZONE` | `UTC` | where days and hours fall on the stats dashboard and the year a listen counts in for Wrapped, like `Europe/Amsterdam` (checked at start) |
 | `CDRACK_LASTFM_KEY`, `CDRACK_LASTFM_SECRET` | unset | offer Last.fm scrobbling (both, or neither; below) |
 | `CDRACK_PUBLIC_URL` | unset | the address people open CDRack at, like `https://music.example.com`; Last.fm's sign-in returns there |
@@ -137,7 +141,7 @@ byte-exact (CDRack compresses its pages itself).
 ```sh
 docker compose ps                                  # both healthy
 curl -fsS https://music.example.com/healthz        # ok
-docker compose logs cdrack-server-app | grep -E "ffmpeg found|writing to library files|ReplayGain measuring|LRCLIB|Last.fm"
+docker compose logs cdrack-server-app | grep -E "ffmpeg found|writing to library files|ReplayGain measuring|LRCLIB|MusicBrainz|Last.fm"
 ```
 
 Then play an album: the bar fills with its colors and the next track
@@ -177,7 +181,16 @@ page per library with tabs: Overview, Edits, Issues, Lyrics, ReplayGain,
 Files; old links still work) and lets owners and admins look a song's
 lyrics up at LRCLIB by hand, on the web and the phone (with
 `CDRACK_LRCLIB=on`; nothing to configure, no migration). Phones need the
-app built against 0.8.0 for the lookup button.
+app built against 0.8.0 for the lookup button. 0.9.0 adds three small
+migrations and two optional switches: `CDRACK_MUSICBRAINZ=on` matches the
+libraries' artists with MusicBrainz (Manage, Artists: review, stage the
+ids as edits, write them to files like any field; differences in spelling
+and sort names offered), and `CDRACK_RECOMMENDATIONS=on` fills Home with
+"Because you play" shelves from ListenBrainz (each person may also turn
+on "Not in your library" in Settings). Both are off by default and send
+artist names or ids out (see the table above). The greeting on Home can
+now be turned off per person (Settings, Look). Phones need app 0.4.0 for
+the recommendations and the greeting setting.
 
 ## Commands
 

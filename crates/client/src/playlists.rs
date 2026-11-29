@@ -10,6 +10,10 @@ use rusqlite::params;
 
 use crate::{Client, Result, check, json, store};
 
+/// "Because you play X" shelves (the artist, the store's albums) and the
+/// artists outside the library.
+pub type Recommended = (Vec<(String, Vec<crate::browse::AlbumItem>)>, Vec<api::OutsideArtist>);
+
 #[derive(serde::Deserialize)]
 struct Created {
     id: i64,
@@ -94,6 +98,35 @@ impl Client {
             None => Vec::new(),
         };
         self.albums_by_id(&ids)
+    }
+
+    /// Home's recommendations (decision 97) as last fetched: shelves with
+    /// the albums the store has, and the artists outside the library.
+    pub fn recommendations(&self) -> Result<Recommended> {
+        let r: api::Recommendations = match store::get_meta(&self.db(), "recommendations")? {
+            Some(s) => serde_json::from_str(&s).unwrap_or_default(),
+            None => api::Recommendations::default(),
+        };
+        let mut shelves = Vec::new();
+        for s in r.shelves {
+            let albums = self.albums_by_id(&s.albums)?;
+            if !albums.is_empty() {
+                shelves.push((s.because, albums));
+            }
+        }
+        Ok((shelves, r.outside))
+    }
+
+    /// Ask the server for recommendations; kept for offline. A failure
+    /// keeps the last ones.
+    pub async fn refresh_recommendations(&self) -> Result<()> {
+        let r: api::Recommendations = json(self.get("/recommendations").send().await?).await?;
+        self.db().execute(
+            "INSERT INTO meta (key, value) VALUES ('recommendations', ?1) \
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![serde_json::to_string(&r)?],
+        )?;
+        Ok(())
     }
 
     /// Ask the server what was played last; kept for offline. A failure

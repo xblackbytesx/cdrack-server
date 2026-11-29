@@ -20,8 +20,10 @@ pub mod listens;
 pub mod loudness;
 pub mod lyric_files;
 pub mod lyrics;
+pub mod musicbrainz;
 pub mod playlists;
 pub mod probe;
+pub mod recommend;
 pub mod report;
 pub mod scan;
 pub mod smart;
@@ -93,6 +95,10 @@ pub struct AppState {
     pub timezone: Arc<str>,
     /// LRCLIB, when the operator turned lookups on (`CDRACK_LRCLIB`).
     pub lrclib: Option<Arc<lyrics::Lrclib>>,
+    /// MusicBrainz, when the operator turned artist matching on.
+    pub musicbrainz: Option<Arc<musicbrainz::MusicBrainz>>,
+    /// `CDRACK_RECOMMENDATIONS`: similar artists are fetched (decision 97).
+    pub recommendations: bool,
 }
 
 impl AppState {
@@ -112,6 +118,8 @@ impl AppState {
             lastfm: None,
             timezone: Arc::from("UTC"),
             lrclib: None,
+            recommendations: false,
+            musicbrainz: None,
         }
     }
 }

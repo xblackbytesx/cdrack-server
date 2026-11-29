@@ -32,6 +32,10 @@ pub enum Field {
     SortAlbumArtist,
     /// An uploaded cover for the track's album, by the image's SHA-256.
     Cover,
+    /// MusicBrainz artist ids, in the order of the artists (phase 6).
+    ArtistIds,
+    /// MusicBrainz album artist ids, in the order of the album artists.
+    AlbumArtistIds,
 }
 
 /// The kind of value a field holds.
@@ -44,7 +48,7 @@ pub enum Kind {
 }
 
 impl Field {
-    pub const ALL: [Field; 18] = [
+    pub const ALL: [Field; 20] = [
         Field::Title,
         Field::Artists,
         Field::Album,
@@ -63,11 +67,15 @@ impl Field {
         Field::SortAlbum,
         Field::SortAlbumArtist,
         Field::Cover,
+        Field::ArtistIds,
+        Field::AlbumArtistIds,
     ];
 
     pub fn kind(self) -> Kind {
         match self {
-            Field::Artists | Field::AlbumArtists | Field::Genres => Kind::List,
+            Field::Artists | Field::AlbumArtists | Field::Genres | Field::ArtistIds | Field::AlbumArtistIds => {
+                Kind::List
+            }
             Field::TrackNumber | Field::TrackTotal | Field::DiscNumber | Field::DiscTotal => Kind::Number,
             Field::Compilation => Kind::Flag,
             _ => Kind::Text,
@@ -95,6 +103,8 @@ impl Field {
             Field::SortAlbum => "sort_album",
             Field::SortAlbumArtist => "sort_album_artist",
             Field::Cover => "cover",
+            Field::ArtistIds => "artist_ids",
+            Field::AlbumArtistIds => "album_artist_ids",
         }
     }
 
@@ -150,9 +160,14 @@ impl Value {
                 if s.is_empty() { Err(OverlayError::Empty(name)) } else { Ok(Value::Text(s.to_string())) }
             }
             (Kind::List, Value::List(items)) => {
+                let ids = matches!(field, Field::ArtistIds | Field::AlbumArtistIds);
                 let mut out: Vec<String> = Vec::new();
                 for i in items {
-                    let i = i.trim();
+                    let lower = i.trim().to_ascii_lowercase();
+                    let i = if ids { lower.as_str() } else { i.trim() };
+                    if ids && !crate::model::is_uuid(i) {
+                        return Err(OverlayError::WrongKind { field: name, expected: "MusicBrainz ids" });
+                    }
                     if !i.is_empty() && !out.iter().any(|x| x == i) {
                         out.push(i.to_string());
                     }
@@ -276,6 +291,8 @@ impl Overlay {
                 Field::SortAlbum => t.sort.album = text(),
                 Field::SortAlbumArtist => t.sort.album_artist = text(),
                 Field::Cover => t.cover = text(),
+                Field::ArtistIds => t.mbid.artists = list(),
+                Field::AlbumArtistIds => t.mbid.album_artists = list(),
             }
         }
         t
@@ -372,6 +389,8 @@ pub fn value_of(t: &Track, field: Field) -> Option<Value> {
         Field::SortAlbum => text(&t.sort.album),
         Field::SortAlbumArtist => text(&t.sort.album_artist),
         Field::Cover => text(&t.cover),
+        Field::ArtistIds => list(&t.mbid.artists),
+        Field::AlbumArtistIds => list(&t.mbid.album_artists),
     }
 }
 

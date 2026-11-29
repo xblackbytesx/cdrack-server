@@ -535,6 +535,22 @@
     list-style: none;
   }
   .shelf-row > * { scroll-snap-align: start; }
+  /* An artist we do not have (decision 97): a plain tile, labeled, no
+     cover and no play button, so it never reads as playable. */
+  .outside-card {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2xs);
+    height: 100%;
+    padding: var(--space-xs);
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-l);
+    text-decoration: none;
+  }
+  .outside-card:hover { background: var(--surface); }
+  .outside-card .chip { justify-self: start; }
+  .outside-name { color: var(--text); font-weight: var(--weight-bold); }
+  .outside-meta { color: var(--text-muted); font-size: var(--step--1); }
 
   /* Cover card: an album (or artist) tile that lifts and offers play. */
   .cover-card {
@@ -815,6 +831,12 @@
   .manage-filter { margin-block: var(--space-s) var(--space-xs); }
   .manage-bulk { margin-block-end: var(--space-xs); }
   .lyrics-table .inline-form { display: block; margin-block-start: var(--space-3xs); }
+  .artist-match h2 { margin-block-end: 0; }
+  .artist-candidates { display: grid; gap: var(--space-2xs); margin-block: var(--space-xs); }
+  .artist-candidate { display: flex; justify-content: space-between; align-items: center; gap: var(--space-s); border-top: 1px solid var(--line); }
+  .artist-candidate .hint { margin: var(--space-3xs) 0 0; }
+  .artist-candidate button { white-space: nowrap; }
+  .artist-candidate-name { margin: 0; font-weight: var(--weight-medium); }
   .lyrics-matches { display: grid; gap: var(--space-2xs); }
   .lyrics-match { display: flex; justify-content: space-between; align-items: center; gap: var(--space-s); border-top: 1px solid var(--line); }
   .lyrics-match-title { margin: 0; }

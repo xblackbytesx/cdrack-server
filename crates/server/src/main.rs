@@ -104,6 +104,28 @@ async fn main() -> Result<()> {
                 tracing::info!("LRCLIB lyrics lookups off (CDRACK_LRCLIB)");
                 None
             };
+            let musicbrainz = if cfg.musicbrainz {
+                let mb = cdrack_server::musicbrainz::MusicBrainz::new(
+                    &cfg.musicbrainz_url,
+                    cdrack_server::musicbrainz::SPACING,
+                )?;
+                cdrack_server::musicbrainz::spawn(pool.clone(), mb.clone());
+                tracing::info!(url = %cfg.musicbrainz_url, "MusicBrainz artist matching on (CDRACK_MUSICBRAINZ): artist names are sent out");
+                Some(mb)
+            } else {
+                tracing::info!("MusicBrainz artist matching off (CDRACK_MUSICBRAINZ)");
+                None
+            };
+            if cfg.recommendations {
+                let lb = cdrack_server::recommend::ListenBrainz::new(
+                    &cfg.listenbrainz_url,
+                    cdrack_server::recommend::SPACING,
+                )?;
+                cdrack_server::recommend::spawn(pool.clone(), lb);
+                tracing::info!(url = %cfg.listenbrainz_url, "recommendations on (CDRACK_RECOMMENDATIONS): matched artists' MusicBrainz ids are sent out");
+            } else {
+                tracing::info!("recommendations off (CDRACK_RECOMMENDATIONS)");
+            }
             match cfg.scan_interval {
                 Some(every) => {
                     tracing::info!(every = ?every, "scheduled scans on");
@@ -144,6 +166,8 @@ async fn main() -> Result<()> {
                 timezone: std::sync::Arc::from(cfg.timezone.as_str()),
                 lastfm,
                 lrclib,
+                musicbrainz,
+                recommendations: cfg.recommendations,
                 cookie_secure: cfg.cookie_secure,
                 behind_proxy: cfg.behind_proxy,
                 allow_file_writes: cfg.allow_file_writes,

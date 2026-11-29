@@ -595,6 +595,46 @@ pub fn group_changes(tracks: &[TrackDiff]) -> Vec<ChangeGroup> {
     groups
 }
 
+/// MusicBrainz ids in a review read as the artist they were matched to,
+/// `Name (id)` (decision 94), so the owner sees what the ids say.
+async fn name_ids(pool: &PgPool, library: i64, groups: &mut [ChangeGroup]) -> sqlx::Result<()> {
+    let is_ids = |f: Field| matches!(f, Field::ArtistIds | Field::AlbumArtistIds);
+    let ids: Vec<String> = groups
+        .iter()
+        .filter(|g| is_ids(g.field))
+        .flat_map(|g| [g.before.clone(), g.after.clone()])
+        .flat_map(|s| s.split(editor::LIST_SEPARATOR).map(str::to_string).collect::<Vec<_>>())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let names: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
+        "SELECT DISTINCT ON (m.mbid) m.mbid, a.name FROM artist_matches m JOIN artists a ON a.id = m.artist_id \
+         WHERE m.library_id = $1 AND m.mbid = ANY($2) ORDER BY m.mbid, a.name",
+    )
+    .bind(library)
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
+    let named = |s: &str| {
+        s.split(editor::LIST_SEPARATOR)
+            .map(|id| match names.get(id) {
+                Some(n) => format!("{n} ({id})"),
+                None => id.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(editor::LIST_SEPARATOR)
+    };
+    for g in groups.iter_mut().filter(|g| is_ids(g.field)) {
+        g.before = named(&g.before);
+        g.after = named(&g.after);
+    }
+    Ok(())
+}
+
 fn shown(v: &Option<Value>) -> String {
     v.as_ref().map(editor::show).unwrap_or_default()
 }
@@ -656,7 +696,8 @@ pub async fn review(pool: &PgPool, user: i64, id: i64) -> Result<Review> {
     } else {
         Vec::new()
     };
-    let groups = group_changes(&diffs);
+    let mut groups = group_changes(&diffs);
+    name_ids(pool, library, &mut groups).await?;
     Ok(Review { changeset: summary, library, tracks: diffs, groups, effects, missing })
 }
 

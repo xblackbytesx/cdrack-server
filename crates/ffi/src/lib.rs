@@ -60,6 +60,8 @@ pub struct Me {
     pub server_version: String,
     /// The account's ReplayGain setting on the web (decision 58).
     pub replay_gain: String,
+    /// The person turned the greeting on home off (phase 6 step 0).
+    pub hide_greeting: bool,
 }
 
 impl From<cdrack_core::api::Me> for Me {
@@ -72,6 +74,7 @@ impl From<cdrack_core::api::Me> for Me {
             device_name: m.device.name,
             server_version: m.server_version,
             replay_gain: m.replay_gain,
+            hide_greeting: m.hide_greeting,
         }
     }
 }
@@ -446,6 +449,30 @@ impl From<cdrack_core::api::Lyrics> for Lyrics {
             can_look_up: l.can_look_up,
         }
     }
+}
+
+/// Home's recommendations (decision 97).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Recommendations {
+    pub shelves: Vec<RecommendedShelf>,
+    pub outside: Vec<OutsideArtist>,
+}
+
+/// "Because you play X": albums the store has.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RecommendedShelf {
+    pub because: String,
+    pub albums: Vec<AlbumItem>,
+}
+
+/// An artist outside the person's libraries; never playable.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OutsideArtist {
+    pub name: String,
+    pub comment: Option<String>,
+    pub because: Vec<String>,
+    /// Its page at MusicBrainz.
+    pub link: String,
 }
 
 /// A lookup's answer: the song's lyrics now and one sentence on it.
@@ -831,6 +858,28 @@ impl CdrackClient {
 
     pub async fn refresh_recent(&self) -> Result<()> {
         Ok(self.inner.refresh_recent().await?)
+    }
+
+    /// Home's recommendations as last fetched (decision 97).
+    pub fn recommendations(&self) -> Result<Recommendations> {
+        let (shelves, outside) = self.inner.recommendations()?;
+        Ok(Recommendations {
+            shelves: shelves
+                .into_iter()
+                .map(|(because, albums)| RecommendedShelf {
+                    because,
+                    albums: albums.into_iter().map(Into::into).collect(),
+                })
+                .collect(),
+            outside: outside
+                .into_iter()
+                .map(|o| OutsideArtist { name: o.name, comment: o.comment, because: o.because, link: o.link })
+                .collect(),
+        })
+    }
+
+    pub async fn refresh_recommendations(&self) -> Result<()> {
+        Ok(self.inner.refresh_recommendations().await?)
     }
 
     pub fn playlist_tracks(&self, id: i64) -> Result<Vec<TrackItem>> {

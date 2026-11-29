@@ -42,6 +42,15 @@ pub struct Config {
     pub lrclib: bool,
     /// `CDRACK_LRCLIB_URL`, default `https://lrclib.net`.
     pub lrclib_url: String,
+    /// `CDRACK_MUSICBRAINZ`: artist matching at MusicBrainz (off; decision 95).
+    pub musicbrainz: bool,
+    /// `CDRACK_MUSICBRAINZ_URL`, default `https://musicbrainz.org`.
+    pub musicbrainz_url: String,
+    /// `CDRACK_RECOMMENDATIONS`: similar artists from ListenBrainz (off;
+    /// decision 97). `CDRACK_LISTENBRAINZ_URL`, default
+    /// `https://labs.api.listenbrainz.org`.
+    pub recommendations: bool,
+    pub listenbrainz_url: String,
     /// `CDRACK_LASTFM_KEY` and `CDRACK_LASTFM_SECRET` (both or neither),
     /// with `CDRACK_PUBLIC_URL`: scrobbling offered (decision 48).
     /// `CDRACK_LASTFM_API_URL` and `CDRACK_LASTFM_AUTH_URL` point elsewhere
@@ -84,6 +93,11 @@ impl Config {
             },
             lrclib: switch("CDRACK_LRCLIB", var("CDRACK_LRCLIB").as_deref(), false)?,
             lrclib_url: var("CDRACK_LRCLIB_URL").unwrap_or_else(|| "https://lrclib.net".into()),
+            musicbrainz: switch("CDRACK_MUSICBRAINZ", var("CDRACK_MUSICBRAINZ").as_deref(), false)?,
+            musicbrainz_url: var("CDRACK_MUSICBRAINZ_URL").unwrap_or_else(|| "https://musicbrainz.org".into()),
+            recommendations: switch("CDRACK_RECOMMENDATIONS", var("CDRACK_RECOMMENDATIONS").as_deref(), false)?,
+            listenbrainz_url: var("CDRACK_LISTENBRAINZ_URL")
+                .unwrap_or_else(|| "https://labs.api.listenbrainz.org".into()),
             timezone: var("CDRACK_TIMEZONE").unwrap_or_else(|| "UTC".into()),
             lastfm: lastfm(
                 var("CDRACK_LASTFM_KEY"),

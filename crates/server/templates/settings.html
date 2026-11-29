@@ -14,6 +14,7 @@
       <label class="choice"><input type="radio" name="theme" value="{{ value }}"{% if theme == *value %} checked{% endif %}> {{ label }}</label>
       {% endfor %}
     </fieldset>
+    <label class="check"><input type="checkbox" name="greeting" value="on"{% if greeting %} checked{% endif %}> Greet me on Home (web and phone)</label>
     <button type="submit">Save look</button>
   </form>
   <p class="hint"><a href="/design">Design reference</a>: every color, type size and component in this theme.</p>
@@ -50,6 +51,15 @@
       <label class="check"><input type="radio" name="scope" value="friends"{% if stats_scope == "friends" %} checked{% endif %}> Your friends</label>
       <label class="check"><input type="radio" name="scope" value="everyone"{% if stats_scope == "everyone" %} checked{% endif %}> Everyone with an account here</label>
     </fieldset>
+    <button type="submit">Save</button>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="recommend-title">
+  <h2 id="recommend-title">Recommendations</h2>
+  <p class="hint">Home suggests albums from your libraries by artists like the ones you play.{% if !recommendations %} The operator has not turned this on yet (<code>CDRACK_RECOMMENDATIONS</code>).{% endif %}</p>
+  <form method="post" action="/settings/recommendations" class="stacked-form">
+    <label class="check"><input type="checkbox" name="outside" value="on"{% if recommend_outside %} checked{% endif %}> Also show artists none of your libraries has, labeled "Not in your library"</label>
     <button type="submit">Save</button>
   </form>
 </section>

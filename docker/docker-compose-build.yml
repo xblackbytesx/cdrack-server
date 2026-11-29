@@ -22,9 +22,16 @@ services:
       CDRACK_CACHE_DIR: /cache
       # Plain http on this machine or the LAN: browsers drop Secure cookies.
       CDRACK_COOKIE_SECURE: ${CDRACK_COOKIE_SECURE:-off}
+      CDRACK_TIMEZONE: ${CDRACK_TIMEZONE:-UTC}
+      CDRACK_SCAN_INTERVAL: ${CDRACK_SCAN_INTERVAL:-1h}
+      CDRACK_JOB_WORKERS: ${CDRACK_JOB_WORKERS:-1}
+      CDRACK_LRCLIB: ${CDRACK_LRCLIB:-off}
+      CDRACK_MUSICBRAINZ: ${CDRACK_MUSICBRAINZ:-off}
+      CDRACK_RECOMMENDATIONS: ${CDRACK_RECOMMENDATIONS:-off}
+      CDRACK_ALLOW_FILE_WRITES: ${CDRACK_ALLOW_FILE_WRITES:-off}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
-      - ${CDRACK_MUSIC_DIR:-../data/music}:/music:ro
+      - ${CDRACK_MUSIC_DIR:-../data/music}:/music:${CDRACK_MUSIC_MODE:-ro}
       - ${CDRACK_CACHE_HOST_DIR:-../data/cache}:/cache
       - /etc/localtime:/etc/localtime:ro
     depends_on:

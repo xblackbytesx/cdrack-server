@@ -167,13 +167,14 @@ pub async fn poll(pool: &PgPool, poll: &str) -> Result<api::PollAnswer, DeviceEr
     sqlx::query("DELETE FROM pairings WHERE id = $1").bind(id).execute(&mut *tx).await?;
     let answer = match (state.as_str(), user_id) {
         ("approved", Some(uid)) if live => {
-            let user: Option<(String, String, String)> =
-                sqlx::query_as("SELECT name, display_name, replay_gain FROM users WHERE id = $1 AND NOT disabled")
-                    .bind(uid)
-                    .fetch_optional(&mut *tx)
-                    .await?;
+            let user: Option<(String, String, String, bool)> = sqlx::query_as(
+                "SELECT name, display_name, replay_gain, hide_greeting FROM users WHERE id = $1 AND NOT disabled",
+            )
+            .bind(uid)
+            .fetch_optional(&mut *tx)
+            .await?;
             match user {
-                Some((uname, display_name, replay_gain)) => {
+                Some((uname, display_name, replay_gain, hide_greeting)) => {
                     let token = secret();
                     let device_id: i64 = sqlx::query_scalar(
                         "INSERT INTO devices (user_id, name, token_sha256) VALUES ($1, $2, $3) RETURNING id",
@@ -191,6 +192,7 @@ pub async fn poll(pool: &PgPool, poll: &str) -> Result<api::PollAnswer, DeviceEr
                             device: api::Device { id: device_id, name: device_name },
                             server_version: env!("CARGO_PKG_VERSION").into(),
                             replay_gain,
+                            hide_greeting,
                         }),
                     }
                 }
@@ -222,6 +224,7 @@ impl DeviceUser {
             device: self.device.clone(),
             server_version: env!("CARGO_PKG_VERSION").into(),
             replay_gain: self.user.replay_gain.clone(),
+            hide_greeting: self.user.hide_greeting,
         }
     }
 }
@@ -245,8 +248,8 @@ pub async fn authenticate(pool: &PgPool, token: &str) -> Result<Option<DeviceUse
     let row: Option<AuthRow> = sqlx::query_as(
         "SELECT d.id AS device_id, d.name AS device_name, \
          d.last_used_at IS NULL OR d.last_used_at < now() - make_interval(secs => $2) AS stale, \
-         u.id, u.name, u.display_name, u.is_admin, u.disabled, u.theme, u.quality, u.replay_gain, u.stats_scope \
-         FROM devices d JOIN users u ON u.id = d.user_id WHERE d.token_sha256 = $1 AND NOT u.disabled",
+         u.id, u.name, u.display_name, u.is_admin, u.disabled, u.theme, u.quality, u.replay_gain, u.stats_scope, \
+         u.hide_greeting, u.recommend_outside FROM devices d JOIN users u ON u.id = d.user_id WHERE d.token_sha256 = $1 AND NOT u.disabled",
     )
     .bind(sha(token))
     .bind(f64::from(LAST_USED_EVERY_S))

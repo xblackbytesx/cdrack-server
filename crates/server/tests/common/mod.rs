@@ -59,6 +59,19 @@ impl Db {
     }
 }
 
+/// One GET with a device's bearer token (`/api/v1`): status and body.
+pub async fn get_bearer(app: &Router, path: &str, token: &str) -> (StatusCode, String) {
+    let req = Request::get(path)
+        .header("host", "music.test")
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&body).into_owned())
+}
+
 /// One GET through the router: status and body as text.
 pub async fn get(app: &Router, path: &str) -> (StatusCode, String) {
     let res = app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();

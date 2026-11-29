@@ -121,6 +121,10 @@ async fn pairing_flow() {
     assert_eq!(a.status, StatusCode::OK);
     assert_eq!(a.json["account"]["display_name"], "KIM");
     assert_eq!(a.json["device"]["name"], "Kim phone");
+    assert_eq!(a.json["hide_greeting"], false, "greeted by default");
+    sqlx::query("UPDATE users SET hide_greeting = true").execute(&db.pool).await.unwrap();
+    let a = v1(&phone, "GET", "/api/v1/me", Some(&token), None, None).await;
+    assert_eq!(a.json["hide_greeting"], true, "the phone follows the web's setting");
     let used: Option<String> =
         sqlx::query_scalar("SELECT last_used_at::text FROM devices").fetch_one(&db.pool).await.unwrap();
     assert!(used.is_some());

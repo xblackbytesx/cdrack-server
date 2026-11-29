@@ -42,6 +42,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/v1/playlists/{id}/entries/{entry}/move", post(move_entry))
         .route("/api/v1/search", get(search))
         .route("/api/v1/recent", get(recent))
+        .route("/api/v1/recommendations", get(recommendations))
         .route("/api/v1/listens", post(listens))
         .route("/api/v1/now-playing", post(now_playing))
         .route("/api/v1/lyrics/{id}", get(lyrics))
@@ -389,6 +390,38 @@ async fn recent(State(st): State<AppState>, Device(d): Device) -> Response {
     };
     match crate::listens::recently_played(&st.pool, d.user.id, &libs, 24).await {
         Ok(a) => Json(api::Recent { albums: a.iter().map(|a| a.id).collect() }).into_response(),
+        Err(e) => fail(e),
+    }
+}
+
+/// Home's recommendations for the phone (decision 97), as on the web.
+async fn recommendations(State(st): State<AppState>, Device(d): Device) -> Response {
+    let libs = match readable_or_fail(crate::libraries::readable(&st.pool, d.user.id).await) {
+        Ok(l) => l,
+        Err(r) => return *r,
+    };
+    let base =
+        st.musicbrainz.as_ref().map(|m| m.base().to_string()).unwrap_or_else(|| "https://musicbrainz.org".into());
+    match crate::recommend::for_person(&st.pool, d.user.id, &libs, d.user.recommend_outside).await {
+        Ok(r) => Json(api::Recommendations {
+            shelves: r
+                .shelves
+                .into_iter()
+                .map(|s| api::RecommendedShelf { because: s.because, albums: s.albums.iter().map(|a| a.id).collect() })
+                .collect(),
+            outside: r
+                .outside
+                .into_iter()
+                .map(|o| api::OutsideArtist {
+                    link: format!("{base}/artist/{}", o.mbid),
+                    mbid: o.mbid,
+                    name: o.name,
+                    comment: o.comment,
+                    because: o.because,
+                })
+                .collect(),
+        })
+        .into_response(),
         Err(e) => fail(e),
     }
 }

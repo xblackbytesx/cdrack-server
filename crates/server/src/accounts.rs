@@ -31,6 +31,12 @@ pub struct User {
     pub quality: String,
     /// `off`, `track`, `album` or `auto`.
     pub replay_gain: String,
+    /// The person turned the greeting on home off (phase 6 step 0).
+    #[sqlx(default)]
+    pub hide_greeting: bool,
+    /// Also suggest artists outside the person's libraries (decision 97).
+    #[sqlx(default)]
+    pub recommend_outside: bool,
     /// Owns a library, so the editor is theirs to use (filled by the
     /// session lookup; false elsewhere).
     #[sqlx(default)]
@@ -241,6 +247,7 @@ pub async fn start_session(pool: &PgPool, user_id: i64) -> Result<String, Accoun
 pub async fn session_user(pool: &PgPool, token: &str) -> Result<Option<User>, AccountError> {
     Ok(sqlx::query_as(
         "SELECT u.id, u.name, u.display_name, u.is_admin, u.disabled, u.theme, u.quality, u.replay_gain, u.stats_scope, \
+         u.hide_greeting, u.recommend_outside, \
          EXISTS (SELECT 1 FROM libraries l WHERE l.owner_id = u.id) AS owns_library, \
          (SELECT count(*) FROM friendships f WHERE f.addressee = u.id AND f.state = 'pending') AS friend_requests, \
          EXISTS (SELECT 1 FROM lastfm_accounts l WHERE l.user_id = u.id AND NOT l.broken) AS lastfm \
@@ -301,6 +308,12 @@ pub async fn set_theme(pool: &PgPool, user_id: i64, theme: &str) -> Result<(), A
         return Err(AccountError::NotFound);
     }
     sqlx::query("UPDATE users SET theme = $2 WHERE id = $1").bind(user_id).bind(theme).execute(pool).await?;
+    Ok(())
+}
+
+/// Whether home greets the person (phase 6 step 0).
+pub async fn set_greeting(pool: &PgPool, user_id: i64, show: bool) -> Result<(), AccountError> {
+    sqlx::query("UPDATE users SET hide_greeting = $2 WHERE id = $1").bind(user_id).bind(!show).execute(pool).await?;
     Ok(())
 }
 

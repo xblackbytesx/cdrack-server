@@ -305,7 +305,7 @@ fn mbids(values: Vec<&str>) -> Vec<String> {
     out
 }
 
-fn is_uuid(s: &str) -> bool {
+pub(crate) fn is_uuid(s: &str) -> bool {
     s.len() == 36
         && s.bytes()
             .enumerate()

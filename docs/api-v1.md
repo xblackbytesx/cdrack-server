@@ -64,11 +64,12 @@ admin disabling the account or resetting its passphrase removes them all.
 ```json
 { "account": { "id": 1, "name": "kim", "display_name": "Kim" },
   "device": { "id": 7, "name": "Pixel 10 Pro" },
-  "server_version": "0.7.2", "replay_gain": "off" }
+  "server_version": "0.8.0", "replay_gain": "off", "hide_greeting": false }
 ```
 
 `replay_gain` is the account's setting on the web (off, track, album,
-auto); the phone starts its own setting from it.
+auto); the phone starts its own setting from it. `hide_greeting`: the
+person turned the greeting on home off (decision 91); the phone follows.
 
 `POST /api/v1/me/unpair`: the phone removes its own device (signing out).
 Answers 204; the token stops working at once.
@@ -129,6 +130,13 @@ Up to 1000 changes a page (about 600 bytes each).
   best first, typo tolerant; show them from the phone's store.
 - `GET /api/v1/recent`: `{ "albums": [ids] }`, the albums the account
   played last, newest first (up to 24; the web's "Jump back in").
+- `GET /api/v1/recommendations` (decision 97): `{ "shelves": [{
+  "because", "albums": [ids] }], "outside": [{ "mbid", "name",
+  "comment", "because": [names], "link" }] }`. Shelves are albums the
+  account may read; `outside` (artists no readable library has, never
+  playable; `link` is the MusicBrainz page) only when the person turned
+  it on in Settings on the web. Empty until the operator turns
+  recommendations on and similar artists are fetched.
 - `GET /api/v1/lyrics/{track}`: `{ "source", "synced", "lines",
   "can_look_up" }` (synced lines carry their start in milliseconds;
   `can_look_up`: the account owns the song's library or is an admin, and

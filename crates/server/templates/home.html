@@ -2,6 +2,7 @@
 {%- import "_cards.html" as cards -%}
 {% block main_attrs %}{% if let Some(x) = accent %}data-accent="{{ x }}"{% endif %}{% endblock %}
 {% block content %}
+{% if show_greeting %}
 <header class="hero">
   <div>
     <p class="hero-kicker">Welcome back</p>
@@ -9,6 +10,7 @@
     {% if !has_libraries %}<p class="hero-meta">Nothing to play yet.</p>{% else %}<p class="hero-meta"><a href="/liked">Liked songs and albums</a> · <a href="/playlists">Playlists</a></p>{% endif %}
   </div>
 </header>
+{% endif %}
 {% if let Some(y) = wrapped %}
 <a class="wrapped-banner" href="/wrapped/{{ y }}"><span class="hero-kicker">Wrapped</span><span class="wrapped-banner-title">Your {{ y }} in music is here</span><span class="hint">Your top artists, songs and albums, and how you listened.</span></a>
 {% endif %}
@@ -27,6 +29,26 @@
   <ul class="shelf-row">{% for a in played %}<li>{% call cards::album_card(a) %}{% endcall %}</li>{% endfor %}</ul>
   {% endif %}
 </section>
+{% for s in recs.shelves %}
+<section class="shelf" aria-labelledby="because-{{ loop.index }}">
+  <div class="shelf-header"><h2 id="because-{{ loop.index }}">Because you play {{ s.because }}</h2></div>
+  <ul class="shelf-row">{% for a in s.albums %}<li>{% call cards::album_card(a) %}{% endcall %}</li>{% endfor %}</ul>
+</section>
+{% endfor %}
+{% if !recs.outside.is_empty() %}
+<section class="shelf" aria-labelledby="outside-title">
+  <div class="shelf-header"><h2 id="outside-title">Not in your library</h2><a href="/settings#recommend-title">Settings</a></div>
+  <p class="hint">Artists like the ones you play that none of your libraries has. Each opens at MusicBrainz.</p>
+  <ul class="shelf-row">{% for o in recs.outside %}<li>
+    <a class="outside-card" href="{{ self.mb(o.mbid) }}" rel="noreferrer noopener">
+      <span class="chip">Not in your library</span>
+      <span class="outside-name">{{ o.name }}</span>
+      {% if let Some(c) = o.comment %}<span class="outside-meta">{{ c }}</span>{% endif %}
+      <span class="outside-meta">Like {% for b in o.because %}{{ b }}{% if !loop.last %}, {% endif %}{% endfor %}</span>
+    </a>
+  </li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% if !random.is_empty() %}
 <section class="shelf" aria-labelledby="random-title">
   <div class="shelf-header"><h2 id="random-title">Something different</h2><a href="/">Shuffle</a></div>

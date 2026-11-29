@@ -18,7 +18,7 @@ dashes. The phase 1 plan is `docs/plan-phase-1.md`.
 
 ## Status
 
-Version 0.8.0. Built in five phases, each planned in `docs/`:
+Version 0.9.0. Built in six phases, each planned in `docs/`:
 
 1. Browse and play: scanner, catalog, accounts, the design system, search,
    streaming and the gapless web player (decisions 1 to 34).
@@ -30,8 +30,11 @@ Version 0.8.0. Built in five phases, each planned in `docs/`:
    phones, and the `cdrack-client` and `cdrack-ffi` crates (decisions 57
    to 73, app decisions A1 to A24).
 5. The yearly review on the web and the phone (decisions 74 to 84).
+6. Artists and recommendations: the optional greeting, artist matching
+   with MusicBrainz and its differences, recommendations from
+   ListenBrainz (decisions 91 to 97, app A31 and A32).
 
-Since then: cover files and `.lrc` files from "Write to files", the
+Between phases 5 and 6: cover files and `.lrc` files from "Write to files", the
 lyrics lookups page (decisions 85 to 87), the public release under
 the AGPL with CI on GitHub and the demo library (decision 88), and
 Manage with lyrics looked up by hand (decisions 89 and 90). Releases:
@@ -1041,7 +1044,10 @@ Settled 2026-11-21 in phase 2 step 7 (lyrics):
       stand-in server.
     - The owner replaces, removes or restores a track's lyrics at
       `/tracks/{id}/lyrics` (linked from the lyrics view); kept in CDRack,
-      never written to files.
+      never written to files. Lyrics are the one change outside the
+      drafts (they are additions, decision 9): they apply at once and are
+      undone on the same page, which says so (2026-11-29); `.lrc` files
+      come from "Write to files" (decision 87).
     - The player: `/api/lyrics/{id}` for readers of the track's library
       (`editable` for its owner). The now-playing panel switches between Up
       next and Lyrics (remembered); synced lines follow playback, the
@@ -1889,6 +1895,123 @@ manual lyrics trigger, also from the phone):
       player's "Find lyrics"; no overflow, no script errors, no CSP
       violations.
 
+Settled 2026-11-29 for phase 6 (`docs/plan-phase-6.md`: artist matching
+with MusicBrainz first, then recommendations):
+
+91. **The greeting on home is optional** (phase 6 step 0). A per-person
+    setting, `users.hide_greeting` (migration 0029, off: greeted), a
+    "Greet me on Home (web and phone)" box in Settings, Look (saved with
+    the theme). Off, home starts at its shelves on the web; the phone
+    hides "Welcome back" and "Hi, name" but keeps the counts and sync
+    status (app A31). `api::Me.hide_greeting` carries it to the phone.
+    Tests: the box's round trip and home with and without (`web_pg`),
+    the phone's flag (`devices_pg`).
+
+92. **MusicBrainz artist ids are editable fields** (phase 6 step 1, the
+    owner, 2026-11-29). `artist_ids` and `album_artist_ids` (lists, in the
+    order of the names, lowercase UUIDs, checked) join the overlay, so an
+    id is an edit like any other: staged, reviewed, applied, revertible,
+    written by "Write to files". Keys: Vorbis `MUSICBRAINZ_ARTISTID` and
+    `MUSICBRAINZ_ALBUMARTISTID`, one entry per id; ID3v2 `TXXX:MusicBrainz
+    Artist Id` and `TXXX:MusicBrainz Album Artist Id`, as Picard writes
+    them: NUL-separated in ID3v2.4, `/`-joined in ID3v2.3 (the model reads
+    all three). The write check now compares MusicBrainz ids with the
+    intent (decision 41: only written id fields may change). Not in the
+    edit form; the review shows them as "MusicBrainz artist ids".
+93. **A match is certain** when the name matches exactly one MusicBrainz
+    artist (folded, or an alias) and at least one of our albums by that
+    artist is among its release groups (titles folded, a trailing
+    `(...)` or `[...]` ignored); or when the files carry the id
+    (`artists.mbid`, state `files`). Otherwise the owner reviews the
+    candidates (up to ten; the first three have their release groups
+    checked, best first: exact name, then most albums in common), or it
+    is `not_found`.
+94. **Ids reach the tracks only through the owner's draft.** Matches live
+    in `artist_matches` (migration 0030; states waiting, files, certain,
+    review, owner, none, not_found). "Stage the ids" (`musicbrainz::stage`)
+    puts each present track's id lists into the owner's open draft when
+    every name on it has an id and the track's own names are exactly the
+    credited ones (folded); a list the track carries already drops out.
+    The owner applies as usual; writing to files stays a separate step.
+    The review shows each id with the artist it was matched to,
+    `Name (id)`. What the tab added is remembered (`staged`, and
+    `staged_name`/`staged_sort` for decision 96) and offered again once
+    the draft loses it: a change removed, the draft discarded, or a
+    revert applied (`musicbrainz::forget_staged`; found in the review of
+    2026-11-29). Artists whose files carry the id count as added (nothing
+    to offer). The page's words are "your draft" throughout, as
+    elsewhere ("Add the ids to my draft").
+    Manage gets an **Artists** tab: counts, "Add the ids to my draft" while matches
+    are unstaged, To review (each artist with our albums and the
+    candidates: type, country, years, albums in common, a link to
+    MusicBrainz; "This one", "None of these", or a typed link or id),
+    Matched, No match yet, and "Look up again". The Overview counts
+    matched artists and says how many wait for review.
+95. **MusicBrainz is the operator's switch** (`CDRACK_MUSICBRAINZ`, off;
+    `CDRACK_MUSICBRAINZ_URL`). One request a second, a `CDRack/<version>
+    ( <source> )` user agent, answers cached 30 days in `mb_cache`. Sent:
+    artist names and candidate ids; our album titles stay here. A
+    background job keeps every library's rows in step and looks up one
+    waiting artist at a time; a failed lookup keeps it waiting, with the
+    error shown. Tests (`artists_pg.rs`, a stand-in): certain, to review
+    (ours first), not found, from the files; a typed link picked, rubbish
+    refused; staged only when complete; applied, written into a FLAC and
+    an MP3 (read back as the ids) and undone to the exact bytes; asking
+    again served from the cache; readers refused; the tab with the
+    switch off.
+
+96. **Differences with MusicBrainz, as suggestions** (phase 6 step 2,
+    2026-11-29). After matching, the job fetches each matched id's name
+    and sort name (`/ws/2/artist/{id}`, cached; `mb_name`, `mb_sort` in
+    `artist_matches`, cleared whenever the match changes). The Artists
+    tab's Differences view lists matched artists whose name differs from
+    MusicBrainz's in any way (case and accents included: those are the
+    usual fixes; the plan said "beyond case and accents", changed because
+    that hid most real ones), or whose sort name differs (no sort name of
+    ours is fine when MusicBrainz sorts by the name itself). "Use
+    MusicBrainz's" stages the name in place of ours at its position in
+    every track's artists and album artists, or the sort name on tracks
+    where the artist is the only artist or album artist; shown "In your
+    draft" until applied. "Keep ours" remembers MusicBrainz's value it
+    declined (`kept_name`, `kept_sort`) and hides the suggestion until
+    MusicBrainz says something else. A rename that changes the folded name
+    makes a new artist on the next regroup: its row starts over (`files`
+    once its ids are applied), and the old row goes (`sync` now drops every
+    row without tracks). Tests (`artists_pg.rs`): a spelling and a sort
+    difference found, one staged on the right track, one kept, none left
+    after applying. The Overview says how many differ.
+97. **Recommendations from ListenBrainz** (phase 6 step 4, 2026-11-29; the
+    owner skipped spike S6). Source: ListenBrainz's labs similar-artists
+    data (`/similar-artists/json?artist_mbids=&algorithm=`, no key; the
+    algorithm is `recommend::ALGORITHM`, one place to change). Checked by
+    hand once: a flat list of `artist_mbid`, `name`, `comment`, `score`.
+    Chosen over Deezer because it speaks MusicBrainz ids, so a suggestion
+    we own is found by id, not by name; open data. Deezer not used.
+    - The operator's switch `CDRACK_RECOMMENDATIONS` (off;
+      `CDRACK_LISTENBRAINZ_URL`). A job fetches each matched id's list
+      (states files, certain, owner; so ids from the files work without
+      `CDRACK_MUSICBRAINZ`), one request a second, the top 50 kept in
+      `similar_artists` (migration 0031), refreshed after 30 days; a
+      failure keeps the last list and is tried again after a day.
+    - Seeds: the person's most played matched artists of the last 90
+      days (with a list). "Because you play X" (up to two shelves, each
+      needing three albums): one album we own (album artist, readable
+      libraries, a different one each day) per similar artist, those the
+      person did not play in 30 days first, then by score. "Not in your
+      library" (`users.recommend_outside`, a box in Settings, off): up to
+      12 similar artists no readable library has, by id or by name, scored
+      over all seeds, each saying which of the person's artists it is
+      like, linked to MusicBrainz, labeled on every card, never playable.
+    - Web: Home after "Jump back in"; the outside row has dashed cards
+      with no cover or play button. Phone: `GET /api/v1/recommendations`
+      (album ids and outside artists), fetched at each catch-up and kept
+      for offline (`refresh_recommendations`, `recommendations` in the
+      client and FFI); app A32.
+    - Tests (`recommend_pg.rs`, a stand-in): one request per matched id;
+      the shelf holds our albums by similarity, not the seed or an
+      unrelated artist; nothing outside unless asked; the web shelf and
+      opt-in; the phone's answer; a failed refresh keeps the list.
+
 ## Roadmap
 
 1. Phase 1 (planned, `docs/plan-phase-1.md`): workspace, core tag model and
@@ -1902,7 +2025,11 @@ manual lyrics trigger, also from the phone):
    (pairing, downloads, cache, offline listens, data management),
    `cdrack-client` and `cdrack-ffi`.
 5. Phase 5 (planned 2026-11-24, `docs/plan-phase-5.md`): Wrapped.
-6. Maybe later: Subsonic door, ListenBrainz, external login providers.
+6. Phase 6 (planned 2026-11-29, `docs/plan-phase-6.md`): the optional
+   greeting, artist matching with MusicBrainz (ids kept in CDRack, then
+   written to files), recommendations.
+7. Maybe later: Subsonic door, ListenBrainz scrobbling, external login
+   providers.
 
 ## Invariants
 

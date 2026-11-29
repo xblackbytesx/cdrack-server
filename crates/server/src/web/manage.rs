@@ -91,6 +91,7 @@ struct OverviewPage {
     missing: usize,
     rg: crate::jobs::Progress,
     lyrics: crate::lyrics::Counts,
+    artists: crate::musicbrainz::Counts,
     lrclib_on: bool,
 }
 
@@ -137,6 +138,13 @@ pub async fn overview(
         Ok(p) => p,
         Err(e) => return internal(e),
     };
+    if let Err(e) = crate::musicbrainz::sync(&st.pool, library).await {
+        return internal(e);
+    }
+    let artists = match crate::musicbrainz::counts(&st.pool, library).await {
+        Ok(c) => c,
+        Err(e) => return internal(e),
+    };
     let lyrics = match crate::lyrics::counts(&st.pool, library).await {
         Ok(c) => c,
         Err(e) => return internal(e),
@@ -161,6 +169,7 @@ pub async fn overview(
         missing: i.missing.len(),
         rg,
         lyrics,
+        artists,
         lrclib_on: st.lrclib.is_some(),
     })
 }

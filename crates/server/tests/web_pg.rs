@@ -314,11 +314,21 @@ async fn the_shell_themes_errors_and_assets() {
     assert!(home.find("id=\"player\"").unwrap() > home.find("</main>").unwrap(), "the player is outside #main");
     assert!(!home.contains("data-theme"), "system theme: no attribute");
 
-    // Theme.
+    // Theme, and the greeting (phase 6 step 0): on by default, off when the
+    // box is left unticked, back on when ticked.
+    assert!(b.get("/settings").await.body.contains("name=\"greeting\" value=\"on\" checked"));
     let r = b.post("/settings/theme", &[("theme", "light")]).await;
     assert_eq!(r.location().as_deref(), Some("/settings?done=theme"));
     let page = b.get("/settings?done=theme").await.body;
     assert!(page.contains("data-theme=\"light\"") && page.contains("Look saved"));
+    assert!(!page.contains("name=\"greeting\" value=\"on\" checked"));
+    let home = b.get("/").await.body;
+    assert!(!home.contains("Hi, Anna") && !home.contains("class=\"hero\""), "no greeting");
+    let hidden: bool =
+        sqlx::query_scalar("SELECT hide_greeting FROM users WHERE name = 'anna'").fetch_one(&db.pool).await.unwrap();
+    assert!(hidden);
+    b.post("/settings/theme", &[("theme", "light"), ("greeting", "on")]).await;
+    assert!(b.get("/").await.body.contains("Hi, Anna"));
     assert_eq!(b.post("/settings/theme", &[("theme", "neon")]).await.status, StatusCode::UNPROCESSABLE_ENTITY);
 
     // The design reference.

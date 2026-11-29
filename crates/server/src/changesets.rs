@@ -183,6 +183,17 @@ async fn current(conn: &mut PgConnection, library: i64, ids: &[i64]) -> Result<H
         .collect())
 }
 
+/// The present tracks among `ids` as their tags and overlay make them (no
+/// file-name fallback), for matching names to ids (phase 6).
+pub async fn tagged(pool: &PgPool, library: i64, ids: &[i64]) -> Result<HashMap<i64, Track>> {
+    let mut conn = pool.acquire().await?;
+    let mut out = HashMap::with_capacity(ids.len());
+    for chunk in ids.chunks(5000) {
+        out.extend(current(&mut conn, library, chunk).await?.into_iter().map(|(id, n)| (id, n.tagged)));
+    }
+    Ok(out)
+}
+
 /// Start a draft in a library the user owns.
 pub async fn create(pool: &PgPool, user: i64, library: i64, note: Option<&str>) -> Result<i64> {
     let note = note.map(str::trim).filter(|n| !n.is_empty());
@@ -255,7 +266,7 @@ pub async fn stage(pool: &PgPool, user: i64, id: i64, changes: &[(i64, Field, Fi
 /// Take one change out of a draft.
 pub async fn unstage(pool: &PgPool, user: i64, id: i64, track: i64, field: Field) -> Result<()> {
     let mut tx = pool.begin().await?;
-    let (_, state, _) = find(&mut tx, user, id, true).await?;
+    let (library, state, _) = find(&mut tx, user, id, true).await?;
     if state != "draft" {
         return Err(ChangesetError::NotDraft);
     }
@@ -265,6 +276,7 @@ pub async fn unstage(pool: &PgPool, user: i64, id: i64, track: i64, field: Field
         .bind(field.name())
         .execute(&mut *tx)
         .await?;
+    crate::musicbrainz::forget_staged(&mut tx, library).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -272,11 +284,12 @@ pub async fn unstage(pool: &PgPool, user: i64, id: i64, track: i64, field: Field
 /// Throw a draft away (applied changesets stay: they are history).
 pub async fn discard(pool: &PgPool, user: i64, id: i64) -> Result<()> {
     let mut tx = pool.begin().await?;
-    let (_, state, _) = find(&mut tx, user, id, true).await?;
+    let (library, state, _) = find(&mut tx, user, id, true).await?;
     if state != "draft" {
         return Err(ChangesetError::NotDraft);
     }
     sqlx::query("DELETE FROM changesets WHERE id = $1").bind(id).execute(&mut *tx).await?;
+    crate::musicbrainz::forget_staged(&mut tx, library).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -354,7 +367,7 @@ pub async fn restage(pool: &PgPool, user: i64, id: i64, which: &[(i64, Field)]) 
 /// Take several changes out of a draft.
 pub async fn unstage_many(pool: &PgPool, user: i64, id: i64, which: &[(i64, Field)]) -> Result<()> {
     let mut tx = pool.begin().await?;
-    let (_, state, _) = find(&mut tx, user, id, true).await?;
+    let (library, state, _) = find(&mut tx, user, id, true).await?;
     if state != "draft" {
         return Err(ChangesetError::NotDraft);
     }
@@ -366,6 +379,7 @@ pub async fn unstage_many(pool: &PgPool, user: i64, id: i64, which: &[(i64, Fiel
             .execute(&mut *tx)
             .await?;
     }
+    crate::musicbrainz::forget_staged(&mut tx, library).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -496,7 +510,17 @@ pub async fn apply(pool: &PgPool, settings: &Settings, user: i64, id: i64) -> Re
     };
     match scan::edit_library(pool, library, settings, ApplyEdit { user, id }).await? {
         Locked::Busy => Ok(Applied::Busy),
-        Locked::Done(ApplyOutput::Applied(changes), _) => Ok(Applied::Applied { changes }),
+        Locked::Done(ApplyOutput::Applied(changes), _) => {
+            // A revert took edits back: what the Artists tab staged may be
+            // gone, so it offers it again (decision 94).
+            let reverts: Option<i64> =
+                sqlx::query_scalar("SELECT reverts FROM changesets WHERE id = $1").bind(id).fetch_one(pool).await?;
+            if reverts.is_some() {
+                let mut conn = pool.acquire().await?;
+                crate::musicbrainz::forget_staged(&mut conn, library).await?;
+            }
+            Ok(Applied::Applied { changes })
+        }
         Locked::Done(ApplyOutput::Stale(stale), _) => Ok(Applied::Stale(stale)),
         Locked::Done(ApplyOutput::Refused(e), _) => Err(e),
     }
