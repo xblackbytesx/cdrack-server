@@ -172,23 +172,38 @@ impl Lrclib {
     async fn get<T: serde::de::DeserializeOwned>(&self, path: &str, query: &[(&str, String)]) -> Result<Option<T>> {
         let url =
             reqwest::Url::parse_with_params(&format!("{}{path}", self.base), query).context("the LRCLIB address")?;
+        // One request at a time: the lock is held across the retries.
         let mut last = self.last.lock().await;
-        if let Some(t) = *last {
-            let since = t.elapsed();
-            if since < self.spacing {
-                tokio::time::sleep(self.spacing - since).await;
+        let mut tries = 0;
+        let resp = loop {
+            if let Some(t) = *last {
+                let since = t.elapsed();
+                if since < self.spacing {
+                    tokio::time::sleep(self.spacing - since).await;
+                }
             }
-        }
-        let sent = self.client.get(url).send().await;
-        *last = Some(Instant::now());
-        drop(last);
-        let resp = match sent {
-            Ok(r) => r,
-            Err(e) => return Err(noted(anyhow::Error::from(e).context("asking LRCLIB"))),
+            let sent = self.client.get(url.clone()).send().await;
+            *last = Some(Instant::now());
+            let resp = match sent {
+                Ok(r) => r,
+                Err(e) => return Err(noted(anyhow::Error::from(e).context("asking LRCLIB"))),
+            };
+            tries += 1;
+            match crate::musicbrainz::busy_wait(&resp, tries, self.spacing) {
+                Some(wait) => tokio::time::sleep(wait).await,
+                None => break resp,
+            }
         };
+        drop(last);
         let answer = match resp.status() {
             s if s.is_success() => resp.json().await.map(Some).context("LRCLIB's answer"),
             reqwest::StatusCode::NOT_FOUND => Ok(None),
+            reqwest::StatusCode::BAD_REQUEST => {
+                // LRCLIB's reason, e.g. "duration: must be between 1 and 3600".
+                let body: serde_json::Value = resp.json().await.unwrap_or_default();
+                let why = body.get("message").and_then(|m| m.as_str()).unwrap_or("no reason given");
+                Err(anyhow::Error::new(Refused(why.chars().take(200).collect())))
+            }
             s => Err(anyhow::anyhow!("LRCLIB answered {s}")),
         };
         match answer {
@@ -200,6 +215,23 @@ impl Lrclib {
         }
     }
 }
+
+/// LRCLIB will not take this song as asked (a 400): asking again changes
+/// nothing, so the job moves on (decision 98).
+#[derive(Debug, thiserror::Error)]
+#[error("LRCLIB refused the song: {0}")]
+pub struct Refused(pub String);
+
+/// A failed request as people read it.
+pub fn failure(e: &anyhow::Error) -> String {
+    match e.downcast_ref::<Refused>() {
+        Some(r) => r.to_string(),
+        None => format!("LRCLIB could not be asked: {e:#}"),
+    }
+}
+
+/// The longest song LRCLIB takes, in seconds.
+pub const MAX_SECONDS: i64 = 3600;
 
 fn noted(e: anyhow::Error) -> anyhow::Error {
     let msg = format!("{e:#}");
@@ -245,8 +277,8 @@ type Wanted = (i64, String, String, Option<String>, i64);
 /// with a title, artist and length, not the owner's own, and either never
 /// asked while it has no lyrics of its own, or due again (a "not found"
 /// after 30 days, or queued by hand: `retry_after` passed).
-const WANTED: &str = "t.missing_since IS NULL AND t.title IS NOT NULL AND t.artist IS NOT NULL \
-    AND t.duration_ms IS NOT NULL \
+const WANTED: &str = "t.missing_since IS NULL AND btrim(t.title) <> '' AND btrim(t.artist) <> '' \
+    AND (t.duration_ms + 500) / 1000 BETWEEN 1 AND 3600 \
     AND NOT EXISTS (SELECT 1 FROM lyrics o WHERE o.track_id = t.id AND o.source = 'owner') \
     AND CASE WHEN EXISTS (SELECT 1 FROM lyrics l WHERE l.track_id = t.id AND l.source = 'lrclib') \
       THEN EXISTS (SELECT 1 FROM lyrics l WHERE l.track_id = t.id AND l.source = 'lrclib' AND l.retry_after <= now()) \
@@ -388,7 +420,17 @@ pub async fn lookup_next(pool: &PgPool, lr: &Lrclib) -> Result<bool> {
     if let Some(a) = album {
         q.push(("album_name", a));
     }
-    let found: Option<Record> = lr.get("/api/get", &q).await?;
+    let found: Option<Record> = match lr.get("/api/get", &q).await {
+        Ok(f) => f,
+        // Kept as "not found" (asked again in 30 days), so the songs after
+        // it are not held up behind it.
+        Err(e) if e.is::<Refused>() => {
+            tracing::warn!(track = id, error = %e, "LRCLIB lookup");
+            store(pool, id, None, false).await?;
+            return Ok(true);
+        }
+        Err(e) => return Err(e),
+    };
     let text = found.and_then(|r| r.text());
     // One line per answer, the track's id only (no titles in the log).
     tracing::info!(track = id, result = result_of(text.as_deref()), "LRCLIB answered");
@@ -446,6 +488,8 @@ pub struct Lookup {
 pub enum LookupError {
     #[error("LRCLIB needs the song's title, artist and length; this song lacks one.")]
     Untagged,
+    #[error("LRCLIB only has songs up to an hour long.")]
+    Length,
     #[error("No such track.")]
     NotFound,
     #[error(transparent)]
@@ -471,8 +515,14 @@ pub async fn lookup_track(pool: &PgPool, lr: &Lrclib, track: i64) -> Result<Look
         .fetch_optional(pool)
         .await?;
     let Some((artist, title, album, ms)) = row else { return Err(LookupError::NotFound) };
-    let (Some(artist), Some(title), Some(ms)) = (artist, title, ms) else { return Err(LookupError::Untagged) };
+    let filled = |s: Option<String>| s.filter(|s| !s.trim().is_empty());
+    let (Some(artist), Some(title), Some(ms)) = (filled(artist), filled(title), ms) else {
+        return Err(LookupError::Untagged);
+    };
     let seconds = (ms + 500) / 1000;
+    if !(1..=MAX_SECONDS).contains(&seconds) {
+        return Err(LookupError::Length);
+    }
     let mut q: Vec<(&str, String)> =
         vec![("artist_name", artist.clone()), ("track_name", title.clone()), ("duration", seconds.to_string())];
     if let Some(a) = &album {

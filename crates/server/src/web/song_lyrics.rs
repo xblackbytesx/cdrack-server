@@ -211,7 +211,7 @@ pub async fn lookup(
         Err(LookupError::NotFound) => return not_here(&me),
         Err(e) => {
             let msg = match e {
-                LookupError::Lrclib(e) => format!("LRCLIB could not be asked: {e:#}"),
+                LookupError::Lrclib(e) => lyrics::failure(&e),
                 e => e.to_string(),
             };
             let v = View { notice: None, error: Some(msg), typed: None, looked: false, matches: Vec::new() };
@@ -282,7 +282,10 @@ pub async fn use_match(
         Err(e) => {
             let v = View {
                 notice: None,
-                error: Some(format!("LRCLIB could not be asked: {e:#}")),
+                error: Some(match e {
+                    LookupError::Lrclib(e) => lyrics::failure(&e),
+                    e => e.to_string(),
+                }),
                 typed: None,
                 looked: false,
                 matches: Vec::new(),

@@ -13,7 +13,9 @@
 //! the rest.
 //!
 //! MusicBrainz is asked politely: one request a second, a user agent naming
-//! CDRack and its source, answers cached in `mb_cache`. Only artist names
+//! CDRack and its source, answers cached in `mb_cache`. A busy answer
+//! (503, which MusicBrainz gives everyone when it sheds load) is asked
+//! again after a growing wait (decision 98). Only artist names
 //! and the release groups of candidates are asked for; our album titles are
 //! compared here.
 
@@ -84,17 +86,26 @@ impl MusicBrainz {
         if let Some(a) = cached {
             return Ok(a);
         }
+        // One request at a time: the lock is held across the retries.
         let mut last = self.last.lock().await;
-        if let Some(t) = *last {
-            let since = t.elapsed();
-            if since < self.spacing {
-                tokio::time::sleep(self.spacing - since).await;
+        let mut tries = 0;
+        let resp = loop {
+            if let Some(t) = *last {
+                let since = t.elapsed();
+                if since < self.spacing {
+                    tokio::time::sleep(self.spacing - since).await;
+                }
             }
-        }
-        let sent = self.client.get(url).header("accept", "application/json").send().await;
-        *last = Some(Instant::now());
+            let sent = self.client.get(url.clone()).header("accept", "application/json").send().await;
+            *last = Some(Instant::now());
+            let resp = sent.context("asking MusicBrainz")?;
+            tries += 1;
+            match busy_wait(&resp, tries, self.spacing) {
+                Some(wait) => tokio::time::sleep(wait).await,
+                None => break resp,
+            }
+        };
         drop(last);
-        let resp = sent.context("asking MusicBrainz")?;
         let status = resp.status();
         let answer: serde_json::Value = if status.is_success() {
             resp.json().await.context("MusicBrainz's answer")?
@@ -113,6 +124,31 @@ impl MusicBrainz {
         .await?;
         Ok(answer)
     }
+}
+
+/// How often a busy answer is asked again before the lookup fails.
+pub const BUSY_TRIES: u32 = 6;
+
+/// A busy answer (503 or 429) worth asking again: how long to wait first.
+/// MusicBrainz sheds load with a 503 and `Retry-After` when its servers are
+/// busy for everyone (`x-ratelimit-zone: global`); the wait is the larger
+/// of that and a doubling of the spacing (2, 4, 8, 16, 32 s at one a
+/// second), at most a minute. `None`: not busy, or out of tries.
+pub fn busy_wait(resp: &reqwest::Response, tries: u32, spacing: Duration) -> Option<Duration> {
+    let s = resp.status();
+    if !(s == reqwest::StatusCode::SERVICE_UNAVAILABLE || s == reqwest::StatusCode::TOO_MANY_REQUESTS)
+        || tries >= BUSY_TRIES
+    {
+        return None;
+    }
+    let asked = resp
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(Duration::from_secs)
+        .unwrap_or_default();
+    Some(asked.max(spacing * 2u32.pow(tries)).min(Duration::from_secs(60)))
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -629,6 +665,9 @@ pub struct Counts {
     pub unstaged: i64,
     /// Names or sort names that differ from MusicBrainz's (step 2).
     pub diffs: i64,
+    /// The last failed lookup in the last quarter hour (MusicBrainz busy,
+    /// or not reachable): the job keeps trying.
+    pub last_error: Option<String>,
 }
 
 pub async fn counts(pool: &PgPool, library: i64) -> sqlx::Result<Counts> {
@@ -642,7 +681,10 @@ pub async fn counts(pool: &PgPool, library: i64) -> sqlx::Result<Counts> {
            count(*) FILTER (WHERE state = 'not_found') AS not_found, \
            count(*) FILTER (WHERE state = 'waiting') AS waiting, \
            count(*) FILTER (WHERE state IN ('certain', 'owner', 'files') AND NOT staged) AS unstaged, \
-           count(*) FILTER (WHERE {DIFFERS}) AS diffs \
+           count(*) FILTER (WHERE {DIFFERS}) AS diffs, \
+           (SELECT e.error FROM artist_matches e WHERE e.library_id = $1 AND e.state = 'waiting' \
+             AND e.error IS NOT NULL AND e.updated_at > now() - interval '15 minutes' \
+             ORDER BY e.updated_at DESC LIMIT 1) AS last_error \
          FROM artist_matches m JOIN artists ar ON ar.id = m.artist_id WHERE m.library_id = $1",
     ))
     .bind(library)

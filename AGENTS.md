@@ -18,7 +18,7 @@ dashes. The phase 1 plan is `docs/plan-phase-1.md`.
 
 ## Status
 
-Version 0.9.0. Built in six phases, each planned in `docs/`:
+Version 0.9.1. Built in six phases, each planned in `docs/`:
 
 1. Browse and play: scanner, catalog, accounts, the design system, search,
    streaming and the gapless web player (decisions 1 to 34).
@@ -2011,6 +2011,27 @@ with MusicBrainz first, then recommendations):
       the shelf holds our albums by similarity, not the seed or an
       unrelated artist; nothing outside unless asked; the web shelf and
       opt-in; the phone's answer; a failed refresh keeps the list.
+98. **The lookup jobs ride out busy services and refused songs** (0.9.1,
+    2026-11-29, seen on the owner's server: MusicBrainz answered 503 to
+    every lookup, LRCLIB 400 to one song, and neither queue moved).
+    - A busy answer (503 or 429) is asked again within the same request,
+      up to `musicbrainz::BUSY_TRIES` (6) times, waiting the larger of
+      `Retry-After` and a doubling of the spacing (2 to 32 s), at most a
+      minute; one request at a time throughout. MusicBrainz sheds load
+      for everyone this way (`x-ratelimit-zone: global`, `Retry-After:
+      1`; about 60% of searches refused when checked), and one artist
+      takes up to four requests, so without it almost none got through.
+      The same for LRCLIB and ListenBrainz. After the last try the job
+      pauses a minute as before; the artist goes behind the others.
+    - LRCLIB's 400 (`Refused`, its reason kept) counts as "not found" for
+      that song (asked again in 30 days) so the songs after it are asked;
+      before, the job asked the same song once a minute forever. The
+      queue also leaves out songs LRCLIB cannot take: an empty title or
+      artist, or a length outside 1 s to an hour (its rule); a lookup by
+      hand says so (`LookupError::Length`).
+    - The Artists tab says when a lookup failed in the last quarter hour.
+    - Tests: `busy_pg.rs` (stand-ins busy twice per request, always busy,
+      a 400, an hour-long song).
 
 ## Roadmap
 

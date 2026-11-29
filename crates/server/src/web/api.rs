@@ -201,14 +201,11 @@ pub async fn lyrics_lookup(State(st): State<AppState>, me: WebUser, Path(id): Pa
         Err(crate::lyrics::LookupError::NotFound) => {
             (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "No such track." }))).into_response()
         }
-        Err(crate::lyrics::LookupError::Untagged) => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(serde_json::json!({ "error": crate::lyrics::LookupError::Untagged.to_string() })),
-        )
-            .into_response(),
+        Err(e @ (crate::lyrics::LookupError::Untagged | crate::lyrics::LookupError::Length)) => {
+            (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e.to_string() }))).into_response()
+        }
         Err(crate::lyrics::LookupError::Lrclib(e)) => {
-            (StatusCode::BAD_GATEWAY, Json(serde_json::json!({ "error": format!("LRCLIB could not be asked: {e:#}") })))
-                .into_response()
+            (StatusCode::BAD_GATEWAY, Json(serde_json::json!({ "error": crate::lyrics::failure(&e) }))).into_response()
         }
     }
 }

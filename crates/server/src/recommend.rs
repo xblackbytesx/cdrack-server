@@ -63,17 +63,26 @@ impl ListenBrainz {
             &[("artist_mbids", mbid), ("algorithm", ALGORITHM)],
         )
         .context("the ListenBrainz address")?;
+        // One request at a time: the lock is held across the retries.
         let mut last = self.last.lock().await;
-        if let Some(t) = *last {
-            let since = t.elapsed();
-            if since < self.spacing {
-                tokio::time::sleep(self.spacing - since).await;
+        let mut tries = 0;
+        let resp = loop {
+            if let Some(t) = *last {
+                let since = t.elapsed();
+                if since < self.spacing {
+                    tokio::time::sleep(self.spacing - since).await;
+                }
             }
-        }
-        let sent = self.client.get(url).send().await;
-        *last = Some(Instant::now());
+            let sent = self.client.get(url.clone()).send().await;
+            *last = Some(Instant::now());
+            let resp = sent.context("asking ListenBrainz")?;
+            tries += 1;
+            match crate::musicbrainz::busy_wait(&resp, tries, self.spacing) {
+                Some(wait) => tokio::time::sleep(wait).await,
+                None => break resp,
+            }
+        };
         drop(last);
-        let resp = sent.context("asking ListenBrainz")?;
         let status = resp.status();
         if status == reqwest::StatusCode::NOT_FOUND {
             return Ok(Vec::new());

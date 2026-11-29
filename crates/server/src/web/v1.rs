@@ -582,11 +582,11 @@ async fn lyrics_lookup(State(st): State<AppState>, Device(d): Device, Path(id): 
         Ok(l) => l,
         Err(crate::lyrics::LookupError::Db(e)) => return fail(e),
         Err(crate::lyrics::LookupError::NotFound) => return not_found("No such track."),
-        Err(e @ crate::lyrics::LookupError::Untagged) => {
+        Err(e @ (crate::lyrics::LookupError::Untagged | crate::lyrics::LookupError::Length)) => {
             return refuse(StatusCode::UNPROCESSABLE_ENTITY, "untagged", &e.to_string());
         }
         Err(crate::lyrics::LookupError::Lrclib(e)) => {
-            return refuse(StatusCode::BAD_GATEWAY, "lrclib", &format!("LRCLIB could not be asked: {e:#}"));
+            return refuse(StatusCode::BAD_GATEWAY, "lrclib", &crate::lyrics::failure(&e));
         }
     };
     match lyrics_of(&st, id, true).await {

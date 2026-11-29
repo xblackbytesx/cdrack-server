@@ -5,7 +5,7 @@
 {% call manage::tabs(library, name, "artists") %}{% endcall %}
 {% if let Some(m) = notice %}<p class="notice" role="status">{{ m }}</p>{% endif %}
 {% if on %}
-<p class="hint">Each artist is looked up at MusicBrainz in the background, one request a second. An exact name with one of your albums among its releases is matched for certain; anything else waits for you below.{% if c.waiting > 0 %} {{ c.waiting }} still to look up.{% endif %}</p>
+<p class="hint">Each artist is looked up at MusicBrainz in the background, one request a second. An exact name with one of your albums among its releases is matched for certain; anything else waits for you below.{% if c.waiting > 0 %} {{ c.waiting }} still to look up.{% endif %}{% if let Some(e) = c.last_error %} <strong>Last lookup failed: {{ e }}. Still trying.</strong>{% endif %}</p>
 {% else %}
 <p class="notice">Lookups at MusicBrainz are off. The operator turns them on with <code>CDRACK_MUSICBRAINZ=on</code>; until then only ids from your files show, and you can type ids yourself.</p>
 {% endif %}

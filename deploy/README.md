@@ -190,7 +190,11 @@ and sort names offered), and `CDRACK_RECOMMENDATIONS=on` fills Home with
 on "Not in your library" in Settings). Both are off by default and send
 artist names or ids out (see the table above). The greeting on Home can
 now be turned off per person (Settings, Look). Phones need app 0.4.0 for
-the recommendations and the greeting setting.
+the recommendations and the greeting setting. 0.9.1 keeps the lookup jobs
+moving: a busy MusicBrainz (503) is asked again after a short wait
+instead of stalling the queue, and a song LRCLIB refuses (such as one over
+an hour) no longer holds up the songs after it (nothing to configure, no
+migration; the phone app stays at 0.4.0).
 
 ## Commands
 
