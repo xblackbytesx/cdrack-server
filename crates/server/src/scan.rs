@@ -98,8 +98,8 @@ pub async fn mark_interrupted(pool: &PgPool) -> Result<u64> {
 }
 
 pub async fn scan_library(pool: &PgPool, library_id: i64, settings: &Settings) -> Result<Outcome> {
-    // The lock lives on its own connection; closing it releases the lock
-    // whatever happens in between.
+    // The lock lives on its own connection, released on every outcome
+    // (`release`).
     let mut lock = pool.acquire().await?;
     let got: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
         .bind(LOCK_BASE + library_id)
@@ -141,7 +141,7 @@ pub async fn scan_library(pool: &PgPool, library_id: i64, settings: &Settings) -
                 .await
         }
     };
-    lock.close().await.ok();
+    release(lock, library_id).await;
     finished?;
     let summary = result?;
     // New or changed audio gets its ReplayGain measured (phase 2 step 6).
@@ -259,10 +259,19 @@ pub async fn edit_library<E: Edit>(
         Ok(Locked::Done(out, albums))
     }
     .await;
-    // As in scan_library: closing the connection releases the lock, on
-    // success and on error alike (a pooled connection would keep it).
-    lock.close().await.ok();
+    release(lock, library_id).await;
     result
+}
+
+/// Release a library's lock: unlocked on its connection (done before
+/// this returns, so a scan right after finds the library free), then
+/// the connection closed, which releases it anyway if the unlock failed
+/// (a pooled connection would keep it). Closing alone left a moment in
+/// which the server still held the lock: a scan right after a failed
+/// one was turned away as busy.
+async fn release(mut lock: sqlx::pool::PoolConnection<sqlx::Postgres>, library_id: i64) {
+    let _ = sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_BASE + library_id).execute(&mut *lock).await;
+    lock.close().await.ok();
 }
 
 async fn run(pool: &PgPool, library_id: i64, scan_id: i64, settings: &Settings) -> Result<Summary> {
