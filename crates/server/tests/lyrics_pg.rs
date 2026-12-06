@@ -287,7 +287,7 @@ async fn lrclib_is_asked_only_about_tracks_without_lyrics() {
     owner.sign_in("kim", &f.owner_pass).await;
     let page = owner.get(&format!("/libraries/{}/write", f.library)).await;
     assert!(page.body.contains("Save 2 lyrics files"), "{}", page.body);
-    let r = owner.post(&format!("/libraries/{}/write/lyrics", f.library), &[]).await;
+    let r = owner.post_run(&format!("/libraries/{}/write/lyrics", f.library), &[]).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert!(r.body.contains("Lyrics files saved: 2."), "{}", r.body);
     let rec = f.music.join("A/Rec");
@@ -307,7 +307,7 @@ async fn lrclib_is_asked_only_about_tracks_without_lyrics() {
     assert_eq!(get_lyrics(&mut kim, known).await["source"].as_str(), Some("sidecar"));
     // Undo: the files go.
     let batch: i64 = sqlx::query_scalar("SELECT max(id) FROM write_batches").fetch_one(&db.pool).await.unwrap();
-    let r = owner.post(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
+    let r = owner.post_run(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
     assert!(r.body.contains("Lyrics files put back: 2."), "{}", r.body);
     assert!(!rec.join("03.lrc").exists() && !rec.join("02.lrc").exists());
     db.drop().await;
@@ -496,7 +496,7 @@ async fn synced_from_lrclib_over_plain_becomes_the_lrc() {
     kim.sign_in("kim", &f.owner_pass).await;
     let page = kim.get(&format!("/libraries/{}/write", f.library)).await;
     assert!(page.body.contains("Save 1 lyrics file"), "{}", page.body);
-    let r = kim.post(&format!("/libraries/{}/write/lyrics", f.library), &[]).await;
+    let r = kim.post_run(&format!("/libraries/{}/write/lyrics", f.library), &[]).await;
     assert!(r.body.contains("Lyrics files saved: 1."), "{}", r.body);
     assert_eq!(std::fs::read_to_string(f.music.join("A/Rec/02.lrc")).unwrap(), "[00:00.10]Search synced\n");
     assert_eq!(get_lyrics(&mut kim, tagged).await["source"], "sidecar");

@@ -1,16 +1,17 @@
 //! The write-to-files page (phase 2 step 5): readiness, a preview of what
-//! goes into which file, Write, the outcome, and the history with undo.
+//! goes into which file, Write (a background run, decision 99), its
+//! progress and outcome, and the history with undo.
 
 use askama::Template;
 use axum::extract::{Form, Path, Query, State};
 use axum::http::StatusCode;
-use axum::response::Response;
+use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
 
 use super::session::WebUser;
 use super::{Nav, error_page, internal, render, render_status};
 use crate::AppState;
-use crate::writeback::{self, Batch, Outcome, Pending, Readiness, Scope, WritebackError};
+use crate::writeback::{self, Batch, Pending, Readiness, RunView, Scope, Work, WritebackError};
 
 fn failure(me: &WebUser, e: WritebackError) -> Response {
     let nav = Nav::of(&me.user);
@@ -33,16 +34,25 @@ struct WritePage {
     ready: Readiness,
     files: Vec<Pending>,
     writable: usize,
-    outcome: Option<Outcome>,
-    undo: bool,
+    /// The run asked for, or the one running (decision 99).
+    run: Option<RunView>,
+    /// A run is going: the buttons wait, the page follows it.
+    busy: bool,
     batches: Vec<Batch>,
     /// Songs whose lyrics live only in CDRack (decision 87).
     lyric_files: usize,
 }
 
 #[derive(Deserialize, Default)]
-pub struct ScopeQuery {
+pub struct WriteQuery {
     scope: Option<String>,
+    run: Option<i64>,
+}
+
+impl WriteQuery {
+    fn scope(&self) -> Scope {
+        Scope::parse(self.scope.as_deref().unwrap_or("all"))
+    }
 }
 
 async fn page(
@@ -50,15 +60,33 @@ async fn page(
     me: &WebUser,
     library: i64,
     scope: Scope,
-    outcome: Option<Outcome>,
-    undo: bool,
+    run: Option<i64>,
 ) -> Result<WritePage, Response> {
     let name =
         crate::issues::owned(&st.pool, me.user.id, library).await.map_err(|_| failure(me, WritebackError::NotFound))?;
-    let files = writeback::pending(&st.pool, me.user.id, library, scope).await.map_err(|e| failure(me, e))?;
     let ready = writeback::readiness(&st.pool, st.allow_file_writes, library).await.map_err(|e| failure(me, e))?;
     let batches = writeback::batches(&st.pool, me.user.id, library).await.map_err(|e| failure(me, e))?;
-    let lyric_files = crate::lyric_files::pending(&st.pool, library).await.map_err(internal)?.len();
+    let mut view = writeback::run_view(&st.pool, me.user.id, library, run).await.map_err(|e| failure(me, e))?;
+    // The run asked for is over, but another one may be going.
+    let busy = match &view {
+        Some(v) if v.running => true,
+        _ => {
+            let other = writeback::run_view(&st.pool, me.user.id, library, None).await.map_err(|e| failure(me, e))?;
+            if view.is_none() {
+                view = other.clone();
+            }
+            other.is_some()
+        }
+    };
+    // While a run goes the page polls: the lists wait for it to end.
+    let (files, lyric_files) = if busy {
+        (Vec::new(), 0)
+    } else {
+        (
+            writeback::pending(&st.pool, me.user.id, library, scope).await.map_err(|e| failure(me, e))?,
+            crate::lyric_files::pending(&st.pool, library).await.map_err(internal)?.len(),
+        )
+    };
     let scope_label = match scope {
         Scope::All => "Everything not yet in the files".to_string(),
         Scope::Changeset(n) => format!("Changes {n}"),
@@ -73,8 +101,8 @@ async fn page(
         writable: files.iter().filter(|f| f.refusal.is_none()).count(),
         ready,
         files,
-        outcome,
-        undo,
+        run: view,
+        busy,
         batches,
         lyric_files,
     })
@@ -84,13 +112,20 @@ pub async fn show(
     State(st): State<AppState>,
     me: WebUser,
     Path(library): Path<i64>,
-    Query(q): Query<ScopeQuery>,
+    Query(q): Query<WriteQuery>,
 ) -> Response {
-    let scope = Scope::parse(q.scope.as_deref().unwrap_or("all"));
-    match page(&st, &me, library, scope, None, false).await {
-        Ok(p) => render(&p),
+    match page(&st, &me, library, q.scope(), q.run).await {
+        Ok(p) => {
+            let stopped = p.run.as_ref().and_then(|r| r.outcome.as_ref()).is_some_and(|o| o.stopped.is_some());
+            render_status(if stopped { StatusCode::CONFLICT } else { StatusCode::OK }, &p)
+        }
         Err(r) => r,
     }
+}
+
+/// Where the page follows a run just started.
+fn follow(library: i64, scope: Scope, run: i64) -> Response {
+    Redirect::to(&format!("/libraries/{library}/write?scope={}&run={run}", scope.key())).into_response()
 }
 
 #[derive(Deserialize)]
@@ -98,6 +133,8 @@ pub struct WriteForm {
     scope: String,
 }
 
+/// Write starts a run in the background and the page follows it: 4,000
+/// files take longer than any proxy waits for a request (decision 99).
 pub async fn write(
     State(st): State<AppState>,
     me: WebUser,
@@ -105,40 +142,32 @@ pub async fn write(
     Form(f): Form<WriteForm>,
 ) -> Response {
     let scope = Scope::parse(&f.scope);
-    let outcome =
-        match writeback::write_scope(&st.pool, &st.scan, st.allow_file_writes, me.user.id, library, scope).await {
-            Ok(o) => o,
-            Err(e) => return failure(&me, e),
-        };
-    let status = if outcome.stopped.is_some() { StatusCode::CONFLICT } else { StatusCode::OK };
-    match page(&st, &me, library, scope, Some(outcome), false).await {
-        Ok(p) => render_status(status, &p),
-        Err(r) => r,
+    match writeback::start(&st.pool, &st.scan, st.allow_file_writes, me.user.id, library, Work::Tags(scope)).await {
+        Ok(run) => follow(library, scope, run),
+        Err(e) => failure(&me, e),
     }
 }
 
 /// "Save lyrics as .lrc files" (decision 87).
 pub async fn write_lyrics(State(st): State<AppState>, me: WebUser, Path(library): Path<i64>) -> Response {
-    let outcome = match writeback::write_lyrics(&st.pool, &st.scan, st.allow_file_writes, me.user.id, library).await {
-        Ok(o) => o,
-        Err(e) => return failure(&me, e),
-    };
-    let status = if outcome.stopped.is_some() { StatusCode::CONFLICT } else { StatusCode::OK };
-    match page(&st, &me, library, Scope::All, Some(outcome), false).await {
-        Ok(p) => render_status(status, &p),
-        Err(r) => r,
+    match writeback::start(&st.pool, &st.scan, st.allow_file_writes, me.user.id, library, Work::Lyrics).await {
+        Ok(run) => follow(library, Scope::All, run),
+        Err(e) => failure(&me, e),
     }
 }
 
 pub async fn undo(State(st): State<AppState>, me: WebUser, Path((library, batch)): Path<(i64, i64)>) -> Response {
-    let outcome = match writeback::undo(&st.pool, &st.scan, st.allow_file_writes, me.user.id, library, batch).await {
-        Ok(o) => o,
-        Err(e) => return failure(&me, e),
-    };
-    let status = if outcome.stopped.is_some() { StatusCode::CONFLICT } else { StatusCode::OK };
-    match page(&st, &me, library, Scope::All, Some(outcome), true).await {
-        Ok(p) => render_status(status, &p),
-        Err(r) => r,
+    match writeback::start(&st.pool, &st.scan, st.allow_file_writes, me.user.id, library, Work::Undo(batch)).await {
+        Ok(run) => follow(library, Scope::All, run),
+        Err(e) => failure(&me, e),
+    }
+}
+
+/// Stop a run after the part in hand.
+pub async fn stop(State(st): State<AppState>, me: WebUser, Path((library, run)): Path<(i64, i64)>) -> Response {
+    match writeback::request_stop(&st.pool, me.user.id, library, run).await {
+        Ok(()) => follow(library, Scope::All, run),
+        Err(e) => failure(&me, e),
     }
 }
 
@@ -177,7 +206,6 @@ struct CleanupPage {
     mp3gain_files: usize,
     remove_mp3gain: bool,
     take: Vec<&'static str>,
-    outcome: Option<Outcome>,
 }
 
 impl CleanupPage {
@@ -197,7 +225,6 @@ async fn cleanup_page(
     me: &WebUser,
     library: i64,
     q: &[(String, String)],
-    outcome: Option<Outcome>,
 ) -> Result<CleanupPage, Response> {
     let name =
         crate::issues::owned(&st.pool, me.user.id, library).await.map_err(|_| failure(me, WritebackError::NotFound))?;
@@ -242,7 +269,6 @@ async fn cleanup_page(
         take: take.iter().map(|f| f.name()).collect(),
         ready,
         files,
-        outcome,
     })
 }
 
@@ -252,7 +278,7 @@ pub async fn cleanup_show(
     Path(library): Path<i64>,
     Query(q): Query<Vec<(String, String)>>,
 ) -> Response {
-    match cleanup_page(&st, &me, library, &q, None).await {
+    match cleanup_page(&st, &me, library, &q).await {
         Ok(p) => render(&p),
         Err(r) => r,
     }
@@ -265,16 +291,9 @@ pub async fn cleanup(
     Form(f): Form<Vec<(String, String)>>,
 ) -> Response {
     let (take, remove_mp3gain) = picks(&f);
-    let outcome =
-        match writeback::clean_up(&st.pool, &st.scan, st.allow_file_writes, me.user.id, library, take, remove_mp3gain)
-            .await
-        {
-            Ok(o) => o,
-            Err(e) => return failure(&me, e),
-        };
-    let status = if outcome.stopped.is_some() { StatusCode::CONFLICT } else { StatusCode::OK };
-    match cleanup_page(&st, &me, library, &f, Some(outcome)).await {
-        Ok(p) => render_status(status, &p),
-        Err(r) => r,
+    let work = Work::Cleanup { take, remove_mp3gain };
+    match writeback::start(&st.pool, &st.scan, st.allow_file_writes, me.user.id, library, work).await {
+        Ok(run) => follow(library, Scope::All, run),
+        Err(e) => failure(&me, e),
     }
 }

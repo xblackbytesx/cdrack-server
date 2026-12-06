@@ -223,7 +223,7 @@ async fn artists_are_matched_reviewed_staged_and_written() {
     let duo = f.music.join("E/Duo/01.flac");
     let rec = f.music.join("A/Rec/02.mp3");
     let before: Vec<Vec<u8>> = [&duo, &rec].iter().map(|p| std::fs::read(p).unwrap()).collect();
-    let r = kim.post(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
+    let r = kim.post_run(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert!(r.body.contains("Written: 4 files"), "{}", r.body);
     assert_eq!(file_ids(&duo), [A, T1]);
@@ -231,7 +231,7 @@ async fn artists_are_matched_reviewed_staged_and_written() {
     let Outcome::Done(s) = scan::scan_library(&db.pool, f.library, &f.settings).await.unwrap() else { panic!() };
     assert_eq!((s.retagged, s.new_tracks), (0, 0), "{s:?}");
     let batch: i64 = sqlx::query_scalar("SELECT max(id) FROM write_batches").fetch_one(&db.pool).await.unwrap();
-    let r = kim.post(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
+    let r = kim.post_run(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
     assert!(r.body.contains("Undone: 4 files"), "{}", r.body);
     for (p, b) in [&duo, &rec].iter().zip(&before) {
         assert_eq!(&std::fs::read(p).unwrap(), b, "{}", p.display());

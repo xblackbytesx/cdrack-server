@@ -106,6 +106,26 @@ impl Browser {
         self.post_from(path, pairs, Some(&format!("https://{HOST}"))).await
     }
 
+    /// A form post that starts a write run (decision 99): a redirect to the
+    /// page following it, polled until the run ends; that page comes back.
+    /// Anything but a redirect (a refusal) comes back as it is.
+    #[allow(dead_code)]
+    pub async fn post_run(&mut self, path: &str, pairs: &[(&str, &str)]) -> Reply {
+        let r = self.post(path, pairs).await;
+        if r.status != StatusCode::SEE_OTHER {
+            return r;
+        }
+        let to = r.headers["location"].to_str().unwrap().to_string();
+        for _ in 0..600 {
+            let page = self.get(&to).await;
+            if !page.body.contains("hx-trigger=\"every 2s\"") {
+                return page;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("the run at {to} did not end");
+    }
+
     /// A form post with a chosen `Origin` (None: no Origin header at all).
     pub async fn post_from(&mut self, path: &str, pairs: &[(&str, &str)], origin: Option<&str>) -> Reply {
         let mut b = self.builder("POST", path).header("content-type", "application/x-www-form-urlencoded");

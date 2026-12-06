@@ -194,7 +194,12 @@ the recommendations and the greeting setting. 0.9.1 keeps the lookup jobs
 moving: a busy MusicBrainz (503) is asked again after a short wait
 instead of stalling the queue, and a song LRCLIB refuses (such as one over
 an hour) no longer holds up the songs after it (nothing to configure, no
-migration; the phone app stays at 0.4.0).
+migration; the phone app stays at 0.4.0). 0.9.2 runs "Write to files",
+the leftover cleanup and undo in the background: the Files tab shows
+progress and a Stop button, and every 25 songs are saved as they go, so a
+large write no longer dies when the proxy stops waiting. Files an earlier
+cut-off write left behind are picked up by the next Write. One migration,
+applied at start; nothing to configure; the phone app stays at 0.4.0.
 
 ## Commands
 

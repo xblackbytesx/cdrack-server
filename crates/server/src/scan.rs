@@ -263,6 +263,74 @@ pub async fn edit_library<E: Edit>(
     result
 }
 
+/// A library held for a long edit committed in parts (decision 99: a write
+/// run). The lock stays for the whole run; each part is its own
+/// transaction, and the albums of its songs follow when it commits, so a
+/// stop, a crash or a restart keeps every part before it. Dropped without
+/// `release` (a panic), the lock's connection closes, which frees the
+/// library: it is never handed back to the pool still locked.
+pub struct Held {
+    pool: PgPool,
+    library_id: i64,
+    settings: Settings,
+    lock: Option<sqlx::PgConnection>,
+    roots: Vec<Root>,
+}
+
+/// Take a library for a run, or `None` when a scan or another edit has it.
+pub async fn hold_library(pool: &PgPool, library_id: i64, settings: &Settings) -> Result<Option<Held>> {
+    let mut lock = pool.acquire().await?.detach();
+    let got: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_lock($1)").bind(LOCK_BASE + library_id).fetch_one(&mut lock).await?;
+    if !got {
+        sqlx::Connection::close(lock).await.ok();
+        return Ok(None);
+    }
+    let held = Held { pool: pool.clone(), library_id, settings: settings.clone(), lock: Some(lock), roots: Vec::new() };
+    match walk_roots(pool, library_id).await {
+        Ok(roots) => Ok(Some(Held { roots, ..held })),
+        Err(e) => {
+            held.release().await;
+            Err(e)
+        }
+    }
+}
+
+impl Held {
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// A part's transaction.
+    pub async fn begin(&self) -> Result<Transaction<'static, Postgres>> {
+        Ok(self.pool.begin().await?)
+    }
+
+    /// Commit a part: the albums of `refresh` regrouped in it first, their
+    /// covers made after (a cover that fails is made again by the next
+    /// scan).
+    pub async fn commit(&self, mut tx: Transaction<'static, Postgres>, refresh: &[i64]) -> Result<()> {
+        if refresh.is_empty() {
+            tx.commit().await?;
+            return Ok(());
+        }
+        let jobs = regroup(&mut tx, self.library_id, &self.roots, refresh).await?;
+        tx.commit().await?;
+        if let Err(e) = covers(&self.pool, jobs, &self.roots, &self.settings).await {
+            tracing::warn!(library = self.library_id, "covers after a write: {e:#}");
+        }
+        Ok(())
+    }
+
+    pub async fn release(mut self) {
+        if let Some(mut lock) = self.lock.take() {
+            let _ =
+                sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_BASE + self.library_id).execute(&mut lock).await;
+            sqlx::Connection::close(lock).await.ok();
+        }
+    }
+}
+
 /// Release a library's lock: unlocked on its connection (done before
 /// this returns, so a scan right after finds the library free), then
 /// the connection closed, which releases it anyway if the unlock failed

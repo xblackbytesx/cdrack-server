@@ -140,7 +140,7 @@ async fn edits_go_into_the_files_and_come_back_out() {
     assert!(page.body.contains("Write 2 files"), "{}", page.body);
     assert!(b.get(&format!("/changesets/{cs}")).await.body.contains("Write these to files"));
 
-    let r = b.post(&format!("/libraries/{}/write", f.library), &[("scope", &format!("changeset:{cs}"))]).await;
+    let r = b.post_run(&format!("/libraries/{}/write", f.library), &[("scope", &format!("changeset:{cs}"))]).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert!(r.body.contains("Written: 2 files"), "{}", r.body);
     assert_eq!(file_title(&f.music.join("A/Rec/01.flac")).as_deref(), Some("Uno"));
@@ -161,7 +161,7 @@ async fn edits_go_into_the_files_and_come_back_out() {
 
     // Undo: the exact original bytes, and the edits back in the overlay.
     let batch: i64 = sqlx::query_scalar("SELECT max(id) FROM write_batches").fetch_one(&db.pool).await.unwrap();
-    let r = b.post(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
+    let r = b.post_run(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
     assert!(r.body.contains("Undone: 2 files"), "{}", r.body);
     for (p, orig) in ["A/Rec/01.flac", "A/Rec/02.mp3"].iter().zip(&originals) {
         assert_eq!(&std::fs::read(f.music.join(p)).unwrap(), orig, "{p}");
@@ -175,7 +175,7 @@ async fn edits_go_into_the_files_and_come_back_out() {
     // A reader sees nothing of it.
     let mut sam = browser(&db, true, "sam", &f.reader_pass).await;
     assert_eq!(sam.get(&format!("/libraries/{}/write", f.library)).await.status, StatusCode::NOT_FOUND);
-    let r = sam.post(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
+    let r = sam.post_run(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     db.drop().await;
 }
@@ -208,7 +208,7 @@ async fn nothing_is_written_unless_everything_allows_it() {
     // Writes off.
     let mut off = browser(&db, false, "kim", &f.owner_pass).await;
     assert!(off.get(&format!("/libraries/{}/write", f.library)).await.body.contains("Writing to files is off"));
-    let r = off.post(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
+    let r = off.post_run(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert!(unchanged());
 
@@ -222,7 +222,7 @@ async fn nothing_is_written_unless_everything_allows_it() {
         let _ = std::fs::remove_file(&probe);
         eprintln!("SKIP: running as a user that writes through 0555 (root); the read-only check needs another user");
     } else {
-        let r = b.post(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
+        let r = b.post_run(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
         assert_eq!(r.status, StatusCode::CONFLICT);
         assert!(r.body.contains("does not take a write"), "{}", r.body);
     }
@@ -239,7 +239,7 @@ async fn nothing_is_written_unless_everything_allows_it() {
     let mut bytes = std::fs::read(&flac).unwrap();
     bytes.push(0);
     std::fs::write(&flac, &bytes).unwrap();
-    let r = b.post(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
+    let r = b.post_run(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
     assert!(r.body.contains("Written: 1 file"), "{}", r.body);
     assert!(r.body.contains("changed on disk since the last scan"), "{}", r.body);
     assert_eq!(std::fs::read(&flac).unwrap(), bytes, "the changed file is left alone");
@@ -324,7 +324,7 @@ async fn leftover_tags_are_cleaned_up_and_put_back() {
     assert!(page.contains("Album: take the leftover") && page.contains("Clean up 2 files"), "{page}");
     assert!(page.contains("Album artists: Album Artist"), "the copy is shown: {page}");
 
-    let r = b.post(&format!("/libraries/{}/cleanup", f.library), &[]).await;
+    let r = b.post_run(&format!("/libraries/{}/cleanup", f.library), &[]).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert!(r.body.contains("Cleaned: 2 files"), "{}", r.body);
     let flac = std::fs::read(f.music.join("A/Rec/01.flac")).unwrap();
@@ -348,7 +348,7 @@ async fn leftover_tags_are_cleaned_up_and_put_back() {
     let page = b.get(&format!("/libraries/{}/write", f.library)).await.body;
     assert!(page.contains("Leftover tag cleanup"), "{page}");
     let batch: i64 = sqlx::query_scalar("SELECT max(id) FROM write_batches").fetch_one(&db.pool).await.unwrap();
-    let r = b.post(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
+    let r = b.post_run(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
     assert!(r.body.contains("Undone: 2 files"), "{}", r.body);
     assert_eq!(std::fs::read(f.music.join("A/Rec/01.flac")).unwrap(), lead);
     assert_eq!(std::fs::read(f.music.join("A/Rec/02.mp3")).unwrap(), tail);
@@ -356,7 +356,7 @@ async fn leftover_tags_are_cleaned_up_and_put_back() {
     // A reader cannot clean up.
     let mut sam = browser(&db, true, "sam", &f.reader_pass).await;
     assert_eq!(sam.get(&format!("/libraries/{}/cleanup", f.library)).await.status, StatusCode::NOT_FOUND);
-    assert_eq!(sam.post(&format!("/libraries/{}/cleanup", f.library), &[]).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(sam.post_run(&format!("/libraries/{}/cleanup", f.library), &[]).await.status, StatusCode::NOT_FOUND);
     db.drop().await;
 }
 
@@ -381,7 +381,7 @@ async fn an_uploaded_cover_is_also_saved_beside_the_songs() {
     }
     let cs = apply(&db, &f, &changes).await;
     let mut b = browser(&db, true, "kim", &f.owner_pass).await;
-    let r = b.post(&format!("/libraries/{}/write", f.library), &[("scope", &format!("changeset:{cs}"))]).await;
+    let r = b.post_run(&format!("/libraries/{}/write", f.library), &[("scope", &format!("changeset:{cs}"))]).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert!(r.body.contains("Written: 3 files") && r.body.contains("Cover file saved in 1 folder"), "{}", r.body);
     assert_eq!(std::fs::read(folder.join("cover.jpg")).unwrap(), jpeg, "the uploaded bytes, as they are");
@@ -397,18 +397,68 @@ async fn an_uploaded_cover_is_also_saved_beside_the_songs() {
 
     // Undo: the folder as it was.
     let batch: i64 = sqlx::query_scalar("SELECT max(id) FROM write_batches").fetch_one(&db.pool).await.unwrap();
-    let r = b.post(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
+    let r = b.post_run(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
     assert!(r.body.contains("Undone: 3 files") && r.body.contains("Cover file put back in 1 folder"), "{}", r.body);
     assert!(!folder.join("cover.jpg").exists());
     assert_eq!(std::fs::read(folder.join("cover.png")).unwrap(), b"an older png");
 
     // Written again, then changed by hand: undo leaves it and says why.
-    let r = b.post(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
+    let r = b.post_run(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
     assert!(r.body.contains("Cover file saved in 1 folder"), "{}", r.body);
     std::fs::write(folder.join("cover.jpg"), b"edited by hand").unwrap();
     let batch: i64 = sqlx::query_scalar("SELECT max(id) FROM write_batches").fetch_one(&db.pool).await.unwrap();
-    let r = b.post(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
+    let r = b.post_run(&format!("/libraries/{}/write/batches/{batch}/undo", f.library), &[]).await;
     assert!(r.body.contains("the cover file changed since this write"), "{}", r.body);
     assert_eq!(std::fs::read(folder.join("cover.jpg")).unwrap(), b"edited by hand");
+    db.drop().await;
+}
+
+/// Decision 99: a write cut off with its request (before write runs) left
+/// its files written but the catalog and the overlay rolled back. The next
+/// run knows those files from the journal and writes them again instead of
+/// skipping them as changed on disk.
+#[tokio::test]
+async fn a_write_the_catalog_missed_is_taken_up_again() {
+    let Some(db) = common::Db::new().await else { return };
+    let f = setup(&db).await;
+    let (one, two) = (id_at(&db, "A/Rec/01.flac").await, id_at(&db, "A/Rec/02.mp3").await);
+    apply(&db, &f, &[(one, Field::Title, set("Uno")), (two, Field::Title, set("Dos"))]).await;
+    let tracks: Vec<(i64, i64, i64)> =
+        sqlx::query_as("SELECT id, size, mtime_ns FROM tracks").fetch_all(&db.pool).await.unwrap();
+    let overlays: Vec<(i64, String, Option<serde_json::Value>)> =
+        sqlx::query_as("SELECT track_id, field, value FROM overlays").fetch_all(&db.pool).await.unwrap();
+    let mut b = browser(&db, true, "kim", &f.owner_pass).await;
+    let r = b.post_run(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
+    assert!(r.body.contains("Written: 2 files"), "{}", r.body);
+
+    // The rollback a cut-off request did: the catalog as before the write.
+    for (id, size, mtime) in &tracks {
+        sqlx::query("UPDATE tracks SET size = $2, mtime_ns = $3 WHERE id = $1")
+            .bind(id)
+            .bind(size)
+            .bind(mtime)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+    for (id, field, value) in &overlays {
+        sqlx::query("INSERT INTO overlays (track_id, field, value) VALUES ($1, $2, $3)")
+            .bind(id)
+            .bind(field)
+            .bind(value)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+    assert!(b.get(&format!("/libraries/{}/write", f.library)).await.body.contains("Write 2 files"));
+
+    let r = b.post_run(&format!("/libraries/{}/write", f.library), &[("scope", "all")]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body.contains("Written: 2 files") && !r.body.contains("changed on disk"), "{}", r.body);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM overlays").fetch_one(&db.pool).await.unwrap();
+    assert_eq!(left, 0);
+    assert_eq!(file_title(&f.music.join("A/Rec/01.flac")).as_deref(), Some("Uno"));
+    let Outcome::Done(s) = scan::scan_library(&db.pool, f.library, &f.settings).await.unwrap() else { panic!() };
+    assert_eq!((s.identified, s.retagged), (0, 0), "the catalog knows the files again: {s:?}");
     db.drop().await;
 }

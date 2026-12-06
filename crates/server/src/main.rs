@@ -72,6 +72,10 @@ async fn main() -> Result<()> {
                     tracing::warn!(count = cut, "writes cut short by the last shutdown; see the write history");
                 }
             }
+            let runs = cdrack_server::writeback::finish_interrupted(&pool).await?;
+            if runs > 0 {
+                tracing::warn!(count = runs, "write runs cut short by the last shutdown; what they wrote stays");
+            }
             let stale = scan::mark_interrupted(&pool).await?;
             if stale > 0 {
                 tracing::warn!(count = stale, "scans interrupted by the last shutdown; the next scan picks up");

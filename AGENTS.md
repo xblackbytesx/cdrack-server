@@ -18,7 +18,7 @@ dashes. The phase 1 plan is `docs/plan-phase-1.md`.
 
 ## Status
 
-Version 0.9.1. Built in six phases, each planned in `docs/`:
+Version 0.9.2. Built in six phases, each planned in `docs/`:
 
 1. Browse and play: scanner, catalog, accounts, the design system, search,
    streaming and the gapless web player (decisions 1 to 34).
@@ -917,7 +917,7 @@ Settled 2026-11-21 in phase 2 step 4 (issues and missing tracks):
 
 Settled 2026-11-21 in phase 2 step 5 (write to files):
 
-41. **Writing to files, as built.**
+41. **Writing to files, as built** (runs and parts: decision 99).
     - Runs only with `CDRACK_ALLOW_FILE_WRITES` and every library folder
       taking a write (a hidden file created and removed each time); the
       page says which is missing. Only the library's owner, FLAC and MP3
@@ -2032,6 +2032,36 @@ with MusicBrainz first, then recommendations):
     - The Artists tab says when a lookup failed in the last quarter hour.
     - Tests: `busy_pg.rs` (stand-ins busy twice per request, always busy,
       a 400, an hour-long song).
+99. **Writes run in the background and commit as they go** (0.9.2,
+    amends 41, 2026-12-07, seen on the owner's server: "Write 4011 files" wrote 34,
+    277 and 38 files over three tries and the count never moved).
+    - Cause: Write ran the whole batch inside the POST and one catalog
+      transaction (`scan::edit_library`). The proxy gave up on the request
+      long before 4,000 files were done, the server dropped the handler,
+      and the transaction rolled back: the files and their journal rows
+      (committed on their own) stayed, the catalog and the overlay did
+      not.
+    - Now Write, Save lyrics, the leftover cleanup and Undo each start a
+      run (`writeback::start`, table `write_runs`, migration 0032) on a
+      spawned task, holding the library (`scan::Held`: the advisory lock
+      on a detached connection, closed if the task dies). The POST
+      redirects to `/libraries/{id}/write?run=N`; the page polls every
+      2 s with progress (songs done of total) and a Stop
+      (`.../write/runs/{run}/stop`) that takes effect after the part in
+      hand. The preview lists wait while a run goes. The outcome is kept
+      on the run row and shown when it ends (the cleanup's too, on the
+      Files tab).
+    - Each part of `writeback::PART` (25) songs is one transaction plus
+      its albums' regroup and covers. A stop, a crash or a restart keeps
+      every committed part; `finish_interrupted` closes open runs at
+      start. A run takes every pending song (no `SHOW` cap); one batch per
+      run, so one Undo still covers it.
+    - A file whose size and mtime match this server's last `written`
+      journal row for it, though not the catalog's, is taken as known
+      and written again (the state the cut-off writes left), instead of
+      being skipped as changed on disk.
+    - Tests: `writeback_pg.rs` follows runs (`Browser::post_run`);
+      `a_write_the_catalog_missed_is_taken_up_again`.
 
 ## Roadmap
 

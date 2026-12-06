@@ -1,21 +1,36 @@
 {% extends "base.html" %}
+{% block head %}{% if busy %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}{% endblock %}
 {% block title %}Write to files · {{ name }} · CDRack{% endblock %}
 {%- import "_manage.html" as manage -%}
 {% block content %}
 {% call manage::tabs(library, name, "files") %}{% endcall %}
 <p class="hint">Everything that touches your music files is here, and every write can be undone below. Until you write, your edits and lyrics live in CDRack only, which is fine.</p>
 
-{% if let Some(o) = outcome %}
+{% if let Some(r) = run %}
+{% if r.running %}
+<div hidden hx-get="/libraries/{{ library }}/write?scope={{ scope }}&amp;run={{ r.id }}" hx-trigger="every 2s"></div>
+<section class="panel" aria-labelledby="run-title" aria-live="polite">
+  <h2 id="run-title">{% if r.undo %}Undoing{% else %}Writing{% endif %}: {{ r.what }}</h2>
+  {% if let Some(t) = r.total %}
+  <p><progress max="100" value="{{ r.percent() }}">{{ r.percent() }}%</progress> {{ r.done }} of {{ t }} {% if *t == 1 %}song{% else %}songs{% endif %}</p>
+  {% else %}<p>Working…</p>{% endif %}
+  <p class="hint">This runs on the server: you can leave this page and come back. Every 25 songs are saved as they go, so a stop or a restart keeps what is done.</p>
+  {% if r.stopping %}<p>Stopping after the songs in hand…</p>{% else %}
+  <form method="post" action="/libraries/{{ library }}/write/runs/{{ r.id }}/stop" class="inline-form"><button type="submit">Stop</button></form>{% endif %}
+</section>
+{% else if let Some(o) = r.outcome %}
 <section class="panel" aria-labelledby="outcome-title">
-  <h2 id="outcome-title">{% if undo %}Undone{% else %}Written{% endif %}: {{ o.written }} {% if o.written == 1 %}file{% else %}files{% endif %}</h2>
-  {% if o.lyric_files > 0 %}<p>{% if undo %}Lyrics files put back{% else %}Lyrics files saved{% endif %}: {{ o.lyric_files }}.</p>{% endif %}
-  {% if o.covers > 0 %}<p>{% if undo %}Cover file put back{% else %}Cover file saved{% endif %} in {{ o.covers }} {% if o.covers == 1 %}folder{% else %}folders{% endif %}.</p>{% endif %}
+  <h2 id="outcome-title">{{ r.heading() }}: {{ o.written }} {% if o.written == 1 %}file{% else %}files{% endif %}</h2>
+  {% if o.halted %}<p>Stopped by you{% if !r.undo %}; the rest is still pending below{% endif %}.</p>{% endif %}
+  {% if o.lyric_files > 0 %}<p>{% if r.undo %}Lyrics files put back{% else %}Lyrics files saved{% endif %}: {{ o.lyric_files }}.</p>{% endif %}
+  {% if o.covers > 0 %}<p>{% if r.undo %}Cover file put back{% else %}Cover file saved{% endif %} in {{ o.covers }} {% if o.covers == 1 %}folder{% else %}folders{% endif %}.</p>{% endif %}
   {% if let Some((file, why)) = o.stopped %}<p class="notice notice-error" role="alert">Stopped at {{ file }}: {{ why }}</p>{% endif %}
   {% if !o.skipped.is_empty() %}
   <p>Skipped:</p>
   <ul class="stale-list">{% for (file, why) in o.skipped %}<li>{{ file }}: {{ why }}</li>{% endfor %}</ul>
   {% endif %}
 </section>
+{% endif %}
 {% endif %}
 
 {% if !ready.allowed %}
@@ -30,10 +45,11 @@
 <p class="changeset-meta">{{ scope_label }}</p>
 <p class="hint">Each file is edited in memory and checked first: only its own tag changes (Vorbis comments in FLAC, ID3v2 in MP3, in the version it has), the audio and every other tag stay byte for byte. Its original tags are kept so any write can be undone. After a write the file carries the edit, so CDRack no longer needs to. A cover you uploaded is also saved beside the songs as <code>cover.jpg</code> or <code>cover.png</code> (a cover file of the same type keeps its name, one of the other type goes), and undone with them.</p>
 
-{% if files.is_empty() %}<p class="empty-state">Nothing to write: every edit is in the files already.</p>{% else %}
+{% if busy %}<p class="empty-state">The list is back when the run ends.</p>
+{% else if files.is_empty() %}<p class="empty-state">Nothing to write: every edit is in the files already.</p>{% else %}
 <form method="post" action="/libraries/{{ library }}/write" class="inline-form">
   <input type="hidden" name="scope" value="{{ scope }}">
-  <button type="submit" class="primary-button"{% if !ready.ready() || writable == 0 %} disabled{% endif %}>Write {{ writable }} {% if writable == 1 %}file{% else %}files{% endif %}</button>
+  <button type="submit" class="primary-button"{% if !ready.ready() || writable == 0 || busy %} disabled{% endif %}>Write {{ writable }} {% if writable == 1 %}file{% else %}files{% endif %}</button>
 </form>
 <table class="data-table">
   <thead><tr><th scope="col">Track</th><th scope="col">File</th><th scope="col">Fields</th><th scope="col">Note</th></tr></thead>
@@ -54,9 +70,10 @@
 <section class="panel" aria-labelledby="lyrics-files-title">
   <h2 id="lyrics-files-title">Lyrics as .lrc files</h2>
   <p class="hint">Lyrics found at LRCLIB, and lyrics you set yourself, live in CDRack only. Saved as an <code>.lrc</code> file beside each song (<code>01 Song.flac</code> gets <code>01 Song.lrc</code>), they travel with your music and other players read them too. Synced lyrics keep their timings. Undone like any write.</p>
-  {% if lyric_files == 0 %}<p class="empty-state">No lyrics to save: every song's lyrics are in its files, or it has none.</p>
+  {% if busy %}<p class="empty-state">Waiting for the run to end.</p>
+  {% else if lyric_files == 0 %}<p class="empty-state">No lyrics to save: every song's lyrics are in its files, or it has none.</p>
   {% else %}<form method="post" action="/libraries/{{ library }}/write/lyrics" class="inline-form">
-    <button type="submit" class="primary-button"{% if !ready.ready() %} disabled{% endif %}>Save {{ lyric_files }} lyrics {% if lyric_files == 1 %}file{% else %}files{% endif %}</button>
+    <button type="submit" class="primary-button"{% if !ready.ready() || busy %} disabled{% endif %}>Save {{ lyric_files }} lyrics {% if lyric_files == 1 %}file{% else %}files{% endif %}</button>
   </form>{% endif %}
 </section>
 
@@ -79,7 +96,7 @@
       <td>{{ b.written }}</td>
       <td>{{ b.undone }}</td>
       <td>{{ b.failed }}</td>
-      <td>{% if b.written > 0 %}<form method="post" action="/libraries/{{ library }}/write/batches/{{ b.id }}/undo" class="inline-form"><button type="submit"{% if !ready.ready() %} disabled{% endif %}>Undo</button></form>{% endif %}</td>
+      <td>{% if b.written > 0 %}<form method="post" action="/libraries/{{ library }}/write/batches/{{ b.id }}/undo" class="inline-form"><button type="submit"{% if !ready.ready() || busy %} disabled{% endif %}>Undo</button></form>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
