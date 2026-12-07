@@ -658,12 +658,10 @@ async fn one_file(
         Ok::<_, WriteError>((original, prepared))
     })
     .await?;
+    // A failed check here is about this file alone and nothing reached the
+    // disk: it is skipped with its reason, the run goes on (decision 100).
     let (original, prepared) = match prepared {
         Ok(x) => x,
-        Err(e @ WriteError::Verify(_)) => {
-            out.stopped = Some((who, e.to_string()));
-            return Ok(Step::Stop);
-        }
         Err(e) => {
             out.skipped.push((who, e.to_string()));
             return Ok(Step::Skipped);

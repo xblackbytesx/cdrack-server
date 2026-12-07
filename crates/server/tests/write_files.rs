@@ -103,6 +103,34 @@ fn flac_fields_are_written_and_the_rest_stays() {
     assert_eq!(p.head_before, original[..write::flac_audio_offset(&original).unwrap()]);
 }
 
+/// Decision 100: comments with an empty value (`COMMENT=`), which lofty
+/// leaves out when it saves, stay where they were; so does a file made
+/// only of them besides the written field.
+#[test]
+fn empty_comments_stay() {
+    let original = audio::flac(
+        1,
+        FRAMES,
+        &[("TITLE", "One"), ("COMMENT", ""), ("ARTIST", "A"), ("DESCRIPTION", ""), ("ALBUM", "Rec")],
+        None,
+    );
+    let p = write::prepare(&original, &[(Field::Title, text("Uno"))], None).unwrap();
+    let (t, after) = track(&p.new);
+    assert_eq!(t.title.as_deref(), Some("Uno"));
+    let vorbis = after.bags.iter().find(|b| b.format == TagFormat::Vorbis).unwrap();
+    let entries: Vec<(&str, &str)> = vorbis.entries.iter().map(|e| (e.key.as_str(), e.value.as_str())).collect();
+    assert_eq!(entries, [("TITLE", "Uno"), ("COMMENT", ""), ("ARTIST", "A"), ("DESCRIPTION", ""), ("ALBUM", "Rec")]);
+    assert_eq!(after.identity, track(&original).1.identity);
+    undo_restores(&p, &original);
+
+    let only = audio::flac(1, FRAMES, &[("COMMENT", "")], None);
+    let p = write::prepare(&only, &[(Field::Title, text("New"))], None).unwrap();
+    let (_, after) = track(&p.new);
+    let vorbis = after.bags.iter().find(|b| b.format == TagFormat::Vorbis).unwrap();
+    let entries: Vec<(&str, &str)> = vorbis.entries.iter().map(|e| (e.key.as_str(), e.value.as_str())).collect();
+    assert_eq!(entries, [("COMMENT", ""), ("TITLE", "New")]);
+}
+
 #[test]
 fn a_leading_id3v2_tag_on_a_flac_stays_byte_for_byte() {
     let lead = audio::id3v24(&[("TIT2", "Old title"), ("TSST", "Leftover subtitle")], None);

@@ -18,7 +18,7 @@ dashes. The phase 1 plan is `docs/plan-phase-1.md`.
 
 ## Status
 
-Version 0.9.2. Built in six phases, each planned in `docs/`:
+Version 0.9.3. Built in six phases, each planned in `docs/`:
 
 1. Browse and play: scanner, catalog, accounts, the design system, search,
    streaming and the gapless web player (decisions 1 to 34).
@@ -2062,6 +2062,23 @@ with MusicBrainz first, then recommendations):
       being skipped as changed on disk.
     - Tests: `writeback_pg.rs` follows runs (`Browser::post_run`);
       `a_write_the_catalog_missed_is_taken_up_again`.
+100. **Empty comments stay, and a failed check skips one file** (0.9.3,
+    amends 41 and 99, 2026-12-07, seen on the owner's server: one FLAC stopped every
+    run with "a tag entry outside the written fields changed").
+    - Cause: lofty's Vorbis comment writer leaves out every entry with an
+      empty value (`COMMENT=`), while its reader keeps them. The check
+      caught it, as meant. `write::edit_flac` now writes the
+      VORBIS_COMMENT block again from its own list (`put_vorbis_block`:
+      vendor and every entry in order, empty values too) whenever that
+      list holds an empty value; other files keep lofty's output as is.
+    - A file whose in-memory check fails is skipped with the reason, and
+      the run goes on: nothing reached the disk, and the failure is about
+      that file. Before, it stopped the run, and since the files before it
+      were done, every new run stopped at the same file. A failure once
+      the disk is touched (the replace, the read-back) still stops the
+      run, and so does any failure while undoing.
+    - Tests: `write_files.rs` `empty_comments_stay` (fails with the
+      owner's message without the fix).
 
 ## Roadmap
 

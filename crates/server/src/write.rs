@@ -344,6 +344,9 @@ fn edit_flac(original: &[u8], plan: &Plan, cover: Option<&[u8]>) -> Result<Vec<u
     if !placed {
         place(&mut vc);
     }
+    // lofty leaves out comments with an empty value (`COMMENT=`); when the
+    // file has one, the block is written again from this list (decision 100).
+    let keep = vc.items().any(|(_, v)| v.is_empty()).then(|| vc.clone());
     f.set_vorbis_comments(vc);
     if plan.cover.is_some() || plan.drop_cover {
         f.remove_picture_type(PictureType::CoverFront);
@@ -355,9 +358,75 @@ fn edit_flac(original: &[u8], plan: &Plan, cover: Option<&[u8]>) -> Result<Vec<u
     }
     let mut out = Cursor::new(rest.to_vec());
     f.save_to(&mut out, WriteOptions::default()).map_err(lofty_err)?;
+    let mut saved = out.into_inner();
+    if let Some(vc) = keep {
+        saved = put_vorbis_block(&saved, &vc)?;
+    }
     let mut bytes = original[..lead].to_vec();
-    bytes.extend(out.into_inner());
+    bytes.extend(saved);
     Ok(bytes)
+}
+
+/// The FLAC (from `fLaC`) with its VORBIS_COMMENT block holding exactly
+/// `vc`: vendor and every entry in order, empty values too. A file without
+/// the block gets it after STREAMINFO. Everything else stays as it is.
+fn put_vorbis_block(flac: &[u8], vc: &VorbisComments) -> Result<Vec<u8>> {
+    let bad = || WriteError::Verify("the FLAC metadata does not parse".into());
+    if flac.get(..4) != Some(b"fLaC") {
+        return Err(bad());
+    }
+    let mut body = Vec::new();
+    let vendor = vc.vendor().as_bytes();
+    body.extend((vendor.len() as u32).to_le_bytes());
+    body.extend(vendor);
+    let items: Vec<(&str, &str)> = vc.items().collect();
+    body.extend((items.len() as u32).to_le_bytes());
+    for (k, v) in items {
+        let c = format!("{k}={v}");
+        body.extend((c.len() as u32).to_le_bytes());
+        body.extend(c.as_bytes());
+    }
+    if body.len() >= 1 << 24 {
+        return Err(WriteError::Verify("the comments are too large for one block".into()));
+    }
+    // The metadata blocks, as (type, body).
+    let mut blocks: Vec<(u8, &[u8])> = Vec::new();
+    let mut i = 4;
+    loop {
+        let h = *flac.get(i).ok_or_else(bad)?;
+        let n = u32::from_be_bytes([0, *flac.get(i + 1).ok_or_else(bad)?, flac[i + 2], flac[i + 3]]) as usize;
+        let b = flac.get(i + 4..i + 4 + n).ok_or_else(bad)?;
+        blocks.push((h & 0x7f, b));
+        i += 4 + n;
+        if h & 0x80 != 0 {
+            break;
+        }
+    }
+    let mut placed = false;
+    let mut out_blocks: Vec<(u8, &[u8])> = Vec::with_capacity(blocks.len() + 1);
+    for (t, b) in blocks {
+        if t == 4 {
+            if !placed {
+                out_blocks.push((4, body.as_slice()));
+                placed = true;
+            }
+            continue;
+        }
+        out_blocks.push((t, b));
+        if t == 0 && !placed {
+            out_blocks.push((4, body.as_slice()));
+            placed = true;
+        }
+    }
+    let mut out = b"fLaC".to_vec();
+    let last = out_blocks.len() - 1;
+    for (k, (t, b)) in out_blocks.iter().enumerate() {
+        out.push(*t | if k == last { 0x80 } else { 0 });
+        out.extend(&(b.len() as u32).to_be_bytes()[1..]);
+        out.extend(*b);
+    }
+    out.extend(&flac[i..]);
+    Ok(out)
 }
 
 /// A frame's key as the probe names it.

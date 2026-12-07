@@ -200,6 +200,10 @@ progress and a Stop button, and every 25 songs are saved as they go, so a
 large write no longer dies when the proxy stops waiting. Files an earlier
 cut-off write left behind are picked up by the next Write. One migration,
 applied at start; nothing to configure; the phone app stays at 0.4.0.
+0.9.3 keeps empty comments (such as `COMMENT=`) in FLAC files it writes,
+which stopped a write before, and a file that fails its check is now
+skipped with the reason instead of stopping the whole write (nothing to
+configure, no migration; the phone app stays at 0.4.0).
 
 ## Commands
 

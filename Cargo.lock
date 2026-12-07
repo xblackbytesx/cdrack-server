@@ -379,7 +379,7 @@ dependencies = [
 
 [[package]]
 name = "cdrack-client"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "axum",
  "cdrack-core",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "cdrack-core"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -415,7 +415,7 @@ dependencies = [
 
 [[package]]
 name = "cdrack-ffi"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "cdrack-client",
  "cdrack-core",
@@ -427,7 +427,7 @@ dependencies = [
 
 [[package]]
 name = "cdrack-server"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "anyhow",
  "argon2",
