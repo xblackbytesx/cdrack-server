@@ -14,11 +14,12 @@ the core through. The Android app lives in its own repo,
 
 Record decisions here when they are made, with the date and the reason, and
 keep it true to the code: mark what is planned as planned. Never use em
-dashes. The phase 1 plan is `docs/plan-phase-1.md`.
+dashes. The finished phase plans are in `docs/plans/`; where a plan and
+this file differ, this file wins.
 
 ## Status
 
-Version 0.9.3. Built in six phases, each planned in `docs/`:
+Version 0.9.3. Built in six phases, each planned in `docs/plans/`:
 
 1. Browse and play: scanner, catalog, accounts, the design system, search,
    streaming and the gapless web player (decisions 1 to 34).
@@ -1812,6 +1813,24 @@ Settled 2026-11-25 (the owner's asks, with the owner's answers):
       around the web home and the app's own home (`ShowcaseTest`).
       `make screenshots` runs it all in Docker
       (`docker/docker-compose-screenshots.yml`).
+    - 2026-12-08 (the owner: a README that sells it, recommendations and
+      Wrapped in the pictures, dark first): `library.json` keeps the
+      credited artists' MBIDs, written as `MUSICBRAINZ_ARTISTID` and
+      `MUSICBRAINZ_ALBUMARTISTID`, so the demo's artists match by their
+      files. `fetch_similar.py` (by hand) asks ListenBrainz what the
+      server would and commits `similar.json`; `screenshots.py` loads it
+      into `similar_artists` and `similar_fetched` before the overview
+      page matches the artists, so the switches stay off and nothing
+      leaves the machine. The seeded history reaches back to January 1
+      of the latest open Wrapped year. New shots, dark only:
+      `recommendations-dark.png` (Home at the first shelf, the outside
+      row on) and `wrapped-dark.png` (the story's first card). The README
+      shows six dark shots and links the rest
+      (`docs/screenshots/README.md`); the finished phase plans moved to
+      `docs/plans/`; `deploy/` has a second example without a reverse
+      proxy (`docker-compose.no-proxy.yml`, a host port, both proxy
+      switches off) and the Traefik example sets no middlewares of its
+      own; `CONTRIBUTING.md` covers running, checking and the house rules.
 
 Settled 2026-11-28 with the owner (the editing tools felt scattered; a
 manual lyrics trigger, also from the phone):
@@ -1895,7 +1914,7 @@ manual lyrics trigger, also from the phone):
       player's "Find lyrics"; no overflow, no script errors, no CSP
       violations.
 
-Settled 2026-11-29 for phase 6 (`docs/plan-phase-6.md`: artist matching
+Settled 2026-11-29 for phase 6 (`docs/plans/phase-6.md`: artist matching
 with MusicBrainz first, then recommendations):
 
 91. **The greeting on home is optional** (phase 6 step 0). A per-person
@@ -2082,18 +2101,18 @@ with MusicBrainz first, then recommendations):
 
 ## Roadmap
 
-1. Phase 1 (planned, `docs/plan-phase-1.md`): workspace, core tag model and
+1. Phase 1 (planned, `docs/plans/phase-1.md`): workspace, core tag model and
    identity, scanner and catalog, accounts and libraries, design system,
    browse and search, streaming and transcoding, the web player.
 2. Phase 2: metadata editor (changesets, batch, cover art, history,
    write-back journal), ReplayGain job, lyrics job and display.
 3. Phase 3: playlists (manual, smart, shared, collaborative), friends,
    listens, scrobbling, stats dashboard with privacy scopes.
-4. Phase 4 (planned 2026-11-22, `docs/plan-phase-4.md`): Android app
+4. Phase 4 (planned 2026-11-22, `docs/plans/phase-4.md`): Android app
    (pairing, downloads, cache, offline listens, data management),
    `cdrack-client` and `cdrack-ffi`.
-5. Phase 5 (planned 2026-11-24, `docs/plan-phase-5.md`): Wrapped.
-6. Phase 6 (planned 2026-11-29, `docs/plan-phase-6.md`): the optional
+5. Phase 5 (planned 2026-11-24, `docs/plans/phase-5.md`): Wrapped.
+6. Phase 6 (planned 2026-11-29, `docs/plans/phase-6.md`): the optional
    greeting, artist matching with MusicBrainz (ids kept in CDRack, then
    written to files), recommendations.
 7. Maybe later: Subsonic door, ListenBrainz scrobbling, external login

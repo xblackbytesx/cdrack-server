@@ -4,7 +4,9 @@ A maintainer tool, run by hand when the wishlist changes; library.json is
 committed so `make screenshots` needs no MusicBrainz lookups. Each wishlist
 entry is [artist, album, genre] plus an optional release-group MBID when the
 search would pick the wrong one. Only facts are kept: names, titles, years,
-track lengths and the MBIDs that find each cover on the Cover Art Archive.
+track lengths, the MBIDs that find each cover on the Cover Art Archive,
+and the credited artists' MBIDs (the demo's recommendations start there).
+Albums looked up before artist ids were kept get theirs on the next run.
 
     python3 demo/fetch_metadata.py
 """
@@ -81,7 +83,13 @@ def main():
     for entry in wishlist:
         artist, album, genre = entry[:3]
         if (artist, album) in known:
-            albums.append({**known[(artist, album)], "genre": genre})
+            entry = {**known[(artist, album)], "genre": genre}
+            if "artist_ids" not in entry:
+                release = get(f"release/{entry['release']}", inc="artist-credits")
+                entry["artist_ids"] = [c["artist"]["id"] for c in release["artist-credit"]]
+                print(f"{entry['artist']}: {len(entry['artist_ids'])} artist id(s)", flush=True)
+                save(path, albums + [entry] + [a for k, a in known.items() if list(k) not in [x["wish"] for x in albums + [entry]]])
+            albums.append(entry)
             continue
         group = entry[3] if len(entry) > 3 else find_group(artist, album)
         release = get(f"release/{pick_release(group)}", inc="recordings+artist-credits+release-groups")
@@ -106,6 +114,7 @@ def main():
             "genre": genre,
             "release_group": rg["id"],
             "release": release["id"],
+            "artist_ids": [c["artist"]["id"] for c in release["artist-credit"]],
             "discs": discs,
         })
         print(f"{credit} - {rg['title']} ({year}): {sum(len(d['tracks']) for d in discs)} tracks", flush=True)

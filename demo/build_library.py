@@ -192,6 +192,10 @@ def main():
                     ("DISCSUBTITLE", disc.get("title")),
                     ("MUSICBRAINZ_RELEASEGROUPID", album["release_group"]),
                     ("MUSICBRAINZ_ALBUMID", album["release"]),
+                    # The credited artists' ids: the demo's artists count as
+                    # matched, so its recommendations have somewhere to start.
+                    *(("MUSICBRAINZ_ARTISTID", i) for i in album.get("artist_ids", [])),
+                    *(("MUSICBRAINZ_ALBUMARTISTID", i) for i in album.get("artist_ids", [])),
                     # Silence measures as -inf; give it a plausible value so
                     # no ReplayGain job runs on the demo.
                     ("REPLAYGAIN_TRACK_GAIN", "-8.20 dB"),

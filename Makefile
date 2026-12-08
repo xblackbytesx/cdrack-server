@@ -4,6 +4,7 @@
 #   docker/docker-compose-dev.yml    development + tests (bacon, Postgres)
 #   docker/docker-compose-build.yml  build the production image LOCALLY and smoke-test it
 #   deploy/docker-compose.yml        production example: released registry image behind Traefik
+#                                    (deploy/docker-compose.no-proxy.yml: the same on a host port)
 # On GitHub, .github/workflows/ci.yml runs on every push; a vX.Y.Z tag runs
 # release.yml, which publishes the image to ghcr.io.
 #

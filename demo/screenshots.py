@@ -5,7 +5,8 @@ Steps, each a subcommand (`all` runs seed, shoot and export):
   seed    sign in as the demo account, add the library, scan it, then make it
           look lived in from demo/plan.json: albums added over the past weeks,
           listens, likes and playlists, all through the server's own API
-  shoot   the web screenshots -> docs/screenshots/
+  shoot   the web screenshots -> docs/screenshots/ (home, an album, now
+          playing, stats, search, recommendations and Wrapped)
   export  what the phone's home shows (the same albums, covers and playlists)
           -> demo/out/phone/, for the app's showcase test (cdrack repo)
   hero    the laptop + phone picture -> docs/screenshots/hero.png, from the
@@ -29,6 +30,7 @@ import sys
 import time
 import urllib.parse
 import uuid
+import zoneinfo
 
 import pg8000.native
 from playwright.sync_api import sync_playwright
@@ -40,6 +42,13 @@ PHONE = HERE / "out" / "phone"
 URL = os.environ.get("CDRACK_URL", "http://localhost:8080").rstrip("/")
 PLAN = json.loads((HERE / "plan.json").read_text(encoding="utf-8"))
 WIDTH, HEIGHT = 1440, 900
+ZONE = zoneinfo.ZoneInfo("Europe/Amsterdam")  # the server's CDRACK_TIMEZONE
+
+
+def wrapped_year():
+    """The latest Wrapped that is open: a year opens on December 1."""
+    today = dt.datetime.now(ZONE).date()
+    return today.year if today.month == 12 else today.year - 1
 
 
 def db():
@@ -163,7 +172,9 @@ def seed(ctx):
         t -= dt.timedelta(hours=rng.randint(3, 20))
     everything = list(ids.values())
     favorites = [find(ids, a, b) for a, b in PLAN["jump_back_in"]]
-    for day in range(1, 90):
+    # Enough history for the stats and for a whole Wrapped year.
+    days = max(90, (dt.datetime.now(ZONE).date() - dt.date(wrapped_year(), 1, 1)).days + 1)
+    for day in range(1, days):
         start = now - dt.timedelta(days=day, hours=rng.choice([8, 12, 17, 19, 21, 22]))
         for _ in range(rng.randint(0, 3)):
             album = rng.choice(favorites if rng.random() < 0.6 else everything)
@@ -190,6 +201,24 @@ def seed(ctx):
         for artist, title, n in p["from"]:
             picks += [tr for tr, _ in tracks[find(ids, artist, title)][:n]]
         api.json("/api/playlists", {"name": p["name"], "tracks": picks})
+
+    # Recommendations from demo/similar.json (ListenBrainz's data, fetched
+    # by hand) instead of the server's own fetch, which stays off: nothing
+    # leaves the machine. The lists go in first, then the overview page
+    # matches the artists by the ids the files carry.
+    similar = json.loads((HERE / "similar.json").read_text(encoding="utf-8"))["similar"]
+    for mbid, rows in similar.items():
+        for other, name, comment, score in rows:
+            conn.run("INSERT INTO similar_artists (mbid, similar_mbid, name, comment, score) "
+                     "VALUES (:m, :o, :n, :c, :s) ON CONFLICT DO NOTHING",
+                     m=mbid, o=other, n=name, c=comment, s=score)
+        conn.run("INSERT INTO similar_fetched (mbid) VALUES (:m) ON CONFLICT DO NOTHING", m=mbid)
+    r = ctx.request.get(f"{URL}/libraries/{lib}")
+    if not r.ok:
+        sys.exit(f"GET /libraries/{lib}: {r.status}")
+    matched = conn.run("SELECT count(*) FROM artist_matches WHERE library_id = :l AND state = 'files'", l=lib)[0][0]
+    api.form("/settings/recommendations", {"outside": "on"})
+    print(f"recommendations: {matched} artists matched by their files")
     conn.close()
 
 
@@ -260,6 +289,16 @@ def shoot(ctx_for):
             page.wait_for_timeout(1200)
             settle(page)
             page.screenshot(path=SHOTS / "search-dark.png")
+            go(page, "/")
+            settle(page)
+            page.evaluate("document.getElementById('because-1').closest('section').scrollIntoView({block: 'start'})")
+            settle(page)
+            page.screenshot(path=SHOTS / "recommendations-dark.png")
+            # Last: a full load starts the story (and leaves the player behind).
+            page.goto(f"{URL}/wrapped/{wrapped_year()}")
+            settle(page)
+            page.wait_for_timeout(2500)  # the minutes count up
+            page.screenshot(path=SHOTS / "wrapped-dark.png")
         ctx.close()
     conn.close()
 

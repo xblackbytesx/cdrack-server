@@ -1,16 +1,27 @@
 # Deploying CDRack
 
-`docker-compose.yml` runs the released image from the GitHub registry
-(`ghcr.io/xblackbytesx/cdrack-server`, amd64 and arm64) behind Traefik,
-with Postgres next to it. You need Docker with Compose, a Traefik on an
-external network called `proxy`, and your music in a folder the host can
-read (a local disk or an NFS mount on the host).
+CDRack runs as two containers: the released image
+(`ghcr.io/xblackbytesx/cdrack-server`, amd64 and arm64) and Postgres 17.
+You need Docker with Compose and your music in a folder the host can read.
+
+## Pick a setup
+
+| File | For | Needs |
+|---|---|---|
+| `docker-compose.yml` | https on your own domain, behind Traefik | Traefik on an external network called `proxy`, with a certificate resolver |
+| `docker-compose.no-proxy.yml` | a home network or a VPN, plain http on a port of the host | nothing else |
+
+Another reverse proxy (Caddy, nginx, HAProxy) works too: start from
+`docker-compose.no-proxy.yml`, drop its two `environment` lines so
+`CDRACK_BEHIND_PROXY=on` and `CDRACK_COOKIE_SECURE=on` from `.env` apply,
+and see [Reverse proxy](#reverse-proxy) for what the proxy must do.
 
 ## Install
 
-1. Copy `docker-compose.yml` and `.env.example` into your stack directory;
-   `cp .env.example .env` and fill it in. `POSTGRES_PASSWORD` and the
-   password in `DATABASE_URL` must be the same.
+1. Copy the compose file you picked (as `docker-compose.yml`) and
+   `.env.example` into your stack directory; `cp .env.example .env` and
+   fill it in. `POSTGRES_PASSWORD` and the password in `DATABASE_URL` must
+   be the same.
 2. Set `PUID`/`PGID` in `.env` to a user that can read your music (the
    server runs as it), create the data folders and give it the cache:
    ```sh
@@ -22,14 +33,19 @@ read (a local disk or an NFS mount on the host).
    ```sh
    docker compose exec cdrack-server-app cdrack-server user add yourname --admin
    ```
-4. Sign in at `https://${SUBDOMAIN}.${DOMAIN}`. Under **Libraries**, create
-   a library with the folder `/music`, set its owner (only owners and
-   readers see a library, admins included) and press **Scan now**. Create
-   accounts under **Accounts** and add them as readers.
+4. Sign in at `https://${SUBDOMAIN}.${DOMAIN}` (behind Traefik) or
+   `http://<host>:8080` (no proxy). Under **Libraries**, create a library
+   with the folder `/music`, set its owner (only owners and readers see a
+   library, admins included) and press **Scan now**. Create accounts under
+   **Accounts** and add them as readers.
 
-The first scan reads every file once (on NFS this is the slow part; a few
-minutes for a thousand albums). Later scans only look at sizes and dates
-and run every hour by default.
+The first scan reads every file once (a few minutes for a thousand albums,
+longer over a network share). Later scans only look at sizes and dates and
+run every hour by default.
+
+Without a proxy, keep CDRack on your home network or behind a VPN: plain
+http sends passphrases unencrypted, and the phone app accepts `http://`
+only for local and VPN addresses (below).
 
 ## Phones
 
@@ -129,25 +145,36 @@ undone from the same page. Take a backup (or a ZFS snapshot) of the
 library before the first large write all the same; turn the switch back
 off and the mount back to `:ro` when you are done, if you like.
 
-## DNS and ports
+## Reverse proxy
 
-Point `${SUBDOMAIN}.${DOMAIN}` at Traefik. The app listens on 8080 inside
-the `proxy` network; nothing is published on the host. Do not add Traefik's
-compression middleware: audio is compressed already and ranges must stay
-byte-exact (CDRack compresses its pages itself).
+Behind Traefik, point `${SUBDOMAIN}.${DOMAIN}` at it. The app listens on
+8080 inside the `proxy` network; nothing is published on the host. The
+example router sets no middlewares; add your own (an https redirect,
+security headers) with a `traefik.http.routers.cdrack-server-app-secure.middlewares`
+label.
+
+Whatever the proxy:
+
+- forward everything to port 8080, including `/api/v1` for the phones;
+- pass `Range` requests and answers through untouched, and do not compress
+  responses: audio is compressed already and ranges must stay byte-exact
+  (CDRack compresses its pages itself);
+- set `X-Forwarded-For`, with `CDRACK_BEHIND_PROXY=on`, so login
+  throttling sees the real address;
+- serve https, with `CDRACK_COOKIE_SECURE=on` (the default).
 
 ## Verify
 
 ```sh
 docker compose ps                                  # both healthy
-curl -fsS https://music.example.com/healthz        # ok
+curl -fsS https://music.example.com/healthz        # ok (no proxy: http://<host>:8080/healthz)
 docker compose logs cdrack-server-app | grep -E "ffmpeg found|writing to library files|ReplayGain measuring|LRCLIB|MusicBrainz|Last.fm"
 ```
 
 Then play an album: the bar fills with its colors and the next track
 follows without a gap.
 
-## Backups and upgrades
+## Backups
 
 Back up the database: besides accounts and the catalog it holds the
 owner's edits, uploaded covers, the write journal (what undoes a write to
@@ -157,53 +184,56 @@ your files), measured ReplayGain and lyrics. The cache needs no backup:
 docker compose exec -T cdrack-server-db pg_dump -U cdrack cdrack | gzip > cdrack-$(date +%F).sql.gz
 ```
 
-To upgrade, set `CDRACK_VERSION` (or keep `latest`), then
-`docker compose pull && docker compose up -d`. Migrations run at start;
-take a backup first. After the upgrade to 0.2.0 the server measures
-ReplayGain for the whole library in the background (hours, at the lowest
-CPU priority; progress on the library page). The first start of 0.4.0
-builds the stats from the listens logged so far (seconds to minutes).
-0.5.0 adds the phones' API: the first phone sync after the upgrade
-prepares the catalog for phones once, so it takes longer than later ones;
-nothing else changes for the web. 0.6.0 adds Wrapped: nothing to
-configure (one small migration). A year opens on December 1, counted in
-`CDRACK_TIMEZONE`; who may see someone's Wrapped follows their stats
-setting. 0.7.0 adds two small migrations and nothing to configure:
-"Write to files" (with writes allowed) also saves an uploaded cover as
-the folder's `cover.jpg` or `cover.png`, undoable with the songs; admins
-see the lyrics lookups under Admin, Lyrics. 0.7.1 adds a button on the
-write page that saves lyrics living only in CDRack as `.lrc` files beside
-the songs (nothing to configure, no migration). 0.7.2 is the first
-release from GitHub (`ghcr.io/xblackbytesx/cdrack-server`; point your
-compose file there) and adds Settings, About with the version and a link
-to the source code. 0.8.0 gathers the owner's tools under Manage (one
-page per library with tabs: Overview, Edits, Issues, Lyrics, ReplayGain,
-Files; old links still work) and lets owners and admins look a song's
-lyrics up at LRCLIB by hand, on the web and the phone (with
-`CDRACK_LRCLIB=on`; nothing to configure, no migration). Phones need the
-app built against 0.8.0 for the lookup button. 0.9.0 adds three small
-migrations and two optional switches: `CDRACK_MUSICBRAINZ=on` matches the
-libraries' artists with MusicBrainz (Manage, Artists: review, stage the
-ids as edits, write them to files like any field; differences in spelling
-and sort names offered), and `CDRACK_RECOMMENDATIONS=on` fills Home with
-"Because you play" shelves from ListenBrainz (each person may also turn
-on "Not in your library" in Settings). Both are off by default and send
-artist names or ids out (see the table above). The greeting on Home can
-now be turned off per person (Settings, Look). Phones need app 0.4.0 for
-the recommendations and the greeting setting. 0.9.1 keeps the lookup jobs
-moving: a busy MusicBrainz (503) is asked again after a short wait
-instead of stalling the queue, and a song LRCLIB refuses (such as one over
-an hour) no longer holds up the songs after it (nothing to configure, no
-migration; the phone app stays at 0.4.0). 0.9.2 runs "Write to files",
-the leftover cleanup and undo in the background: the Files tab shows
-progress and a Stop button, and every 25 songs are saved as they go, so a
-large write no longer dies when the proxy stops waiting. Files an earlier
-cut-off write left behind are picked up by the next Write. One migration,
-applied at start; nothing to configure; the phone app stays at 0.4.0.
-0.9.3 keeps empty comments (such as `COMMENT=`) in FLAC files it writes,
-which stopped a write before, and a file that fails its check is now
-skipped with the reason instead of stopping the whole write (nothing to
-configure, no migration; the phone app stays at 0.4.0).
+## Upgrading
+
+Take a backup, set `CDRACK_VERSION` (or keep `latest`), then
+`docker compose pull && docker compose up -d`. Migrations run at start.
+
+What each release asks of you, newest first. Every release reads the
+`.env` it had; new switches are off until you set them.
+
+- **0.9.3**: keeps empty comments (such as `COMMENT=`) in FLAC files it
+  writes, which stopped a write before, and a file that fails its check is
+  now skipped with the reason instead of stopping the whole write. No
+  migration; phone app 0.4.0.
+- **0.9.2**: "Write to files", the leftover cleanup and undo run in the
+  background: the Files tab shows progress and a Stop button, and every 25
+  songs are saved as they go, so a large write no longer dies when the
+  proxy stops waiting. Files an earlier cut-off write left behind are
+  picked up by the next Write. One migration; phone app 0.4.0.
+- **0.9.1**: a busy MusicBrainz (503) is asked again after a short wait
+  instead of stalling the queue, and a song LRCLIB refuses (such as one
+  over an hour) no longer holds up the songs after it. No migration; phone
+  app 0.4.0.
+- **0.9.0**: three small migrations and two optional switches, both off by
+  default and both sending artist names or ids out (see the table above):
+  `CDRACK_MUSICBRAINZ=on` matches the libraries' artists with MusicBrainz
+  (Manage, Artists), and `CDRACK_RECOMMENDATIONS=on` fills Home with
+  "Because you play" shelves from ListenBrainz (each person may also turn
+  on "Not in your library" in Settings). The greeting on Home can be
+  turned off per person. Phones need app 0.4.0.
+- **0.8.0**: the owner's tools move under Manage (old links still work);
+  owners and admins can look a song's lyrics up at LRCLIB by hand (with
+  `CDRACK_LRCLIB=on`). No migration; phones need the app built against
+  0.8.0 for the lookup button.
+- **0.7.2**: the first release from GitHub: point your compose file at
+  `ghcr.io/xblackbytesx/cdrack-server`. Adds Settings, About.
+- **0.7.1**: a button on the write page saves lyrics living only in
+  CDRack as `.lrc` files beside the songs. No migration.
+- **0.7.0**: two small migrations. "Write to files" (with writes allowed)
+  also saves an uploaded cover as the folder's `cover.jpg` or `cover.png`;
+  admins see the lyrics lookups under Admin, Lyrics.
+- **0.6.0**: Wrapped, one small migration. A year opens on December 1,
+  counted in `CDRACK_TIMEZONE`; who may see someone's Wrapped follows
+  their stats setting.
+- **0.5.0**: the phones' API. The first phone sync after the upgrade
+  prepares the catalog for phones once, so it takes longer than later
+  ones.
+- **0.4.0**: the first start builds the stats from the listens logged so
+  far (seconds to minutes).
+- **0.2.0**: the server measures ReplayGain for the whole library in the
+  background (hours, at the lowest CPU priority; progress on the library
+  page).
 
 ## Commands
 
