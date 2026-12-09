@@ -11,7 +11,7 @@ The README's pictures are made from this folder by `make screenshots`.
 | `similar.json` | Those similar artists, committed: the demo's recommendations, loaded by `screenshots.py` so nothing is asked when the pictures are made. |
 | `build_library.py` | Writes `out/music`: one silent FLAC per track with the real tags (artist MusicBrainz ids included) and length, plus `cover.jpg` from the Cover Art Archive (cached in `.cache/`). Plain Python. Also handy as music for `make dev`. |
 | `plan.json` | The demo account: what was added lately, played (enough for a Wrapped year), liked, the playlists, the song on pause. |
-| `screenshots.py` | Seeds a fresh server through its own API, takes the web shots (recommendations and Wrapped included), exports the phone's home to `out/phone` and draws the hero. |
+| `screenshots.py` | Seeds a fresh server through its own API, takes the web shots (recommendations and Wrapped included), exports the phone's home to `out/phone`, pairs a throwaway phone and records the API answers the app's showcase replays (`out/phone/api.json`), and draws the hero. |
 | `hero.html` | The laptop and phone the hero is drawn with. |
 
 `out/` and `.cache/` are git-ignored. No audio is included, and cover art

@@ -1831,6 +1831,11 @@ Settled 2026-11-25 (the owner's asks, with the owner's answers):
       proxy (`docker-compose.no-proxy.yml`, a host port, both proxy
       switches off) and the Traefik example sets no middlewares of its
       own; `CONTRIBUTING.md` covers running, checking and the house rules.
+    - 2026-12-09: the export also pairs a throwaway phone with the demo
+      server and records its answers (`out/phone/api.json`); the app's
+      `ShowcaseTest` replays them to the real client for its album, now
+      playing, recommendations and Wrapped pictures (app A29). Every
+      album's cover is exported.
 
 Settled 2026-11-28 with the owner (the editing tools felt scattered; a
 manual lyrics trigger, also from the phone):

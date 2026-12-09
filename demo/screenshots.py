@@ -345,7 +345,8 @@ def export():
         "playing": playing_track(conn),
     }
     (PHONE / "home.json").write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    hashes = {r["cover"] for r in data["recent"] + data["jump_back"] if r["cover"]} | ({data["playing"]["cover"]} if data["playing"]["cover"] else set())
+    # Every album's cover: the phone's other screens show more than home.
+    hashes = {h for (h,) in conn.run("SELECT DISTINCT c.hash FROM albums a JOIN covers c ON c.id = a.cover_id")}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"])
         ctx = browser.new_context()
@@ -354,9 +355,59 @@ def export():
             r = ctx.request.get(f"{URL}/art/{h}/512")
             if r.ok:
                 (PHONE / "covers" / f"{h}.jpg").write_bytes(r.body())
+        calls = record_api(ctx, conn, data["playing"]["id"])
         browser.close()
-    print(f"exported {len(data['recent'])} recent, {len(data['jump_back'])} played, {len(hashes)} covers to {PHONE}")
+    print(f"exported {len(data['recent'])} recent, {len(data['jump_back'])} played, {len(hashes)} covers, "
+          f"{calls} API answers to {PHONE}")
     conn.close()
+
+
+def record_api(ctx, conn, playing):
+    """What the phone's client asks the server, answered by the demo server,
+    for the app's showcase (album, now playing, recommendations, Wrapped).
+    A throwaway phone is paired and approved like a real one; the app's
+    test serves these answers back to the real client. -> out/phone/api.json"""
+    def post(path, body):
+        r = ctx.request.post(URL + path, data=json.dumps(body), headers={"Content-Type": "application/json"})
+        if not r.ok:
+            sys.exit(f"POST {path}: {r.status} {r.text()[:300]}")
+        return r.json()
+
+    started = post("/api/v1/pairings", {"device_name": "Demo phone"})
+    Api(ctx).form("/settings/devices/answer", {"code": started["code"], "name": "Demo phone", "answer": "approve"})
+    answer = post("/api/v1/pairings/poll", {"poll": started["poll"]})
+    if not answer.get("token"):
+        sys.exit(f"pairing the demo phone: {answer}")
+    auth = {"Authorization": f"Bearer {answer['token']}"}
+    calls = []
+
+    def get(path, query=None):
+        q = urllib.parse.urlencode(query or {})
+        r = ctx.request.get(f"{URL}/api/v1{path}" + (f"?{q}" if q else ""), headers=auth)
+        if not r.ok:
+            sys.exit(f"GET /api/v1{path}: {r.status} {r.text()[:300]}")
+        calls.append({"path": f"/api/v1{path}", "query": query or {}, "body": r.text()})
+        return r.json()
+
+    # The client's sync: pages until no more, the likes, each playlist.
+    cursor = ""
+    while True:
+        page = get("/sync", {"cursor": cursor})
+        cursor = page["cursor"]
+        if not page["more"]:
+            break
+    get("/likes")
+    for p in page["playlists"]:
+        get(f"/playlists/{p['id']}")
+    get("/recent")
+    get("/recommendations")
+    year = wrapped_year()
+    get(f"/wrapped/{year}")
+    a = PLAN["album_shot"]
+    shots = {"album": find(album_ids(conn), a[0], a[1]), "playing": playing, "year": year}
+    out = {"shots": shots, "calls": calls}
+    (PHONE / "api.json").write_text(json.dumps(out, ensure_ascii=False) + "\n", encoding="utf-8")
+    return len(calls)
 
 
 def hero():
